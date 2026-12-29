@@ -8,7 +8,8 @@ Q = os.environ.get("AMP_PROGRAMM") or next(
     x for x in (T + "/../programm", T + "/..") if os.path.exists(x + "/ampsteuerung.py")
 )
 sys.path.insert(0, Q)
-import sim
+import simulators
+
 from ampcontrol.formats import cvr, ipd
 from ampcontrol.formats.common import read_template
 
@@ -29,13 +30,19 @@ def muster():  # neutrales Testpreset: Tops je aus einem Eingang, Subs aus beide
 
 a = open(os.environ["AMP_PRESET"], "rb").read() if os.environ.get("AMP_PRESET") else muster()
 i = ipd.encode_preset(ipd.read_file(read_template("empty.icpreset")))
-S = [sim.Cvr("127.0.0.1", P[2], P[1], a), sim.Cvr("127.0.0.2", P[2], P[1], a)]
-I = [sim.Ipd("127.0.0.3", P[0], i), sim.Ipd("127.0.0.4", P[0], i)]
-S[0].gn = b"CVR Rack links".ljust(32, b"\0")
-S[1].gn = b"CVR Rack rechts".ljust(32, b"\0")
-I[0].gn = b"IPD Delay".ljust(16)
-I[1].gn = b"IPD Monitore".ljust(16)
+S = [
+    simulators.CvrSimulator(a, name="CVR Rack links"),
+    simulators.CvrSimulator(a, name="CVR Rack rechts"),
+]
+I = [
+    simulators.IpdSimulator(i, name="IPD Delay"),
+    simulators.IpdSimulator(i, name="IPD Monitore"),
+]
+simulators.serve_cvr(S[0], "127.0.0.1", P[2], P[1])
+simulators.serve_cvr(S[1], "127.0.0.2", P[2], P[1])
+simulators.serve_ipd(I[0], "127.0.0.3", P[0])
+simulators.serve_ipd(I[1], "127.0.0.4", P[0])
 print("sim", flush=True)
 while 1:
     time.sleep(2)
-    print([x.verstoss for x in S + I], flush=True)
+    print([x.violations for x in S + I], flush=True)

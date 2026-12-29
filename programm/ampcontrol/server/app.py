@@ -10,9 +10,9 @@ import threading
 import urllib.request
 import webbrowser
 
-import geraete
-
 from ..errors import UserError
+from ..protocol.backups import AutomaticBackups
+from ..protocol.environment import environment
 from . import paths
 from .access import Access
 from .commands import Commands
@@ -27,12 +27,13 @@ _BROWSER_DELAY_S = 0.5
 
 
 class App:
-    def __init__(self, version, port):
+    def __init__(self, version, port, *, uses_simulator=False):
         self.version = version
         self.end_event = threading.Event()
+        AutomaticBackups.folder = str(paths.AUTOMATIC_BACKUPS)
         self.access = Access()
         self.jobs = JobRunner()
-        self.rig = Rig()
+        self.rig = Rig(listens_for_ipds=not uses_simulator)
         self.live = LiveSession(self.rig, self.jobs)
         handler = create_handler(self)
         self.network = NetworkRelease(port + 1, handler)
@@ -86,8 +87,10 @@ def _is_already_running(port):
 
 def _use_simulator(ports):
     ipd, pc, cvr = (int(port) for port in ports.split(","))
-    geraete.PORTS.update(ipd=ipd, pc=pc, cvr=cvr, ansage=False)
-    geraete.PAUSE.update(ipd=0.05, cvr=0.05)
+    environment.ipd_port = ipd
+    environment.cvr_answer_port = pc
+    environment.cvr_port = cvr
+    environment.ipd_pause_s = environment.cvr_pause_s = 0.05
 
 
 def _redirect_output():
@@ -130,7 +133,7 @@ def start(version, on_start=lambda app: None):
     for folder in (paths.LIBRARY / "Eigene", paths.MEASUREMENTS):
         folder.mkdir(parents=True, exist_ok=True)
     try:
-        app = App(version, arguments.port)
+        app = App(version, arguments.port, uses_simulator=bool(arguments.test))
     except OSError as error:
         sys.exit(f"Port {arguments.port} ist belegt: {error}")
     on_start(app)

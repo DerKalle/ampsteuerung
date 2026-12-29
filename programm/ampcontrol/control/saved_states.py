@@ -19,7 +19,7 @@ def without_modified_mark(name):
 def _is_same_preset(amp, saved):
     return (
         without_modified_mark(amp.preset) == without_modified_mark(saved["preset"])
-        and amp.band_karte() == saved["physisch"]
+        and amp.band_map_for_file() == saved["physisch"]
     )
 
 
@@ -50,8 +50,8 @@ class SavedStates:
             "amps": {
                 amp_id(amp): {
                     "preset": amp.preset,
-                    "werte": dict(amp.ist),
-                    "physisch": amp.band_karte(),
+                    "werte": dict(amp.current),
+                    "physisch": amp.band_map_for_file(),
                 }
                 for amp in amps.values()
             },
@@ -78,7 +78,7 @@ class SavedStates:
                 lines.append(f"{id_} ist nicht verbunden")
             elif not _is_same_preset(amp, saved):
                 lines.append(
-                    f"{amp.anzeige()}: Preset war {saved['preset']}, jetzt {amp.preset}. "
+                    f"{amp.display_name()}: Preset war {saved['preset']}, jetzt {amp.preset}. "
                     "Wird ausgelassen"
                 )
             else:
@@ -92,8 +92,8 @@ def _compare_values(amp, saved):
     lines = []
     values = {}
     for name, value in saved.items():
-        if name in amp.ist and not amp.gleich(name, amp.ist[name], value):
-            current = round(amp.ist[name], 2)
-            lines.append(f"{amp.anzeige()} {name}: {current:g} → {round(value, 2):g}")
+        if name in amp.current and not amp.is_same(name, amp.current[name], value):
+            current = round(amp.current[name], 2)
+            lines.append(f"{amp.display_name()} {name}: {current:g} → {round(value, 2):g}")
             values[name] = value
     return lines, values

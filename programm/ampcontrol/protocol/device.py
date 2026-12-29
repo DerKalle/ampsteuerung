@@ -1,0 +1,59 @@
+# Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
+"""What the devices of both amplifier types have in common."""
+
+import contextlib
+
+from ..errors import UserError
+
+
+def ignore_report(text, progress=0):
+    """Default for `report`."""
+
+
+def encode_device_name(name, size, padding):
+    name = name.strip()
+    is_printable = all(32 <= ord(character) < 127 for character in name)
+    if not 1 <= len(name) <= size or not is_printable:
+        raise UserError(f"Gerätename: 1 bis {size} Zeichen, ohne Umlaute")
+    return name.encode("ascii").ljust(size, padding)
+
+
+class Device:
+    """Does one job at an amplifier. `report` takes a German text and the progress 0 to 1."""
+
+    amp_type = None
+
+    def __init__(self, ip, report=ignore_report):
+        self.ip = ip
+        self.report = report
+
+    @contextlib.contextmanager
+    def silent_reports(self):
+        """While a job consists of many smaller ones that would report themselves."""
+        report = self.report
+        self.report = ignore_report
+        try:
+            yield
+        finally:
+            self.report = report
+
+
+def check_slot_is_free(names, slot, replaced_name):
+    """The user confirmed to replace a certain preset. Anything else must not be overwritten."""
+    current = names[slot - 1]
+    if current and current != replaced_name:
+        raise UserError(f"Platz {slot} ist belegt: „{current}“")
+
+
+def check_saved(old_names, new_names, slot, name):
+    """After saving, the slot has the new name and all others have their old one."""
+    others = [
+        number
+        for number, (old, new) in enumerate(zip(old_names, new_names), 1)
+        if number != slot and old != new
+    ]
+    if new_names[slot - 1] != name or others:
+        changed = f", verändert auch {others}" if others else ""
+        raise UserError(
+            f"Speichern nicht bestätigt: Platz {slot} heißt „{new_names[slot - 1]}“{changed}"
+        )

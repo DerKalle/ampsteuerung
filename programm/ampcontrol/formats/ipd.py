@@ -5,10 +5,22 @@ import base64
 import re
 import struct
 
-import ipd_lesen
-
 from .common import PresetError, check_range, empty_bands, read_template, rounded
 from .icpreset import read_values, replace_values
+from .ipd_addresses import (
+    CHANNELS,
+    EQ_BANDS,
+    LINKS,
+    MIXER_INPUTS,
+    OUTPUT,
+    PRESET_ADDRESSES,
+    PRESET_NAME,
+    TEXT_FORMAT,
+    TEXT_SIZE,
+    VALUE_FORMATS,
+    Block,
+    Member,
+)
 
 CROSSOVER_TYPES = {
     0: "BW6",
@@ -35,63 +47,9 @@ EQ_TYPES = {
 _CROSSOVER_CODES = {name: code for code, name in CROSSOVER_TYPES.items()}
 _EQ_CODES = {name: code for code, name in EQ_TYPES.items()}
 
-CHANNELS = 2
-INPUTS = 4  # Analog A and B, AES A and B
-EQ_BANDS = 10
 FIXED_GAIN = 32.6
 """Gain of the output stage in dB, measured."""
 
-
-class Block:
-    """First number of an address."""
-
-    GAIN = 0
-    MIXER = 1
-    DELAY = 2
-    LOW_PASS = 3
-    HIGH_PASS = 4
-    EQ = 5
-    LIMITER = 6
-    MUTE = 7
-    POLARITY = 8
-    PRESET = 9
-    LINK = 10
-    COMPRESSOR = 12
-    NAME = 14
-
-
-class Member:
-    """Second number of an address. It also defines the binary format."""
-
-    DB = 0
-    HZ = 1
-    Q = 2
-    TYPE = 3
-    THRESHOLD = 4
-    ATTACK = 5
-    RELEASE = 6
-    HOLD = 7
-    MILLISECONDS = 8
-    MUTED = 14
-    INVERTED = 15
-    TEXT = 16
-    ENABLED = 24
-    LINKED = 25
-    RATIO = 27
-
-
-# Third number of an address: inputs A and B are 0 and 1, outputs A and B are 128 and 129
-OUTPUT = 128
-PRESET_NAME_ADDRESS = (Block.PRESET, Member.TEXT, 0, 0)
-LINK_ADDRESSES = ((Block.LINK, Member.LINKED, 0, 2), (Block.LINK, Member.LINKED, OUTPUT, 2))
-
-ADDRESS_BY_NAME = ipd_lesen.parameterliste(False)
-NAME_BY_ADDRESS = {address: name for name, address in ADDRESS_BY_NAME.items()}
-PRESET_ADDRESSES = {
-    address
-    for name, address in ADDRESS_BY_NAME.items()
-    if not name.startswith(("Geraet/", "Preset/"))
-}
 
 _RANGES = {
     (Block.GAIN, Member.DB): (-48, 12),
@@ -118,17 +76,14 @@ _INPUT_THRESHOLD_MAX = {
 }
 _INPUT_THRESHOLD_MIN = -48
 
-_TEXT_FORMAT = "16s"
-_TEXT_SIZE = 16
-
 
 # ---------- Values as bytes ----------
 
 
 def _encode_unchecked(address, value):
-    format_, factor = ipd_lesen.FORMATE[address[1]]
-    if format_ == _TEXT_FORMAT:
-        return str(value).encode("latin1", "replace")[:_TEXT_SIZE].ljust(_TEXT_SIZE)
+    format_, factor = VALUE_FORMATS[address[1]]
+    if format_ == TEXT_FORMAT:
+        return str(value).encode("latin1", "replace")[:TEXT_SIZE].ljust(TEXT_SIZE)
     return struct.pack(format_, int(round(float(value) * factor)))
 
 
@@ -140,7 +95,7 @@ def _check_value(address, value):
     if address[2] < OUTPUT and kind in _INPUT_THRESHOLD_MAX:
         high = _INPUT_THRESHOLD_MAX[kind]
         value = max(_INPUT_THRESHOLD_MIN, min(high, float(value)))
-    return check_range(f"IPD {NAME_BY_ADDRESS.get(address, address)}", value, low, high)
+    return check_range(f"IPD {PRESET_ADDRESSES.get(address, address)}", value, low, high)
 
 
 def encode_value(address, value):
@@ -148,9 +103,9 @@ def encode_value(address, value):
 
 
 def decode_value(address, data):
-    format_, factor = ipd_lesen.FORMATE[address[1]]
+    format_, factor = VALUE_FORMATS[address[1]]
     value = struct.unpack(format_, data)[0]
-    if format_ == _TEXT_FORMAT:
+    if format_ == TEXT_FORMAT:
         return value.split(b"\0")[0].decode("latin1").strip()
     return value / factor
 
@@ -218,7 +173,7 @@ def _describe_mixer(values, channel):
             "an": bool(values[(Block.MIXER, Member.ENABLED, channel, source)]),
             "db": rounded(values[(Block.MIXER, Member.DB, channel, source)], 2),
         }
-        for source in range(INPUTS)
+        for source in range(MIXER_INPUTS)
     ]
 
 
@@ -250,7 +205,7 @@ def create_preset(values, name, basis):
         "amp": "IPD",
         "name": name,
         "kanaele": channels,
-        "kopplung": [bool(values[address]) for address in LINK_ADDRESSES],
+        "kopplung": [bool(values[address]) for address in LINKS],
         "basis": basis,
     }
 
@@ -318,7 +273,7 @@ def preset_values(preset):
         for number, source in enumerate(channel["mix"]):
             values[(Block.MIXER, Member.DB, index, number)] = source["db"]
             values[(Block.MIXER, Member.ENABLED, index, number)] = int(source["an"])
-    for address, is_linked in zip(LINK_ADDRESSES, preset["kopplung"]):
+    for address, is_linked in zip(LINKS, preset["kopplung"]):
         values[address] = int(is_linked)
     return values
 
@@ -348,7 +303,7 @@ def read_file(data, name=None):
         values = {tuple(address): value for address, value in read_values(data).items()}
     except Exception:  # noqa: BLE001  damaged files raise many kinds of errors
         raise PresetError("Keine lesbare .icpreset-Datei") from None
-    own_name = str(values.get(PRESET_NAME_ADDRESS) or "").strip()
+    own_name = str(values.get(PRESET_NAME) or "").strip()
     basis = base64.b64encode(data).decode()
     return create_preset(values, name or own_name or "IPD", basis)
 
@@ -369,9 +324,9 @@ def write_file(preset):
         if _encode_unchecked(address, value) != _encode_unchecked(address, stored[address]):
             _check_value(address, value)
             changed[address] = value
-    name = preset["name"][:_TEXT_SIZE]
-    if str(stored.get(PRESET_NAME_ADDRESS) or "").strip() != name:
-        changed[PRESET_NAME_ADDRESS] = name
+    name = preset["name"][:TEXT_SIZE]
+    if str(stored.get(PRESET_NAME) or "").strip() != name:
+        changed[PRESET_NAME] = name
     file_name = re.sub(r"[^\w .+-]", "_", preset["name"])[:40] or "Preset"
     return replace_values(template, changed, file_name)
 

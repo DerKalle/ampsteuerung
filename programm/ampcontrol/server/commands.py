@@ -6,11 +6,10 @@ import time
 from ..control.controller import finite_number
 from ..errors import UserError
 from ..formats.library import BACKUP_FORMAT
+from ..protocol.ipd.observer import POWER_ON_COMMAND, STANDBY_COMMAND
 from . import amp_actions, library, paths
 
 _PRESENT_S = 5
-_IPD_ON_COMMAND = 5
-_IPD_STANDBY_COMMAND = 4
 _MUTE_MODES = ("vorher", "stumm", "preset")
 
 
@@ -96,7 +95,7 @@ class Commands:
 
     @staticmethod
     def _require_free(amp):
-        if amp.leih:
+        if amp.is_borrowed:
             raise UserError("Am Amp läuft gerade ein Auftrag aus dem Setup")
 
     def _set_value(self, request):
@@ -110,13 +109,13 @@ class Commands:
     def _switch_ipd(self, request):
         amp = self._require_amp(request)
         self._require_free(amp)
-        if amp.typ != "IPD":
+        if amp.amp_type != "IPD":
             raise UserError("Die CVR schaltet über einen Auftrag")
-        amp.befehl = _IPD_ON_COMMAND if request.get("an") else _IPD_STANDBY_COMMAND
+        amp.command = POWER_ON_COMMAND if request.get("an") else STANDBY_COMMAND
 
     def _remove_amp(self, request):
         amp = self._require_amp(request)
-        if amp.letzte and time.perf_counter() - amp.letzte < _PRESENT_S:
+        if amp.last_seen and time.perf_counter() - amp.last_seen < _PRESENT_S:
             raise UserError("Dieser Amp ist gerade da. Entfernen geht nur, wenn er fehlt")
         self._rig.remove(amp)
 
@@ -132,9 +131,9 @@ class Commands:
             report("Suche Amps im Netz", 0.3)
             self._rig.search_thoroughly()
             found = [
-                {"amp": amp.typ, "ip": amp.ip, "name": self._rig.name_of(amp)}
+                {"amp": amp.amp_type, "ip": amp.ip, "name": self._rig.name_of(amp)}
                 for amp in self._rig.amps
-                if amp.letzte
+                if amp.last_seen
             ]
             fault = self._rig.search_fault
             return {"amps": found + ([{"fehler": fault}] if fault else [])}
@@ -167,21 +166,21 @@ class Commands:
 
     @staticmethod
     def _load_slot(request):
-        return "load", {"platz": int(request["platz"]), "mute": "stumm"}, "preset"
+        return "load", {"slot": int(request["platz"]), "mute": "stumm"}, "preset"
 
     @staticmethod
     def _switch_power(request):
         turn_on = request.get("an")  # None: only read
-        return "power", {"an": None if turn_on is None else bool(turn_on)}, None
+        return "power", {"turn_on": None if turn_on is None else bool(turn_on)}, None
 
     @staticmethod
     def _change_device(request):
-        parameters = {"name": request.get("name"), "sperre": request.get("sperre")}
+        parameters = {"name": request.get("name"), "lock": request.get("sperre")}
         return "device", parameters, None
 
     @staticmethod
     def _back_up(_):
-        return "back_up", {"ordner": str(paths.AMP_BACKUPS)}, None
+        return "back_up", {"folder": str(paths.AMP_BACKUPS)}, None
 
     @staticmethod
     def _restore(request):
@@ -190,7 +189,7 @@ class Commands:
         is_backup = backup.get("format") == BACKUP_FORMAT
         if not is_backup or not slots or any(str(slot) not in backup["plaetze"] for slot in slots):
             raise UserError("Bitte Plätze aus der Sicherung wählen")
-        return "restore", {"inhalt": backup, "plaetze": slots}, None
+        return "restore", {"backup": backup, "slots": slots}, None
 
     @staticmethod
     def _require_matching_preset(request):
@@ -207,13 +206,13 @@ class Commands:
         preset = self._require_matching_preset(request)
         if request.get("mute") not in _MUTE_MODES:
             raise UserError("Mute-Auswahl fehlt")
-        return "send", {"d": preset, "mute": request["mute"]}, None
+        return "send", {"preset": preset, "mute": request["mute"]}, None
 
     def _save_slot(self, request):
         parameters = {
-            "d": self._require_matching_preset(request),
-            "platz": int(request["platz"]),
+            "preset": self._require_matching_preset(request),
+            "slot": int(request["platz"]),
             "name": str(request["name"]),
-            "ueberschreiben": request.get("ueberschreiben"),
+            "replaced_name": request.get("ueberschreiben"),
         }
         return "save", parameters, None

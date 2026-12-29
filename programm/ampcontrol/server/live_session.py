@@ -3,9 +3,8 @@
 
 import threading
 
-import geraete
-
 from ..errors import UserError
+from ..protocol.cvr.live_connection import LiveConnection
 from .amp_actions import parse_address
 
 
@@ -19,7 +18,7 @@ class LiveSession:
     @property
     def connection(self):
         """The running connection or None. It ends by itself when no page asks any more."""
-        is_running = self._connection and not self._connection.ende
+        is_running = self._connection and not self._connection.is_ended
         return self._connection if is_running else None
 
     def is_live(self, ip):
@@ -36,17 +35,17 @@ class LiveSession:
         with self._lock:
             if not self.connection:
                 self._jobs.require_idle()
-                self._connection = geraete.LiveCvr(ip)
+                self._connection = LiveConnection(ip)
                 amp = self._rig.find("CVR", ip)
                 if amp:
-                    amp.setup_live = True
+                    amp.is_live_in_setup = True
             elif not self.is_live(ip):
                 raise UserError(f"Live läuft schon mit {self.connection.ip}")
         return self.read()
 
     def read(self, _=None):
         """Preset in the amplifier, and as it was when the connection started."""
-        document = dict(self._require_connection().dokument())
+        document = dict(self._require_connection().read_document())
         amp = self._rig.find("CVR", document["ip"])
         if amp:
             document["name"] = self._rig.name_of(amp)
@@ -59,16 +58,16 @@ class LiveSession:
     def write(self, request):
         is_confirmed = bool(request.get("ja"))
         connection = self._require_connection()
-        return {"nr": connection.setzen(request["preset"], request["nr"], is_confirmed)}
+        return {"nr": connection.write(request["preset"], request["nr"], is_confirmed=is_confirmed)}
 
     def status(self):
         connection = self.connection
-        return connection.stand() if connection else {"aktiv": False}
+        return connection.describe() if connection else {"aktiv": False}
 
     def end(self, _=None):
         connection = self.connection
         if connection:
             connection.stop()
             for amp in self._rig.amps:
-                amp.setup_live = False
+                amp.is_live_in_setup = False
         return {"ok": True}

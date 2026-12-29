@@ -44,6 +44,7 @@ EQ_BANDS = 8
 
 # Layout of the data. Behind SYNC_SIZE an .sd file continues with FIR coefficients.
 SYNC_SIZE = 2687
+STANDBY_OFFSET = 32
 CHANNELS_OFFSET = 36
 CHANNEL_SIZE = 515
 _APPENDIX_OFFSET = CHANNELS_OFFSET + CHANNELS * CHANNEL_SIZE
@@ -168,6 +169,29 @@ def _describe_band(code, hz, db, q):
         "db": rounded(db, 2),
         "q": rounded(q),
     }
+
+
+class RawFilter(NamedTuple):
+    """One of the ten filters of a side as stored, without rounding."""
+
+    code: int  # Negative: switched off
+    db: float
+    hz: float
+    q: float
+    reset: int
+
+    @property
+    def is_on(self):
+        return self.code >= 0
+
+
+def read_raw_filters(data, side, channel):
+    """side: "in" or "out"."""
+    start = CHANNELS_OFFSET + CHANNEL_SIZE * channel + _FILTER_OFFSETS[side]
+    return [
+        RawFilter(*struct.unpack_from("<bfffB", data, start + _FILTER_SIZE * band))
+        for band in range(FILTERS)
+    ]
 
 
 def read_filters(data, offset):

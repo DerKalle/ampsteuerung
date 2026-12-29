@@ -37,7 +37,7 @@ def new_group(channels=()):
 
 
 def amp_id(amp):
-    return f"{amp.typ} {amp.ip}"
+    return f"{amp.amp_type} {amp.ip}"
 
 
 def channel_id(amp, index):
@@ -45,7 +45,7 @@ def channel_id(amp, index):
 
 
 def channel_ids(amp):
-    return [channel_id(amp, index) for index in range(amp.kanaele)]
+    return [channel_id(amp, index) for index in range(amp.channel_count)]
 
 
 def forget_base_levels(group, amp):
@@ -72,7 +72,7 @@ class Rig(dict):
         """Shift of a channel by its group in dB. Balance only ever lowers the other side."""
         amp, index = self.channel(channel)
         balance = group.get("balance", 0.0)
-        is_sub = amp is not None and amp.sub[index]
+        is_sub = amp is not None and amp.is_sub[index]
         return group["gain"] + (min(0.0, balance) if is_sub else -max(0.0, balance))
 
     # ---------- Group EQ ----------
@@ -86,9 +86,9 @@ class Rig(dict):
         amp, index = self.channel(channel)
         if not amp:
             return []
-        if amp.typ != "CVR":
+        if amp.amp_type != "CVR":
             return [(amp_id(amp), index)]
-        routing = amp.mess.get("weg") or []
+        routing = amp.readings.get("weg") or []
         if index >= len(routing):
             return []
         return [(amp_id(amp), source[0]) for source in routing[index]["q"]]
@@ -133,11 +133,11 @@ class Rig(dict):
         values = {}
         for id_, place in self.group_eq_places(group):
             amp = self[id_]
-            amp.eq_fremd = False
+            amp.is_eq_changed_outside = False
             for index, band in enumerate(_active_bands(group)):
                 name = f"eqdb/{place}/{index}"
-                is_unused = band["db"] == 0 and name not in amp.soll
-                if name in amp.ist and not is_unused:
+                is_unused = band["db"] == 0 and name not in amp.wanted
+                if name in amp.current and not is_unused:
                     band_values = _band_values(amp, band, f"{place}/{index}")
                     values.update({(id_, key): value for key, value in band_values.items()})
         return values
@@ -151,7 +151,7 @@ def _active_bands(group):
 
 
 def _band_values(amp, band, place):
-    is_ipd = amp.typ == "IPD"
+    is_ipd = amp.amp_type == "IPD"
     values = {
         f"eqhz/{place}": band["hz"],
         f"eqq/{place}": band["q"],

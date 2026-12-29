@@ -48,7 +48,7 @@ def _leave_group(rig, channel, group):
     places = {place for _, place in rig.eq_places(channel)}
     values = {
         name: value
-        for name, value in amp.start.items()
+        for name, value in amp.initial.items()
         if name.startswith("eq") and int(name.split("/")[1]) in places
     }
     if channel in group["basis"]:
@@ -62,7 +62,7 @@ def _join_group(rig, channel, group, values):
         return {}
     amp, index = rig.channel(channel)
     name = f"gain/{index}"
-    base = values.get(name, amp.soll.get(name, amp.ist.get(name)))
+    base = values.get(name, amp.wanted.get(name, amp.current.get(name)))
     if base is None:
         return {}
     group["basis"][channel] = base

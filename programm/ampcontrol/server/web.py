@@ -123,7 +123,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
     def _read_history(self, query):
         id_ = urllib.parse.parse_qs(query).get("amp", [""])[0]
         amp = self.app.rig.find_by_id(id_)
-        return {"punkte": list(amp.verlauf) if amp else []}
+        return {"punkte": list(amp.statistics.history) if amp else []}
 
     def _answer_recording(self, name):
         path = paths.DATA / os.path.basename(name)

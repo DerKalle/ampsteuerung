@@ -71,7 +71,7 @@ class Controller:
         """New amplifiers join the default group as long as it is the only one."""
         with self.lock:
             self.amps[amp_id(amp)] = amp
-            amp.regie = self
+            amp.controller = self
             if list(self.groups) == [_DEFAULT_GROUP]:
                 channels = self.groups[_DEFAULT_GROUP]["kanaele"]
                 channels += [channel for channel in channel_ids(amp) if channel not in channels]
@@ -95,7 +95,7 @@ class Controller:
             for group in self.groups.values():
                 forget_base_levels(group, amp)
             self.history.forget_amp(amp_id(amp))
-            self.log(f"{amp.anzeige()}: anderes Preset geladen ({amp.preset})")
+            self.log(f"{amp.display_name()}: anderes Preset geladen ({amp.preset})")
 
     # ---------- Helpers ----------
 
@@ -112,7 +112,7 @@ class Controller:
         faults = []
         for (id_, name), value in values.items():
             amp = self.amps.get(id_)
-            fault = amp.setzen(name, value) if amp else "Amp fehlt"
+            fault = amp.set_wanted(name, value) if amp else "Amp fehlt"
             if fault:
                 faults.append(f"{id_}: {fault}")
         return faults
@@ -122,7 +122,7 @@ class Controller:
         values = {}
         for id_, name in keys:
             amp = self.amps.get(id_)
-            value = amp.soll.get(name, amp.ist.get(name)) if amp else None
+            value = amp.wanted.get(name, amp.current.get(name)) if amp else None
             if value is not None:
                 values[(id_, name)] = value
         return values
@@ -148,15 +148,15 @@ class Controller:
             amp = self.amps[id_]
             undo_steps, redo_steps = self.history.snapshot()
             is_new = self._record([(id_, name)], f"{id_} {name}", can_merge=True)
-            fault = amp.setzen(name, value)
+            fault = amp.set_wanted(name, value)
             if fault:
                 self.history.undo_steps = undo_steps
                 self.history.redo_steps = redo_steps
                 raise UserError(fault)
             self._forget_opened([(id_, name)])
             if name.startswith("gain"):
-                self._move_base_level(f"{id_}/{name.split('/')[1]}", amp.soll[name])
-            self.log(f"{amp.anzeige()} {name} = {amp.soll[name]:g}", replace=not is_new)
+                self._move_base_level(f"{id_}/{name.split('/')[1]}", amp.wanted[name])
+            self.log(f"{amp.display_name()} {name} = {amp.wanted[name]:g}", replace=not is_new)
 
     def _move_base_level(self, channel, level):
         for group in self.groups.values():
@@ -180,7 +180,7 @@ class Controller:
             values = {}
             for channel in self.groups[name]["kanaele"]:
                 amp, index = self.amps.channel(channel)
-                if amp and f"mute/{index}" in amp.ist:
+                if amp and f"mute/{index}" in amp.current:
                     values[(amp_id(amp), f"mute/{index}")] = 1 if is_muted else 0
             self._record(values, f"mute {name}")
             self._forget_opened(values)
@@ -190,9 +190,9 @@ class Controller:
 
     def _mute_values(self):
         return {
-            (id_, name): amp.soll.get(name, value)
+            (id_, name): amp.wanted.get(name, value)
             for id_, amp in self.amps.items()
-            for name, value in amp.ist.items()
+            for name, value in amp.current.items()
             if name.startswith("mute")
         }
 
@@ -200,8 +200,8 @@ class Controller:
         with self.lock:
             for amp in self.amps.values():
                 # What is in standby right now stays muted after it, too
-                amp.vor_mute = None
-                amp.vor_standby = {}
+                amp.mutes_before_job = None
+                amp.mutes_before_standby = {}
             current = self._mute_values()
             opened = {key for key, is_muted in current.items() if not is_muted}
             values = dict.fromkeys(current, 1)
@@ -219,7 +219,7 @@ class Controller:
             values = {
                 (id_, name): 0
                 for id_, name in self._mute_values()
-                if (id_, name) in opened and self.amps[id_].soll.get(name) == 1
+                if (id_, name) in opened and self.amps[id_].wanted.get(name) == 1
             }
             self._record(values, "alles stumm")
             self._opened_before_mute_all = None
@@ -245,7 +245,7 @@ class Controller:
         with self.lock:
             group = self.groups[name]
             channels = [self.amps.channel(channel) for channel in group["kanaele"]]
-            kinds = {amp.sub[index] for amp, index in channels if amp}
+            kinds = {amp.is_sub[index] for amp, index in channels if amp}
             if len(kinds) < 2:
                 raise UserError("In dieser Gruppe gibt es nicht Top und Sub")
             balance = _limited(balance, *_BALANCE_RANGE)
@@ -259,15 +259,15 @@ class Controller:
         for channel in group["kanaele"]:
             amp, index = self.amps.channel(channel)
             name = f"gain/{index}"
-            if not amp or name not in amp.ist:
+            if not amp or name not in amp.current:
                 continue
-            current = amp.soll.get(name, amp.ist[name])
+            current = amp.wanted.get(name, amp.current[name])
             base = current - self.amps.level_offset(group, channel)
             base = base_levels.setdefault(channel, base)
             level = base + self.amps.level_offset(target, channel)
-            low, high, _ = amp.PARAM["gain"]
+            low, high, _ = amp.RANGES["gain"]
             if not low <= level <= high:
-                limited.add(amp.anzeige())
+                limited.add(amp.display_name())
             values[(amp_id(amp), name)] = level
         return values, base_levels, limited
 
@@ -345,7 +345,7 @@ class Controller:
             values = {
                 (id_, f"einaus/{place}"): 0
                 for id_, place in places
-                if self.amps[id_].ist.get(f"einaus/{place}")
+                if self.amps[id_].current.get(f"einaus/{place}")
             }
             if not values:
                 raise UserError("Der Eingangs-EQ ist hier schon eingeschaltet")
@@ -363,7 +363,7 @@ class Controller:
                 if group["eq_benutzt"]:
                     values.update(self.amps.eq_values(group))
             for amp in self.amps.values():
-                amp.eq_neu = False
+                amp.needs_group_eq = False
             faults = self._send(values)
             self.log("Gruppen-EQ neu gesendet")
         _raise_faults(faults)
@@ -373,7 +373,7 @@ class Controller:
     def adopt_change(self, amp, name, old_value, new_value):
         """Somebody changed a value at the amplifier: adopt it and move the group along."""
         with self.lock:
-            if old_value is None or new_value is None or amp.soll.get(name) != old_value:
+            if old_value is None or new_value is None or amp.wanted.get(name) != old_value:
                 return
             kind, index = name.split("/")[:2]
             subject = "EQ" if kind.startswith("eq") else name
@@ -386,23 +386,23 @@ class Controller:
                         group["basis"][channel] += new_value - old_value
             self._adopt_value(amp, name, old_value, new_value)
             if kind.startswith("eq"):
-                amp.eq_fremd = True
+                amp.is_eq_changed_outside = True
             self._report_change(amp, kind, int(index), new_value, replace=not is_new)
 
     @staticmethod
     def _adopt_value(amp, name, old_value, new_value):
         kind = name.split("/")[0]
-        with amp.schloss:
-            amp.soll[name] = new_value
-            amp.bestaetigt[name] = new_value
+        with amp.lock:
+            amp.wanted[name] = new_value
+            amp.confirmed[name] = new_value
             # On exit the manual change stays, but the bands of the group EQ are cleared
-            if name not in amp.start or kind.startswith("eq"):
+            if name not in amp.initial or kind.startswith("eq"):
                 return
             if kind == "gain":
-                low, high, _ = amp.PARAM[kind]
-                amp.start[name] = min(high, max(low, amp.start[name] + new_value - old_value))
+                low, high, _ = amp.RANGES[kind]
+                amp.initial[name] = min(high, max(low, amp.initial[name] + new_value - old_value))
             else:
-                amp.start[name] = new_value
+                amp.initial[name] = new_value
 
     def _report_change(self, amp, kind, index, value, *, replace):
         if kind.startswith("eq"):
@@ -413,12 +413,12 @@ class Controller:
             text = "Eingangs-EQ " + ("aus" if value else "ein")
         else:
             text = "stumm" if value else "offen"
-        is_input = amp.typ == "CVR" and kind.startswith(("eq", "einaus"))
+        is_input = amp.amp_type == "CVR" and kind.startswith(("eq", "einaus"))
         channel = f"{'Eingang' if is_input else 'Kanal'} {index + 1}"
-        place = "im Setup" if amp.setup_live else "am Gerät"
+        place = "im Setup" if amp.is_live_in_setup else "am Gerät"
         headline = place[0].upper() + place[1:]
-        amp.fremd = (f"{headline} geändert: {channel} {text}", time.perf_counter())
-        self.log(f"{amp.anzeige()} {channel} {place} geändert: {text}", replace=replace)
+        amp.outside_change = (f"{headline} geändert: {channel} {text}", time.perf_counter())
+        self.log(f"{amp.display_name()} {channel} {place} geändert: {text}", replace=replace)
 
     # ---------- Undo ----------
 
@@ -445,7 +445,11 @@ class Controller:
         self._opened_before_mute_all = step.opened_before_mute_all
         self.groups = step.groups
         faults = self._send(
-            {(id_, name): v for (id_, name), v in step.values.items() if name in self.amps[id_].ist}
+            {
+                (id_, name): v
+                for (id_, name), v in step.values.items()
+                if name in self.amps[id_].current
+            }
         )
         self._save_groups()
         self.log(f"{title}: {step.label}")
@@ -482,10 +486,10 @@ class Controller:
     def reset_all(self):
         """Everything as it was when the program started."""
         with self.lock:
-            keys = [(id_, name) for id_, amp in self.amps.items() for name in amp.start]
+            keys = [(id_, name) for id_, amp in self.amps.items() for name in amp.initial]
             self._record(keys, "Alles zurückstellen")
             for amp in self.amps.values():
-                amp.zurueck()
+                amp.reset()
             self.groups = {n: new_group(group["kanaele"]) for n, group in self.groups.items()}
             self.log("Alles auf den Stand vom Programmstart")
 
