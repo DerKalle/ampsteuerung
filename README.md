@@ -51,6 +51,19 @@ Als Modul, damit auch die Firewall passt:
 
 Presets und Aufzeichnungen liegen in `~/.local/share/ampsteuerung`. Mit `AMPSTEUERUNG_DATEN` lässt sich ein anderer Ordner wählen.
 
+Ohne echte Amps ausprobieren: `nix run .#demo` startet zwei simulierte CVR und zwei IPD, die Oberfläche liegt dann auf http://localhost:8780.
+
+Zum Entwickeln öffnet `nix develop` eine Shell mit Python und diesen Befehlen:
+
+| Befehl | |
+|---|---|
+| `amp-start` | Programm direkt aus dem Checkout, Daten in `programm/daten` |
+| `amp-demo` | wie `nix run .#demo`, aber mit dem Code aus dem Checkout |
+| `amp-test [t_server …]` | Tests, ohne Angabe alle, die keinen Browser brauchen |
+| `amp-pakete` | `pakete/packen.sh` |
+
+`nix develop` und `nix run` öffnen keine Ports. Damit die Suche Amps findet, muss die Firewall UDP 45454 und 50674 durchlassen, z. B. über das Modul oben oder `networking.firewall.allowedUDPPorts = [ 45454 50674 ];`. Das sind eingehende Pakete: IPD melden sich ungefragt per Rundruf, CVR antworten auf einen Rundruf von ihrer eigenen Adresse. Amps mit fester Adresse (`--cvr IP`, `--ipd IP`) gehen auch ohne. Lässt die NixOS-Firewall die Ports nicht zu, zeigt `nix develop` beim Start einen Hinweis.
+
 ## Pakete selbst bauen
 
 ```sh
