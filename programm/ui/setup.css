@@ -268,7 +268,7 @@ tr.wahl td {
 .scroll {
   overflow-x: auto;
 }
-#meld {
+#message {
   position: fixed;
   bottom: 14px;
   pointer-events: none;
@@ -282,7 +282,7 @@ tr.wahl td {
   z-index: 20;
   box-shadow: 0 4px 18px #000a;
 }
-#meld.schlecht {
+#message.schlecht {
   background: #8f2f2d;
 }
 dialog {
@@ -353,7 +353,7 @@ progress {
     min-height: 42px;
   }
 }
-#zu {
+#access-prompt {
   position: fixed;
   inset: 0;
   z-index: 30;
@@ -362,7 +362,7 @@ progress {
   place-items: center;
   padding: 16px;
 }
-#zu .karte {
+#access-prompt .karte {
   width: min(360px, 100%);
   padding: 20px;
 }

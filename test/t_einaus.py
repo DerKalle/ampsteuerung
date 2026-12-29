@@ -32,13 +32,13 @@ try:
         k = g.locator('button:has-text("Eingangs-EQ einschalten")')
         k.wait_for()
         t("gesperrt ohne Bedienen", k.is_disabled())
-        g.click("#frei")
+        g.click("#lock-toggle")
         g.wait_for_timeout(600)
         k.click()
-        x = g.inner_text("#dlg")
+        x = g.inner_text("#dialog")
         t("Dialog nennt 200 Hz", "200 Hz" in x and "315" not in x, x)
         g.screenshot(path="/tmp/e1.png")
-        g.click("#dlg .pri")
+        g.click("#dialog .primary")
         q = {w[0] for m in amp(C)["mess"]["weg"] for w in m["q"]}
         t(
             "eingeschaltet, nur speisende Eingaenge",
@@ -50,8 +50,8 @@ try:
             "Hinweis fuer diesen Amp weg",
             "CVR Rack links"
             not in (
-                g.inner_text("#v-gruppen .hinw.row")
-                if g.locator("#v-gruppen .hinw.row").is_visible()
+                g.inner_text("#page-groups .notice.row")
+                if g.locator("#page-groups .notice.row").is_visible()
                 else ""
             ),
         )

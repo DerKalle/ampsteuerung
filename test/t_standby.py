@@ -19,17 +19,17 @@ try:
         t(
             "Knopf in der Uebersicht, noch gesperrt",
             k.locator('button:has-text("Einschalten")').is_visible()
-            and g.inner_text("#frei") == "Bedienen",
+            and g.inner_text("#lock-toggle") == "Bedienen",
         )
         q = k.locator(".mute").first.bounding_box()
         g.mouse.click(q["x"] + 9, q["y"] + 9)
         t(
             "Hinweis bei gesperrtem Knopf",
-            "Bedienen" in g.inner_text("#meld"),
-            g.inner_text("#meld"),
+            "Bedienen" in g.inner_text("#message"),
+            g.inner_text("#message"),
         )
         k.locator('button:has-text("Einschalten")').click()
-        g.click("#dlg .pri")
+        g.click("#dialog .primary")
         t(
             "CVR an, Stand von vorher",
             warte(
@@ -41,10 +41,10 @@ try:
             ),
         )
         g.wait_for_timeout(700)
-        t("entsperrt", g.inner_text("#frei") == "Sperren")
+        t("entsperrt", g.inner_text("#lock-toggle") == "Sperren")
         k = g.locator(".amp", has_text="IPD Delay")
         k.locator('button:has-text("Einschalten")').click()
-        g.click("#dlg .pri")
+        g.click("#dialog .primary")
         t("IPD an", warte(lambda: not amp("IPD 127.0.0.3")["standby"], 30))
         warte(fertig, 30)
         k = g.locator(".amp", has_text="CVR Rack links")

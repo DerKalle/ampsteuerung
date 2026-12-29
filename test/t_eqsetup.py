@@ -36,7 +36,7 @@ try:
             g.reload()
             g.click("text=Im Setup bearbeiten")
             f = g.frame_locator("#setup")
-            f.locator('#dlg button:has-text("%s")' % art).click()
+            f.locator('#dialog button:has-text("%s")' % art).click()
             g.wait_for_timeout(3000)
             F = [x for x in g.frames if x.url.endswith("/setup")][0]
             t(

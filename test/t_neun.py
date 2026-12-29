@@ -68,8 +68,8 @@ try:
         wahl = [True]
         g.on("dialog", lambda d: (dl.append(d.message), d.accept() if wahl[0] else d.dismiss()))
         g.goto(U + "/#amp/" + C)
-        g.wait_for_selector(".gross input[inputmode=decimal]")
-        s = g.locator(".gross input[inputmode=decimal]").first
+        g.wait_for_selector(".channel-grid input[inputmode=decimal]")
+        s = g.locator(".channel-grid input[inputmode=decimal]").first
         s.fill("5")
         s.press("Enter")
         g.wait_for_timeout(700)
@@ -84,7 +84,7 @@ try:
         t("Last 0 abgelehnt", s.input_value() == "5")
         g.click("text=Im Setup bearbeiten")
         f = g.frame_locator("#setup")
-        f.locator('#dlg button:has-text("Live an der Anlage")').click()
+        f.locator('#dialog button:has-text("Live an der Anlage")').click()
         f.locator("#live").wait_for()
         g.wait_for_timeout(800)
         F = g.frame(url="**/setup*") or [x for x in g.frames if "setup" in x.url][0]
@@ -106,9 +106,9 @@ try:
             f.locator("#herkunft").inner_text(),
         )
         f.locator("#herkunft").click()
-        t("Liste", "Trim" in f.locator("#dlg").inner_text(), f.locator("#dlg").inner_text())
+        t("Liste", "Trim" in f.locator("#dialog").inner_text(), f.locator("#dialog").inner_text())
         g.screenshot(path="/tmp/n1.png")
-        f.locator('#dlg button:has-text("Schließen")').click()
+        f.locator('#dialog button:has-text("Schließen")').click()
         wahl[0] = False
         q = f.locator("#f_trim")
         q.fill(str(v).replace(".", ","))
@@ -148,14 +148,14 @@ try:
         k = f.locator('#amps button:has-text("Preset laden")').first
         F.evaluate("gesp=JSON.stringify(D)")
         k.click()
-        f.locator('#dlg button:has-text("Alt5")').wait_for(timeout=15000)
+        f.locator('#dialog button:has-text("Alt5")').wait_for(timeout=15000)
         t(
             "Preset laden",
-            "Jetzt geladen" in f.locator("#dlg").inner_text(),
-            f.locator("#dlg").inner_text()[:200],
+            "Jetzt geladen" in f.locator("#dialog").inner_text(),
+            f.locator("#dialog").inner_text()[:200],
         )
         g.screenshot(path="/tmp/n2.png")
-        f.locator('#dlg button:has-text("Schließen")').click()
+        f.locator('#dialog button:has-text("Schließen")').click()
         f.locator('#amps button[title^="Aktuellen Stand"]').nth(1).click()
         g.wait_for_timeout(2500)
         t("Klick auf Amp zeigt seinen Stand", F.evaluate("ziel") == "127.0.0.2")

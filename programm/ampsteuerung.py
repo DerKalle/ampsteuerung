@@ -888,13 +888,23 @@ def tun(weg, d):
     raise F.Fehler("unbekannter Befehl")
 
 
-# Styles and scripts of the user interface. Fixed list, so no request can reach other files.
-UI_FILES = {
-    "/ui/console.css": "text/css",
-    "/ui/console.js": "text/javascript",
-    "/ui/setup.css": "text/css",
-    "/ui/setup.js": "text/javascript",
-}
+UI_TYPES = {".css": "text/css", ".js": "text/javascript"}
+
+
+def find_ui_files():
+    """Map URL to (path, content type). A fixed list, so no request can reach other files."""
+    files = {}
+    for folder, _, names in os.walk(os.path.join(HIER, "ui")):
+        for name in names:
+            path = os.path.join(folder, name)
+            content_type = UI_TYPES.get(os.path.splitext(name)[1])
+            if content_type:
+                url = "/" + os.path.relpath(path, HIER).replace(os.sep, "/")
+                files[url] = (path, content_type)
+    return files
+
+
+UI_FILES = find_ui_files()
 
 
 class Seite(http.server.BaseHTTPRequestHandler):
@@ -947,8 +957,9 @@ class Seite(http.server.BaseHTTPRequestHandler):
             with open(os.path.join(HIER, "setup.html"), "rb") as f:
                 return self.antwort(200, f.read(), "text/html")
         if w in UI_FILES:
-            with open(os.path.join(HIER, *w.split("/")), "rb") as f:
-                return self.antwort(200, f.read(), UI_FILES[w])
+            path, content_type = UI_FILES[w]
+            with open(path, "rb") as f:
+                return self.antwort(200, f.read(), content_type)
         if w == "/stand":
             return self.antwort(200, ANLAGE.stand())
         if w == "/verlauf":

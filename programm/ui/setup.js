@@ -52,7 +52,7 @@ let gesp = null;
 let mt;
 function meld(t, ok) {
   clearTimeout(mt);
-  const m = $('#meld');
+  const m = $('#message');
   m.textContent = t;
   m.hidden = !t;
   m.classList.toggle('schlecht', !ok);
@@ -193,7 +193,7 @@ const parkt = () => {
 };
 // Zweiter Druck auf denselben Knopf statt eines zweiten Fensters
 const zweimal = (txt) => {
-  const b = [...$('#dlg').querySelectorAll('button.haupt')].pop();
+  const b = [...$('#dialog').querySelectorAll('button.haupt')].pop();
   if (!b || b.dataset.ja === txt) {
     return true;
   }
@@ -1464,7 +1464,7 @@ const teilSpeichern = sicher(async (teil) => {
         x.gain = D.kanaele[K].gain;
       }
       if (await ablegen({ teil, amp: D.amp, name: n, daten: x })) {
-        $('#dlg').close();
+        $('#dialog').close();
       }
     },
   ]);
@@ -1797,7 +1797,7 @@ function regel() {
               komp_gain: k.schutz.komp_gain,
             };
         aendern('schutz', s);
-        $('#dlg').close();
+        $('#dialog').close();
         zeichne();
       },
     ],
@@ -2011,7 +2011,7 @@ $('#stimmen').onclick = () => {
                           D.kanaele[i].delay = Math.max(0, -e.ms);
                         }
                         akustik = true;
-                        $('#dlg').close();
+                        $('#dialog').close();
                         zeichne();
                         meld('Delay und Polarität gesetzt', true);
                       },
@@ -2255,7 +2255,7 @@ $('#messen').onclick = () => {
         await messungen();
         akustik = true;
         zeichne();
-        $('#dlg').close();
+        $('#dialog').close();
         meld('Messung ' + r.gespeichert + ' gespeichert', true);
       },
     ],
@@ -2323,7 +2323,7 @@ $('#bauen').onclick = () => {
               {
                 onclick: sicher(async () => {
                   const wahl = zl.map((z) => z.b.value);
-                  $('#dlg').close();
+                  $('#dialog').close();
                   const l = await post('/bib/laden', { pfad: f.pfad });
                   if (c) {
                     return geladen(l, f.pfad);
@@ -2464,7 +2464,7 @@ $('#bauen').onclick = () => {
         neuDok(d);
         gesp = '';
         knoepfe();
-        $('#dlg').close();
+        $('#dialog').close();
         meld(
           d.name + ' zusammengestellt' + (h.length ? '. ' + [...new Set(h)].join('. ') : ''),
           !h.length,
@@ -2480,7 +2480,7 @@ const geraet = (x) =>
     const t = 'Einstellungen ' + (x.name || x.amp + ' ' + x.ip);
     dialog(t, b.el);
     const tu = async (u, d) => {
-      const kn = [...$('#dlg').querySelectorAll('button,input')];
+      const kn = [...$('#dialog').querySelectorAll('button,input')];
       kn.forEach((q) => (q.disabled = true));
       b.el.hidden = false;
       try {
@@ -2573,22 +2573,22 @@ const geraet = (x) =>
     try {
       zeig1(await auftrag('/amp/geraet', { amp: x.amp, ip: x.ip }, (s) => b.z(s)));
     } catch (e) {
-      $('#dlg').close();
+      $('#dialog').close();
       throw e;
     }
   });
 // ---------- Zugang: ein Technik-Passwort, sonst nichts ----------
 const sperrbild = (an) => {
-  $('#zu').hidden = !an;
+  $('#access-prompt').hidden = !an;
   for (const e of [$('header'), $('#wrap')]) {
     e.inert = an;
   }
   if (an) {
-    if ($('#dlg').open) {
-      $('#dlg').close();
+    if ($('#dialog').open) {
+      $('#dialog').close();
     }
-    $('#zupw').value = '';
-    $('#zupw').focus();
+    $('#access-password').value = '';
+    $('#access-password').focus();
   }
 };
 let gestartet = false;
@@ -2614,15 +2614,15 @@ const zugang = sicher(async () => {
     start();
   }
 });
-$('#zuform').onsubmit = async (e) => {
+$('#access-form').onsubmit = async (e) => {
   e.preventDefault();
-  $('#zufehl').textContent = '';
+  $('#access-error').textContent = '';
   try {
-    await post('/anmelden', { passwort: $('#zupw').value });
+    await post('/anmelden', { passwort: $('#access-password').value });
     await zugang();
   } catch (x) {
-    $('#zufehl').textContent = x.message;
-    $('#zupw').select();
+    $('#access-error').textContent = x.message;
+    $('#access-password').select();
   }
 };
 const pwdialog = () => {
@@ -2648,7 +2648,7 @@ const pwdialog = () => {
             'Passwort entfernen',
             async () => {
               await post('/passwort', { neu: '' });
-              $('#dlg').close();
+              $('#dialog').close();
               await zugang();
               meld('Passwort entfernt, alles ist offen', true);
             },
@@ -2665,14 +2665,14 @@ const pwdialog = () => {
           throw Error('Die Passwörter sind verschieden');
         }
         await post('/passwort', { neu: a.value });
-        $('#dlg').close();
+        $('#dialog').close();
         await zugang();
         meld('Passwort gesetzt. „Sperren“ sperrt sofort.', true);
       },
     ],
   );
 };
-window.setupBereit = () => !!D && $('#zu').hidden && !live?.busy;
+window.setupBereit = () => !!D && $('#access-prompt').hidden && !live?.busy;
 window.setupAmp = (x) => {
   amps = amps.some((a) => a.ip === x.ip) ? amps : [...amps, x];
   ziel = x.ip;
@@ -2698,7 +2698,7 @@ window.setupAmp = (x) => {
         [
           'Stand in Ruhe bearbeiten',
           async () => {
-            $('#dlg').close();
+            $('#dialog').close();
             await holen(x)();
           },
         ],
@@ -2708,7 +2708,7 @@ window.setupAmp = (x) => {
 };
 // Amps kommen aus der Uebersicht, Suchen ist nur noch fuer neue noetig
 setInterval(async () => {
-  if (document.hidden || !$('#zu').hidden) {
+  if (document.hidden || !$('#access-prompt').hidden) {
     return;
   }
   try {
@@ -2766,7 +2766,7 @@ const ampsichern = (x) => () => {
     [
       'Sichern',
       async () => {
-        const kn = [...$('#dlg').querySelectorAll('button')];
+        const kn = [...$('#dialog').querySelectorAll('button')];
         kn.forEach((q) => (q.disabled = true));
         let r;
         try {
@@ -2776,7 +2776,7 @@ const ampsichern = (x) => () => {
         }
         await bib();
         if (!r.fehler.length) {
-          $('#dlg').close();
+          $('#dialog').close();
           return meld(
             r.anzahl + ' Plätze gesichert, steht links in der Bibliothek. Der Amp ist stumm.',
             true,
@@ -2846,7 +2846,7 @@ function ampdatei(a, name) {
               style: 'text-align:left;flex:1',
               onclick: () => {
                 neuDok(kl(x));
-                $('#dlg').close();
+                $('#dialog').close();
                 meld('„' + x.name + '“ geöffnet', true);
               },
             },
@@ -2874,7 +2874,7 @@ function ampdatei(a, name) {
               if (!w.size) {
                 throw Error('Bitte Plätze ankreuzen');
               }
-              const kn = [...$('#dlg').querySelectorAll('button')];
+              const kn = [...$('#dialog').querySelectorAll('button')];
               kn.forEach((q) => (q.disabled = true));
               let r;
               try {
@@ -2888,7 +2888,7 @@ function ampdatei(a, name) {
               }
               bib();
               if (!r.fehler.length) {
-                $('#dlg').close();
+                $('#dialog').close();
                 return meld(
                   r.gut.length + ' Plätze geschrieben und geprüft. Der Amp ist stumm.',
                   true,
@@ -2941,14 +2941,14 @@ const boxAblegen = () => {
           r = await post('/bib/box', { ...d, ersetzen: true });
         }
         await bib();
-        $('#dlg').close();
+        $('#dialog').close();
         meld('Gespeichert: ' + r.gespeichert + (r.hinweis ? '. ' + r.hinweis : ''), true);
       },
     ],
   );
 };
 function dialog(t, ...k) {
-  const d = $('#dlg');
+  const d = $('#dialog');
   const kn = k.filter(Array.isArray);
   d.replaceChildren(
     E('h2', { style: 'font-size:18px;margin-bottom:10px' }, t),
@@ -2988,7 +2988,7 @@ const gewandelt = (r) => {
   knoepfe();
   r.h.length
     ? dialog('Umgerechnet', E('ul', { class: 'diff' }, ...r.h.map((x) => E('li', {}, x))))
-    : ($('#dlg').close(), meld('Umgerechnet, alles ließ sich übernehmen', true));
+    : ($('#dialog').close(), meld('Umgerechnet, alles ließ sich übernehmen', true));
 };
 async function umrechnen() {
   const n = D.amp === 'CVR' ? 'IPD' : 'CVR';
@@ -3057,7 +3057,7 @@ $('#speichern').onclick = () => {
       gesp = JSON.stringify(D);
       knoepfe();
     }
-    $('#dlg').close();
+    $('#dialog').close();
   };
   dialog(
     'Speichern',
@@ -3264,7 +3264,7 @@ $('#senden').onclick = sicher(async () => {
     knopf();
   };
   const knopf = () => {
-    const q = $('#dlg').querySelector('button.haupt');
+    const q = $('#dialog').querySelector('button.haupt');
     const a = sp && namen ? namen[ps.value - 1] : '';
     if (q) {
       q.textContent = !sp
@@ -3321,7 +3321,7 @@ $('#senden').onclick = sicher(async () => {
       async () => {
         ziel = s.value;
         let r;
-        const kn = [...$('#dlg').querySelectorAll('button,select,input')];
+        const kn = [...$('#dialog').querySelectorAll('button,select,input')];
         let u = null;
         if (sp) {
           if (!namen) {
@@ -3356,7 +3356,7 @@ $('#senden').onclick = sicher(async () => {
             .filter(Boolean)
             .join(', ');
         if (!r.warnungen?.length) {
-          $('#dlg').close();
+          $('#dialog').close();
           return meld(
             'Im Amp angekommen' +
               (sp ? ', Platz ' + r.platz + ' „' + r.name + '“' : '') +
@@ -3414,14 +3414,14 @@ $('#neu').onclick = () => {
       'IPD, 2 Kanäle',
       async () => {
         neuDok((await post('/neu', { amp: 'IPD' })).preset);
-        $('#dlg').close();
+        $('#dialog').close();
       },
     ],
     [
       'CVR, 4 Kanäle',
       async () => {
         neuDok((await post('/neu', { amp: 'CVR' })).preset);
-        $('#dlg').close();
+        $('#dialog').close();
       },
     ],
   );
@@ -3571,7 +3571,7 @@ function livAuf(r) {
 }
 const liveLos = async (x) => {
   const r = await post('/live/start', { ip: x.ip });
-  $('#dlg').close();
+  $('#dialog').close();
   parken();
   livAuf(r);
   meld('Live: Änderungen gehen sofort in den Amp. Der Stand davor ist gesichert.', true);
@@ -3784,7 +3784,7 @@ const holen = (x) =>
     const b = balken();
     dialog('Lese ' + x.amp + ' ' + x.ip, b.el);
     const r = await auftrag('/amp/lesen', { amp: x.amp, ip: x.ip }, (s) => b.z(s)).finally(() =>
-      $('#dlg').close(),
+      $('#dialog').close(),
     );
     ziel = x.ip;
     neuDok(r.preset);
@@ -3868,7 +3868,7 @@ const plaetze = (x) =>
                 const q = await auftrag('/amp/platz', { amp: x.amp, ip: x.ip, platz: i + 1 }, (s) =>
                   b.z(s),
                 );
-                $('#dlg').close();
+                $('#dialog').close();
                 ziel = x.ip;
                 q.preset.name = n;
                 neuDok(q.preset);
@@ -3923,7 +3923,7 @@ $('#name').onchange = (e) => {
   zeichne();
 };
 document.addEventListener('keydown', (e) => {
-  if ((e.ctrlKey || e.metaKey) && !$('#dlg').open && !/^(INPUT)$/.test(e.target.tagName)) {
+  if ((e.ctrlKey || e.metaKey) && !$('#dialog').open && !/^(INPUT)$/.test(e.target.tagName)) {
     if (e.key === 'z') {
       e.preventDefault();
       $(e.shiftKey ? '#redo' : '#undo').click();

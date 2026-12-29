@@ -106,16 +106,23 @@
         <div class="karten" id="karten"></div>
       </main>
     </div>
-    <div id="meld" role="alert" hidden></div>
-    <dialog id="dlg"></dialog>
-    <div id="zu" hidden>
-      <form class="karte" id="zuform">
+    <div id="message" role="alert" hidden></div>
+    <dialog id="dialog"></dialog>
+    <div id="access-prompt" hidden>
+      <form class="karte" id="access-form">
         <h2 style="font-size: 20px; margin-bottom: 6px">Gesperrt</h2>
         <p class="klein" style="margin: 0 0 12px">Setup und Endstufen sind nur für Techniker.</p>
         <label class="feld"
-          >Technik-Passwort<input id="zupw" type="password" autocomplete="current-password"
+          >Technik-Passwort<input
+            id="access-password"
+            type="password"
+            autocomplete="current-password"
         /></label>
-        <p id="zufehl" role="alert" style="color: #ff8a87; min-height: 22px; margin: 8px 0"></p>
+        <p
+          id="access-error"
+          role="alert"
+          style="color: #ff8a87; min-height: 22px; margin: 8px 0"
+        ></p>
         <button class="haupt" style="width: 100%">Entsperren</button>
       </form>
     </div>

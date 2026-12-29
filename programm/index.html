@@ -6,137 +6,142 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Ampsteuerung</title>
     <!-- site:head -->
-    <link rel="stylesheet" href="/ui/console.css" />
+    <link rel="stylesheet" href="/ui/console/console.css" />
   </head>
   <body>
     <div id="app">
-      <header id="top">
-        <strong>Ampsteuerung</strong><button id="lage" title="Zeigt die Übersicht"></button
-        ><span class="sp"></span
-        ><button id="undo" title="Rückgängig">↶<span class="breit"> Rückgängig</span></button
-        ><button id="frei"></button>
+      <header id="header">
+        <strong>Ampsteuerung</strong><button id="status" title="Zeigt die Übersicht"></button
+        ><span class="spacer"></span
+        ><button id="undo" title="Rückgängig">↶<span class="desktop-only"> Rückgängig</span></button
+        ><button id="lock-toggle"></button>
       </header>
       <nav id="nav" aria-label="Bereiche">
         <a href="#uebersicht">Übersicht</a>
-        <div id="namps"></div>
-        <a href="#gruppen">Gruppen</a><a href="#setup" class="breit">Setup</a
-        ><a href="#programm"><span class="breit">Programm</span><span class="schmal">Mehr</span></a
+        <div id="nav-amps"></div>
+        <a href="#gruppen">Gruppen</a><a href="#setup" class="desktop-only">Setup</a
+        ><a href="#programm"
+          ><span class="desktop-only">Programm</span><span class="phone-only">Mehr</span></a
         ><!-- site:nav -->
-        <div id="ver"></div>
+        <div id="version"></div>
       </nav>
       <main id="main" tabindex="-1">
-        <section id="v-uebersicht">
+        <section id="page-overview">
           <!-- site:banner -->
-          <div class="alarm" id="alarm" role="alert" hidden></div>
-          <div class="hinw" id="leer" hidden></div>
-          <div class="gs" id="gruppen"></div>
-          <div class="amps" id="amps"></div>
-          <p class="s" id="leg">
+          <div class="alarm" id="alerts" role="alert" hidden></div>
+          <div class="notice" id="no-amps" hidden></div>
+          <div class="group-grid" id="groups"></div>
+          <div class="amp-grid" id="amps"></div>
+          <p class="small" id="meter-legend">
             Balken Ausgang: grün = jetzt, weiß = Spitze, blau = Dauerleistung (30 s), oranger Strich
             = RMS-Limiter, rechtes Ende = Peak-Limiter. Ganz orange: Ein Limiter regelt gerade.
           </p>
         </section>
-        <section id="v-amp" hidden></section>
-        <section id="v-gruppen" hidden></section>
-        <section id="v-programm" hidden>
+        <section id="page-amp" hidden></section>
+        <section id="page-groups" hidden></section>
+        <section id="page-program" hidden>
           <h1>Programm</h1>
-          <div class="pan schmal">
+          <div class="panel phone-only">
             <h2>Setup</h2>
-            <p class="s">
+            <p class="small">
               Presets bauen und bearbeiten. Am großen Bildschirm geht das deutlich besser.
             </p>
-            <div class="row"><button id="zsetup">Setup öffnen</button></div>
+            <div class="row"><button id="open-setup">Setup öffnen</button></div>
           </div>
-          <div class="pan">
+          <div class="panel">
             <h2>Veranstaltungsende</h2>
-            <p class="s">
+            <p class="small">
               Schaltet alle Ausgänge aller Amps stumm. Danach öffnet derselbe Knopf genau die
               wieder, die vorher offen waren.
             </p>
-            <div class="row"><button id="alles"></button></div>
+            <div class="row"><button id="mute-all"></button></div>
           </div>
-          <div class="pan">
+          <div class="panel">
             <h2>Beenden</h2>
-            <p class="s">
+            <p class="small">
               Das Browserfenster darfst du jederzeit schließen, Beobachtung und Aufzeichnung laufen
               weiter. Hier beendest du das Programm selbst.
             </p>
             <div class="row">
-              <button id="ende">Programm beenden …</button><button id="zugang">Zugang …</button
-              ><button id="einheit"></button>
+              <button id="quit">Programm beenden …</button
+              ><button id="access-settings">Zugang …</button><button id="unit-toggle"></button>
             </div>
           </div>
-          <div class="pan">
+          <div class="panel">
             <h2>Handy und andere Rechner</h2>
-            <label class="row"><input type="checkbox" id="netz" />Im Netz freigeben</label>
-            <p class="s" id="adr"></p>
+            <label class="row"
+              ><input type="checkbox" id="network-access" />Im Netz freigeben</label
+            >
+            <p class="small" id="network-address"></p>
           </div>
-          <div class="pan">
+          <div class="panel">
             <h2>Amps suchen</h2>
-            <p class="s">
+            <p class="small">
               Neue Amps findet das Programm von selbst. Klappt das nicht, trage die Adresse ein.
             </p>
             <div class="row">
-              <button id="suchen">Jetzt suchen</button
-              ><select id="ityp" aria-label="Typ">
+              <button id="search-amps">Jetzt suchen</button
+              ><select id="add-amp-type" aria-label="Typ">
                 <option>CVR</option>
                 <option>IPD</option></select
               ><input
-                id="iip"
+                id="add-amp-ip"
                 placeholder="IP-Adresse"
                 inputmode="decimal"
                 aria-label="IP-Adresse"
                 style="width: 170px"
-              /><button id="idazu">Hinzufügen</button>
+              /><button id="add-amp">Hinzufügen</button>
             </div>
-            <p class="s" id="sfehl"></p>
+            <p class="small" id="search-status"></p>
           </div>
-          <div class="pan">
+          <div class="panel">
             <h2>Stände</h2>
-            <p class="s">Merkt Pegel, Mute und Gruppen-EQ aller Amps, zum Beispiel „Soundcheck“.</p>
+            <p class="small">
+              Merkt Pegel, Mute und Gruppen-EQ aller Amps, zum Beispiel „Soundcheck“.
+            </p>
             <div class="row">
               <input
-                id="sname"
+                id="snapshot-name"
                 maxlength="40"
                 placeholder="Name"
                 aria-label="Name des Stands"
-              /><button id="ssp">Jetzt merken</button>
+              /><button id="save-snapshot">Jetzt merken</button>
             </div>
             <div class="row">
-              <select id="sliste" aria-label="Gemerkte Stände"></select
-              ><button id="svg">Unterschiede zeigen</button
-              ><button id="slad" class="pri" hidden>Laden</button>
+              <select id="snapshot-list" aria-label="Gemerkte Stände"></select
+              ><button id="compare-snapshot">Unterschiede zeigen</button
+              ><button id="load-snapshot" class="primary" hidden>Laden</button>
             </div>
-            <ul class="log" id="sdiff"></ul>
+            <ul class="log" id="snapshot-diff"></ul>
           </div>
-          <div class="pan" id="bibp">
+          <div class="panel" id="library-panel">
             <h2>Presets weitergeben</h2>
-            <p class="s">
+            <p class="small">
               Die ganze Bibliothek als eine ZIP-Datei. So bekommen andere Techniker denselben
               Bestand.
             </p>
             <div class="row">
-              <button id="bibein">Bibliothek einlesen …</button
-              ><button id="bibaus">Bibliothek sichern</button
-              ><input type="file" id="bibf" accept=".zip,application/zip" hidden />
+              <button id="import-library">Bibliothek einlesen …</button
+              ><button id="export-library">Bibliothek sichern</button
+              ><input type="file" id="library-file" accept=".zip,application/zip" hidden />
             </div>
           </div>
-          <div class="pan">
+          <div class="panel">
             <h2>Aufzeichnungen</h2>
-            <p class="s">Pegel, Limiter und Temperatur jede Sekunde als CSV.</p>
-            <div id="dateien"></div>
+            <p class="small">Pegel, Limiter und Temperatur jede Sekunde als CSV.</p>
+            <div id="recordings"></div>
           </div>
-          <div class="pan">
+          <div class="panel">
             <h2>Protokoll</h2>
             <label class="row"
-              ><input type="checkbox" id="spr" />Änderungen am Gerät zurückschreiben (sonst werden
-              sie übernommen)</label
+              ><input type="checkbox" id="write-back" />Änderungen am Gerät zurückschreiben (sonst
+              werden sie übernommen)</label
             >
             <ul class="log" id="log"></ul>
           </div>
-          <div class="pan">
+          <div class="panel">
             <h2>Freie Software</h2>
-            <p class="s">
+            <p class="small">
               © 2026 Tobias McFadden, GNU AGPL ab Version 3, ohne jede Gewährleistung. Weitergeben
               und verändern ist erlaubt.
               <a
@@ -153,25 +158,25 @@
       </main>
       <iframe id="setup" title="Setup" hidden></iframe>
     </div>
-    <dialog id="dlg"></dialog>
+    <dialog id="dialog"></dialog>
     <!-- site:dialog -->
-    <dialog id="blatt"></dialog>
-    <div id="meld" role="alert" hidden></div>
-    <div id="zu" hidden>
-      <form id="zuform">
+    <dialog id="group-sheet"></dialog>
+    <div id="message" role="alert" hidden></div>
+    <div id="access-prompt" hidden>
+      <form id="access-form">
         <h2>Gesperrt</h2>
-        <p class="s">Die Steuerung ist nur für Techniker.</p>
+        <p class="small">Die Steuerung ist nur für Techniker.</p>
         <input
-          id="zupw"
+          id="access-password"
           type="password"
           autocomplete="current-password"
           aria-label="Technik-Passwort"
           placeholder="Technik-Passwort"
         />
-        <p id="zufehl" class="er" role="alert"></p>
-        <button class="pri">Entsperren</button>
+        <p id="access-error" class="danger" role="alert"></p>
+        <button class="primary">Entsperren</button>
       </form>
     </div>
-    <script src="/ui/console.js"></script>
+    <script type="module" src="/ui/console/main.js"></script>
   </body>
 </html>

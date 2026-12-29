@@ -18,14 +18,17 @@ OUTPUT = WEB / "neu"
 PACKAGES = Path(os.environ.get("AUS", WEB.parent / "ausgabe"))
 
 FOOTER = """
-<p class="s" style="margin: 24px 0 8px">
+<p class="small" style="margin: 24px 0 8px">
   <a style="color: var(--ac)" href="/tools/">Alle Werkzeuge</a> ·
   <a style="color: var(--ac)" href="/?page=impressum">Impressum und Datenschutz</a>
 </p>
 """
-NAVIGATION = '<a id="dl" href="download.html">Laden</a><button id="fb">Feedback</button>'
+NAVIGATION = """
+<a id="download-link" href="download.html">Laden</a>
+<button id="feedback-open">Feedback</button>
+"""
 BANNER = """
-<div class="hinw s">
+<div class="notice small">
   Entwurf {version} mit Beispieldaten: Es ist kein echter Amp verbunden, alles darf verstellt
   werden. Monitor 3+4 fehlt absichtlich.
   <a href="download.html" style="color: var(--ac)">Programm für den echten Einsatz herunterladen</a>
@@ -48,18 +51,56 @@ def program_version():
     return re.search(r'^VERSION = "([\d.]+)"', read(PROGRAM / "ampsteuerung.py"), re.M)[1]
 
 
-def inline_assets(html):
+IMPORT = re.compile(r"^import \{(.*?)\} from '(.+?)';\n", re.M | re.S)
+EXPORT = re.compile(r"^export (?=(?:async )?(?:function|const) ([\w$]+))", re.M)
+
+
+def bundle(path, included):
+    """Join a module and its imports into one script, so the demo stays a single file.
+
+    Every module becomes a function that returns its exports. That is enough for programm/ui,
+    which only uses named imports and exports and has no import cycles.
+    """
+    if path in included:
+        return ""
+    included.append(path)
+    source = read(path)
+    dependencies = "".join(
+        bundle((path.parent / name).resolve(), included) for _, name in IMPORT.findall(source)
+    )
+    exports = ", ".join(EXPORT.findall(source))
+
+    def bind(match):
+        module = included.index((path.parent / match[2]).resolve())
+        return f"const {{{match[1]}}} = module{module};\n"
+
+    body = EXPORT.sub("", IMPORT.sub(bind, source))
+    number = included.index(path)
+    return (
+        f"{dependencies}const module{number} = (() => {{\n{body}\nreturn {{ {exports} }};\n}})();\n"
+    )
+
+
+def inline_assets(html, extra_modules=()):
     """Replace links to /ui/ files by their content."""
     html = re.sub(
-        r'<link rel="stylesheet" href="/ui/([\w.-]+)"\s*/?>',
-        lambda m: f"<style>\n{read(PROGRAM / 'ui' / m[1])}</style>",
+        r'<link rel="stylesheet" href="/(ui/[\w./-]+)"\s*/?>',
+        lambda m: f"<style>\n{read(PROGRAM / m[1])}</style>",
         html,
     )
-    return re.sub(
-        r'<script src="/ui/([\w.-]+)"></script>',
-        lambda m: f"<script>\n{read(PROGRAM / 'ui' / m[1])}</script>",
+    html = re.sub(
+        r'<script src="/(ui/[\w./-]+)"></script>',
+        lambda m: f"<script>\n{read(PROGRAM / m[1])}</script>",
         html,
     )
+
+    def bundled(match):
+        included = []
+        modules = [PROGRAM / match[1], *extra_modules]
+        code = "".join(bundle(module.resolve(), included) for module in modules)
+        return f'<script type="module">\n{code}</script>'
+
+    return re.sub(r'<script type="module" src="/(ui/[\w./-]+)"></script>', bundled, html)
 
 
 def build_demo_script(version):
@@ -86,10 +127,9 @@ def build_console(html, head, version, build_id):
     html = replace_once(
         html, "<!-- site:dialog -->", read(WEB / "feedback.html").replace("0.18", version)
     )
-    html = replace_once(html, 'id="bibp"', 'id="bibp" hidden')
-    html = inline_assets(html)
-    html = replace_once(html, "</head>", f"<style>\n{read(WEB / 'site.css')}</style></head>")
-    return replace_once(html, "</body>", f"<script>\n{read(WEB / 'feedback.js')}</script></body>")
+    html = replace_once(html, 'id="library-panel"', 'id="library-panel" hidden')
+    html = inline_assets(html, extra_modules=[WEB / "feedback.js"])
+    return replace_once(html, "</head>", f"<style>\n{read(WEB / 'site.css')}</style></head>")
 
 
 def build_download_page(version):
@@ -109,7 +149,7 @@ def build_download_page(version):
 def main():
     version = program_version()
     demo = build_demo_script(version)
-    ui_files = [*sorted(PROGRAM.glob("*.html")), *sorted((PROGRAM / "ui").iterdir())]
+    ui_files = [*sorted(PROGRAM.glob("*.html")), *sorted((PROGRAM / "ui").rglob("*.*"))]
     sources = [demo, *map(read, ui_files)]
     # Changes with every build, so browsers never mix an old demo with a new page
     build_id = f"{version}-{hashlib.sha256(''.join(sources).encode()).hexdigest()[:6]}"

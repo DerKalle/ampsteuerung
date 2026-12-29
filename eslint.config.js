@@ -6,29 +6,26 @@ module.exports = [
   js.configs.recommended,
   {
     files: ['programm/ui/**/*.js', 'web/*.js'],
-    languageOptions: { sourceType: 'script', globals: globals.browser },
+    languageOptions: { sourceType: 'module', globals: globals.browser },
     rules: {
       'one-var': ['error', 'never'],
       curly: ['error', 'all'],
       eqeqeq: ['error', 'always', { null: 'ignore' }],
-      'prefer-const': 'error',
+      'max-lines-per-function': ['error', { max: 60, skipComments: true }],
+      'max-depth': ['error', 3],
+      'no-nested-ternary': 'error',
       'no-var': 'error',
+      'prefer-const': 'error',
     },
-  },
-  {
-    files: ['web/feedback.js'],
-    languageOptions: {
-      globals: { SITE: 'readonly', $: 'readonly', E: 'readonly', merke: 'readonly', wo: 'readonly' },
-    },
-  },
-  {
-    files: ['web/demo.js'],
-    languageOptions: { globals: { __NEU__: 'readonly' } },
   },
   {
     // Still violated by the code from before AGENTS.md. Remove entries as files are converted.
-    files: ['programm/ui/console.js', 'programm/ui/setup.js', 'web/demo.js', 'web/feedback.js'],
+    files: ['programm/ui/setup.js', 'web/demo.js'],
+    languageOptions: { sourceType: 'script', globals: { __NEU__: 'readonly' } },
     rules: {
+      'max-lines-per-function': 'off',
+      'max-depth': 'off',
+      'no-nested-ternary': 'off',
       'no-empty': 'off',
       'no-undef': 'off',
       'no-unused-vars': 'off',
