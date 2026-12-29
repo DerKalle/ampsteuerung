@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.2 (in Arbeit)
+- Programmcode neu geordnet: kleine Module, englische Namen und Kommentare. Aussehen und Bedienung bleiben gleich.
+- Live im Setup: Änderungen mit Pfeiltasten und Mausrad gehen sofort in den Amp, vorher erst mit der nächsten anderen Änderung.
+
 ## 3.1 (29.12.2026)
 - CVR bleibt nach einem verlorenen Paket (z. B. im WLAN) nicht mehr bis zum Neustart des Programms stumm. Gefunden und behoben von [krichenbauer](https://github.com/krichenbauer) ([#1](https://github.com/DerKalle/ampsteuerung/pull/1)).
 - Nix: Entwicklungsumgebung (`nix develop`), Demo mit simulierten Amps (`nix run .#demo`) und Hinweis auf gesperrte Firewall-Ports, ebenfalls von krichenbauer.

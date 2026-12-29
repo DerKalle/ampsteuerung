@@ -133,6 +133,19 @@ try:
             and f.locator("#changes").is_hidden(),
             (dl[1:], F.evaluate("setupPage.editor.preset.kanaele[0].trim")),
         )
+        amp_trim = "fetch('/live/doc',{method:'POST',headers:{'X-Amp':'1'},body:'{}'})"
+        amp_trim += ".then((r) => r.json()).then((r) => r.doc.kanaele[0].trim)"
+        q = f.locator("#field-trim")
+        q.press("ArrowDown")
+        q.press("ArrowDown")
+        g.wait_for_timeout(1500)
+        x = F.evaluate(amp_trim)
+        t("Pfeiltaste geht live sofort in den Amp", x == v - 1, (x, v))
+        q.press("ArrowUp")
+        q.press("ArrowUp")
+        g.wait_for_timeout(1500)
+        x = F.evaluate(amp_trim)
+        t("und zurueck", x == v, (x, v))
         f.locator("#live-end").click()
         g.wait_for_timeout(400)
         dl.clear()

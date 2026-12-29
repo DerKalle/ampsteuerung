@@ -50,10 +50,14 @@ export const onRedraw = (view) => views.push(view);
 /** `view` must be fast and must not replace elements that the user is operating. */
 export const onRefresh = (view) => quickViews.push(view);
 
-/** Updates curve, values and buttons, for example while dragging. */
+/** Updates curve, values, buttons and the live connection, for example while dragging. */
 export function refresh() {
   for (const view of quickViews) {
     view();
+  }
+  // A dragged band goes to the amplifier when it is released
+  if (!editor.drag) {
+    editor.live?.push();
   }
 }
 
@@ -67,7 +71,6 @@ export function redraw() {
   if (focused) {
     document.getElementById(focused)?.focus({ preventScroll: true });
   }
-  editor.live?.push();
 }
 
 // ---------- Access by path, for example 'eq.0.hz' ----------
