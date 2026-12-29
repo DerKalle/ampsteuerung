@@ -130,10 +130,16 @@ class Verbindung:
             if k["zustand"] == 1 or len(b) == 10:  # Quittung des Amps auf unsere Anfrage
                 continue
             self.s.sendto(quittung(b), (ip, port))
-            p = self.puffer.setdefault(ip, {})
-            p[k["nr"]] = b[10:]
-            if len(p) == k["anzahl"] and all(i in p for i in range(1, k["anzahl"] + 1)):
-                m = b"".join(p[i] for i in range(1, k["anzahl"] + 1))
+            teil, jetzt, p = b[10:], time.time(), self.puffer.get(ip)
+            if p and p["anzahl"] == k["anzahl"] and p["teile"].get(k["nr"]) == teil and k["nr"] == max(p["teile"]):
+                continue                                    # Wiederholung, weil unsere Quittung verloren ging
+            # Geht im WLAN ein Teil verloren, darf der Rest nicht liegen bleiben: sonst passt keine
+            # spaetere Antwort dieses Amps mehr dazu und er bleibt bis zum Neustart stumm
+            if not p or p["anzahl"] != k["anzahl"] or k["nr"] in p["teile"] or jetzt - p["zeit"] > 1.0:
+                p = self.puffer[ip] = {"anzahl": k["anzahl"], "teile": {}}
+            p["teile"][k["nr"]], p["zeit"] = teil, jetzt
+            if all(i in p["teile"] for i in range(1, k["anzahl"] + 1)):
+                m = b"".join(p["teile"][i] for i in range(1, k["anzahl"] + 1))
                 del self.puffer[ip]
                 yield ip, m
 
