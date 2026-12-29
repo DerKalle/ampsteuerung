@@ -12,7 +12,6 @@ try:
     B=p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox']);g=B.new_page(viewport={'width':1300,'height':900});g.on('pageerror',lambda e:err.append(str(e)));g.on('dialog',lambda d:d.accept())
     for art in('Stand in Ruhe bearbeiten','Live an der Anlage'):
       g.goto(U+'/#amp/'+C);g.reload();g.click('text=Im Setup bearbeiten');f=g.frame_locator('#setup');f.locator('#dlg button:has-text("%s")'%art).click()
-      if art[0]=='L':f.locator('#dlg button:has-text("Live starten")').click()
       g.wait_for_timeout(3000);F=[x for x in g.frames if x.url.endswith('/setup')][0];t(art+': gestrichelt',f.locator('.mitein').count()==1,F.evaluate("JSON.stringify([D.name,D.kanaele[K].ein,D.kanaele[K].mix])"));x=F.evaluate("D.kanaele[0].ein.eq.filter(b=>b.an&&b.db).map(b=>[Math.round(b.hz),b.db])");t(art+': Filter im Eingangs-EQ',[315,-6] in x,x)
       if art[0]=='L':f.locator('#lend').click()
   t('keine Skriptfehler',not err,err)

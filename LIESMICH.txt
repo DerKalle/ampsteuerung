@@ -1,11 +1,11 @@
-Ampsteuerung 2.2 (29.12.2026): Uebersicht, einzelne Amps und Setup fuer CVR DSP-3004 und IPD2400 in einem Programm.
+Ampsteuerung 3.0 (29.12.2026): Uebersicht, einzelne Amps und Setup fuer CVR DSP-3004 und IPD2400 in einem Programm.
 
 Start:    Windows ueber das Startmenue, Linux ueber das Anwendungsmenue, Mac mit "Ampsteuerung starten.command", Android ueber die App.
 Der Browser oeffnet sich von selbst (http://localhost:8770). Noch einmal starten schadet nicht, es zeigt nur die Seite wieder.
 CVR-Software und IntelliDrive muessen zu sein. Fragt die Firewall nach: zulassen, sonst werden IPD
 nicht von selbst gefunden (Adresse unter "Programm" eintragen hilft auch).
 iPhone und iPad: auf einem Rechner oder Android-Geraet starten, dort unter "Programm" im Netz freigeben, Adresse in Safari oeffnen.
-Presets sind nicht dabei: unter "Programm" mit "Bibliothek einlesen" die ZIP-Datei von Kalle uebernehmen.
+Boxenpresets sind nicht dabei. Eine vorhandene Bibliothek (ZIP) unter "Programm" mit "Bibliothek einlesen" uebernehmen.
 
 Uebersicht  Alle Gruppen und Amps auf einen Blick. Neue Amps werden von selbst gefunden, fehlende rot gemeldet.
             Beginnt gesperrt: "Bedienen" gibt Regler und Mute frei (je Geraet gemerkt).
@@ -14,7 +14,8 @@ Amp         Klick auf einen Amp: Pegel, Dauerleistung, Limiter, Verlauf der letz
 Gruppen     Eingangs-EQ je Gruppe mit Alt/Neu, Kanaele auf Gruppen verteilen.
             Ist der Eingangs-EQ einer CVR im Preset ausgeschaltet, steht das dort mit einem Knopf zum Einschalten.
 Setup       Presets bauen, bearbeiten, uebertragen, sichern; an der CVR auch live. Die Beobachtung laeuft dabei weiter.
-Programm    Freigabe fuers Handy, Passwort, Staende, Aufzeichnungen (CSV), Protokoll, Beenden.
+Handy       Die Uebersicht zeigt nur an. Gruppe antippen, dann verstellen. Schieber lassen sich nur am Griff ziehen, nach 2 Minuten sperrt es wieder.
+Programm    Alles stumm am Veranstaltungsende, Freigabe fuers Handy, Passwort, Staende, Aufzeichnungen (CSV), Protokoll, Beenden.
 
 Beenden: unter "Programm". Dort waehlst du, ob die Amps ihren Stand behalten oder zurueckgestellt werden.
 Nur Fenster zu: Programm und Aufzeichnung laufen weiter.

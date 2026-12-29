@@ -50,7 +50,7 @@ import live as L
 import netz as N
 from regie import Regie
 
-VERSION = "2.2"
+VERSION = "3.0"
 HIER = os.path.dirname(os.path.abspath(__file__))
 ORT = os.environ.get("AMPSTEUERUNG_DATEN") or HIER          # eigener Ordner fuer Daten und Presets, wenn der Programmordner schreibgeschuetzt ist (NixOS)
 DATEN = os.path.join(ORT, "daten")
