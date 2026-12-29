@@ -33,7 +33,7 @@ and readability come before speed and cleverness. These rules apply to humans an
 | `programm/ampcontrol/server` | web server, jobs, preset library, access |
 | `programm/ui` | styles and scripts of the user interface, no framework, no build step |
 | `test` | tests with simulated amplifiers, `t_protocol.py` with a virtual clock |
-| `web` | public demo and download page, built by `web/build.py`; never edit `web/neu` by hand |
+| `web` | public demo and download page, built by `web/build.py`; never edit `web/neu` by hand. The workflow `upload.yml` brings it to the web server when a release is published |
 | `pakete`, `android`, `flake.nix` | packaging |
 
 - Protocol code, control logic and user interface stay separate.

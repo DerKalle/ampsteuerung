@@ -1,0 +1,63 @@
+# Uploads the pages of web/neu and the packages of a release to mcfadden.de/tools/ampsteuerung.
+#
+# Runs when a release is published, or by hand: Actions, "Upload", "Run workflow".
+# By hand it only shows what it would do, unless "dry_run" is switched off.
+#
+# Needs three secrets (Settings, Secrets and variables, Actions):
+#   AMP_SFTP_HOST, AMP_SFTP_USER, AMP_SFTP_PASSWORD
+# The SFTP user must see only the folder /tools/ampsteuerung. Without the secrets nothing happens.
+#
+# Never start it by pull_request: this repository is public, and foreign code must not get
+# access to the secrets.
+name: Upload
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release, for example v3.2
+        required: true
+      dry_run:
+        description: Only show what would be uploaded
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: upload
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ github.event.release.tag_name || inputs.tag }}
+          persist-credentials: false
+
+      - name: Collect pages and packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p site/download
+          gh release download "$TAG" --dir site/download
+          python3 web/check_release.py site/download "$TAG"
+          cp web/neu/index.html web/neu/setup.html web/neu/demo.js web/neu/download.html site
+          find site -type f | sort
+
+      - name: Upload
+        env:
+          SFTP_HOST: ${{ secrets.AMP_SFTP_HOST }}
+          SFTP_USER: ${{ secrets.AMP_SFTP_USER }}
+          LFTP_PASSWORD: ${{ secrets.AMP_SFTP_PASSWORD }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        run: bash web/upload.sh site
