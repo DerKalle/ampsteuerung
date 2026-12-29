@@ -1,4 +1,4 @@
-Ampsteuerung 3.0 (29.12.2026): Uebersicht, einzelne Amps und Setup fuer CVR DSP-3004 und IPD2400 in einem Programm.
+Ampsteuerung 3.1 (29.12.2026): Uebersicht, einzelne Amps und Setup fuer CVR DSP-3004 und IPD2400 in einem Programm.
 
 Start:    Windows ueber das Startmenue, Linux ueber das Anwendungsmenue, Mac mit "Ampsteuerung starten.command", Android ueber die App.
 Der Browser oeffnet sich von selbst (http://localhost:8770). Noch einmal starten schadet nicht, es zeigt nur die Seite wieder.

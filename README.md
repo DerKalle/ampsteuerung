@@ -84,6 +84,10 @@ Das baut Linux und Mac sofort, Windows und Android mit den Werkzeugen, die oben 
 
 Unsere Boxenpresets sind nicht enthalten.
 
+## Mitmachen
+
+Fehler und Vorschläge gern als Issue oder Pull-Request, siehe [AENDERUNGEN.md](AENDERUNGEN.md).
+
 ## Lizenz
 
 © 2026 Tobias McFadden, [AGPL-3.0](LICENSE) oder neuer, ohne jede Gewährleistung. Kein Produkt der Gerätehersteller. Konzept und Tests von Tobias McFadden, Code und Texte größtenteils von Claude (Anthropic).
