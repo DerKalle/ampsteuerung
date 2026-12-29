@@ -2,7 +2,7 @@
 // Turns the raw readings of an amplifier into what the pages show. Runs once per poll.
 
 import { app, channelKey, groups, isCvr, loadOf } from './app.js';
-import { oneDecimal, toDecibels, watts } from './format.js';
+import { oneDecimal, toDecibels, watts } from '../shared/format.js';
 
 const FRESH_READING_MS = 1500;
 const DBU_REFERENCE_VOLTS = 0.775;

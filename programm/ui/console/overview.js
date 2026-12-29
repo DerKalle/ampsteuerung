@@ -2,8 +2,17 @@
 // Overview: one card per group and per amplifier.
 
 import { ampName, app, findAmp, groups, isCvr, phoneLayout, post, setUnlocked } from './app.js';
-import { $, button, element, rebuildIfChanged, row, setClass, setText, spacer } from './dom.js';
-import { decibels, oneDecimal } from './format.js';
+import {
+  $,
+  button,
+  element,
+  rebuildIfChanged,
+  row,
+  setClass,
+  setText,
+  spacer,
+} from '../shared/dom.js';
+import { decibels, oneDecimal } from '../shared/format.js';
 import { askPower } from './power.js';
 import { meter, openDialog, slider, updateMuteButton } from './widgets.js';
 

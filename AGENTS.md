@@ -33,7 +33,7 @@ and readability come before speed and cleverness. These rules apply to humans an
 | `pakete`, `android`, `flake.nix` | packaging |
 
 - Protocol code, control logic and user interface stay separate.
-- Every function the user can see must also work in the demo (`web/demo.js`).
+- Every function the user can see must also work in the demo (`web/demo`).
 
 ## Safety rules for amplifiers
 

@@ -50,10 +50,10 @@ h2 {
   font-size: 15px;
   margin: 0;
 }
-.rechts {
+.push-right {
   margin-left: auto;
 }
-.klein {
+.small {
   color: var(--g);
   font-size: 13px;
 }
@@ -78,18 +78,18 @@ button:disabled {
   opacity: 0.4;
   cursor: default;
 }
-button.haupt {
+button.primary {
   background: var(--bl);
   border-color: var(--bl);
   color: #06121f;
   font-weight: 600;
 }
-button.an {
+button.active {
   background: var(--bl);
   border-color: var(--bl);
   color: #06121f;
 }
-button.stumm {
+button.muted {
   background: var(--ro);
   border-color: var(--ro);
   color: #fff;
@@ -111,7 +111,7 @@ input[type='radio'] {
   outline: 2px solid var(--bl);
   outline-offset: 1px;
 }
-#wrap {
+#workspace {
   display: grid;
   grid-template-columns: 290px minmax(0, 1fr);
   gap: 12px;
@@ -124,37 +124,37 @@ aside {
   max-height: calc(100vh - 78px);
   overflow: auto;
 }
-.karte {
+.card {
   background: var(--k);
   border: 1px solid var(--l);
   border-radius: 10px;
   padding: 11px;
   margin-bottom: 12px;
 }
-.kopf {
+.card-head {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
   align-items: center;
   margin-bottom: 8px;
 }
-.kopf button {
+.card-head button {
   min-height: 32px;
   padding: 3px 9px;
   font-size: 13px;
 }
-.reihe {
+.row {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
 }
-#bib {
+#library {
   list-style: none;
   padding: 0;
   margin: 8px 0 0;
 }
-#bib button {
+#library button {
   display: block;
   width: 100%;
   text-align: left;
@@ -164,7 +164,7 @@ aside {
   padding: 4px 7px;
   overflow-wrap: anywhere;
 }
-#bib li.o {
+#library li.folder {
   color: var(--g);
   font-size: 13px;
   margin-top: 8px;
@@ -175,7 +175,7 @@ aside {
   gap: 8px;
   margin-bottom: 10px;
 }
-#tabs.zwei {
+#tabs.two {
   grid-template-columns: 1fr 1fr;
 }
 .tab {
@@ -187,7 +187,7 @@ aside {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.tab.wahl {
+.tab.selected {
   background: #34414e;
   border-color: var(--c);
 }
@@ -204,36 +204,36 @@ svg text {
   fill: var(--g);
   font-size: 12px;
 }
-.pt {
+.handle {
   cursor: grab;
 }
-.felder {
+.fields {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(138px, 1fr));
   gap: 9px;
 }
-.feld {
+.field {
   display: flex;
   flex-direction: column;
   gap: 3px;
   font-size: 13px;
   color: var(--g);
 }
-.feld input,
-.feld select {
+.field input,
+.field select {
   width: 100%;
   font-size: 15px;
 }
-.feld.geaendert,
-.geaendert {
+.field.changed,
+.changed {
   color: var(--ge);
 }
-.karten {
+.cards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
   gap: 12px;
 }
-.karten .karte {
+.cards .card {
   margin: 0;
 }
 table {
@@ -258,11 +258,11 @@ td select {
   width: 100%;
   min-width: 104px;
 }
-tr.aus input:not([type='checkbox']),
-tr.aus select {
+tr.off input:not([type='checkbox']),
+tr.off select {
   opacity: 0.5;
 }
-tr.wahl td {
+tr.selected td {
   background: #2a3743;
 }
 .scroll {
@@ -282,7 +282,7 @@ tr.wahl td {
   z-index: 20;
   box-shadow: 0 4px 18px #000a;
 }
-#message.schlecht {
+#message.failed {
   background: #8f2f2d;
 }
 dialog {
@@ -298,13 +298,13 @@ dialog {
 dialog::backdrop {
   background: #000a;
 }
-.wahlz {
+.choice {
   display: flex;
   gap: 9px;
   align-items: flex-start;
   padding: 7px 0;
 }
-.warn {
+.warning {
   background: #4a3a12;
   border: 1px solid #7a6120;
   border-radius: 8px;
@@ -316,14 +316,14 @@ progress {
   height: 14px;
   accent-color: var(--bl);
 }
-.diff {
+.change-list {
   max-height: 240px;
   overflow: auto;
   font-size: 13px;
   margin: 8px 0;
   padding-left: 18px;
 }
-.marke {
+.badge {
   background: var(--bl);
   color: #06121f;
   border-radius: 6px;
@@ -331,14 +331,14 @@ progress {
   font-weight: 600;
 }
 @media (max-width: 860px) {
-  #wrap {
+  #workspace {
     grid-template-columns: minmax(0, 1fr);
   }
   aside {
     position: static;
     max-height: none;
   }
-  #bib {
+  #library {
     max-height: 220px;
     overflow: auto;
   }
@@ -362,7 +362,7 @@ progress {
   place-items: center;
   padding: 16px;
 }
-#access-prompt .karte {
+#access-prompt .card {
   width: min(360px, 100%);
   padding: 20px;
 }
@@ -370,36 +370,36 @@ progress {
   border-color: #b98a1c;
   border-width: 2px;
 }
-#lp {
+#live-channels {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 8px;
 }
-.lk {
+.live-channel {
   background: var(--f);
   border-left: 5px solid var(--c);
   border-radius: 8px;
   padding: 8px 10px;
 }
-.lk button {
+.live-channel button {
   width: 100%;
   margin-top: 6px;
 }
-.pg {
+.bar {
   height: 9px;
   border-radius: 5px;
   background: #26303a;
   overflow: hidden;
   margin: 2px 0 6px;
 }
-.pg i {
+.bar i {
   display: block;
   height: 100%;
   background: var(--gr);
   width: 0;
 }
 @media (max-width: 860px) {
-  #wrap:has(#live:not([hidden])) aside {
+  #workspace:has(#live:not([hidden])) aside {
     order: 2;
   }
 }

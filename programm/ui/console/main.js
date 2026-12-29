@@ -4,7 +4,7 @@
 import { checkAccess } from './access.js';
 import { closeAmpPage, onOpenSetup, renderAmpPage } from './amp-page.js';
 import { ampName, app, isTouchDevice, post, setUnlocked, showMessage, SITE } from './app.js';
-import { $, element, rebuildIfChanged, setClass, setText } from './dom.js';
+import { $, element, rebuildIfChanged, setClass, setText } from '../shared/dom.js';
 import { closeGroupsPage, renderGroupsPage, selectGroup } from './groups-page.js';
 import { ampStatusClass, onOpenEqualizer, renderGroupSheet, renderOverview } from './overview.js';
 import { loadRecordings, renderProgramPage } from './program-page.js';
@@ -87,11 +87,11 @@ onOpenSetup((amp) => {
   location.hash = 'setup';
   let attempts = 0;
   const timer = setInterval(() => {
-    const page = $('#setup').contentWindow;
+    const page = $('#setup').contentWindow?.setupPage;
     attempts += 1;
-    if (page?.setupBereit?.()) {
+    if (page?.isReady()) {
       clearInterval(timer);
-      page.setupAmp(target);
+      page.editAmp(target);
     } else if (attempts > 60) {
       clearInterval(timer);
     }

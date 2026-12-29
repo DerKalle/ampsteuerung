@@ -2,7 +2,7 @@
 // Password prompt and password settings. One password for all technicians.
 
 import { app, post, showMessage } from './app.js';
-import { $, element } from './dom.js';
+import { $, element } from '../shared/dom.js';
 import { openDialog } from './widgets.js';
 
 const ACCESS_HELP =

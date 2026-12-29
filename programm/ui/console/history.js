@@ -2,8 +2,8 @@
 // Charts of the last minutes or hours of one amplifier.
 
 import { app, isCvr, loadOf } from './app.js';
-import { element } from './dom.js';
-import { clamp } from './format.js';
+import { element } from '../shared/dom.js';
+import { clamp } from '../shared/format.js';
 
 /** The program stores one point every 5 s and numbers the points accordingly. */
 const SECONDS_PER_POINT = 5;

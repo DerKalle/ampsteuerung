@@ -1,8 +1,8 @@
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Controls used on several pages: dialog, slider, level meter, mute button.
 
-import { $, button, element, setText } from './dom.js';
-import { clamp } from './format.js';
+import { $, button, element, setText } from '../shared/dom.js';
+import { clamp } from '../shared/format.js';
 
 const SEND_INTERVAL_MS = 50;
 /** After touching a control, readings from the amplifier do not move it for this long. */

@@ -6,113 +6,116 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Preset-Editor</title>
     <!-- site:head -->
-    <link rel="stylesheet" href="/ui/setup.css" />
+    <link rel="stylesheet" href="/ui/setup/setup.css" />
   </head>
   <body>
     <header>
       <h1>Setup</h1>
-      <span class="marke" id="amptyp">CVR</span
-      ><input id="name" maxlength="28" aria-label="Name des Presets" style="width: 210px" /><button
-        id="herkunft"
-        hidden
-        title="Was wurde geändert?"
-      ></button
-      ><button id="park" hidden></button>
-      <span class="reihe rechts"
-        ><button id="zugang" hidden>Zugang …</button
+      <span class="badge" id="amp-type">CVR</span
+      ><input
+        id="preset-name"
+        maxlength="28"
+        aria-label="Name des Presets"
+        style="width: 210px"
+      /><button id="changes" hidden title="Was wurde geändert?"></button
+      ><button id="parked" hidden></button>
+      <span class="row push-right"
+        ><button id="access-settings" hidden>Zugang …</button
         ><button id="undo" title="Strg+Z">Rückgängig</button
         ><button id="redo" title="Strg+Y">Wiederholen</button
-        ><button id="ab" aria-pressed="false">Alt zeigen</button
-        ><button id="speichern">Speichern …</button
-        ><button id="senden" class="haupt">In den Amp …</button></span
+        ><button id="compare" aria-pressed="false">Alt zeigen</button
+        ><button id="save">Speichern …</button
+        ><button id="send" class="primary">In den Amp …</button></span
       >
     </header>
-    <div id="wrap">
+    <div id="workspace">
       <aside>
-        <div class="karte">
-          <div class="kopf">
+        <div class="card">
+          <div class="card-head">
             <h2>Presets</h2>
-            <button id="bauen" class="rechts haupt">Zusammenstellen …</button
-            ><button id="neu">Leer …</button><button id="oeffnen">Datei öffnen</button
-            ><input type="file" id="datei" hidden accept=".sd,.sl,.eq8,.icpreset,.json" />
+            <button id="assemble" class="push-right primary">Zusammenstellen …</button
+            ><button id="new-preset">Leer …</button><button id="open-file">Datei öffnen</button
+            ><input type="file" id="file-input" hidden accept=".sd,.sl,.eq8,.icpreset,.json" />
           </div>
-          <div class="reihe">
-            <select id="quelle" aria-label="Quelle" style="flex: 1; min-width: 0">
-              <option value="bib">Bibliothek</option>
-              <option value="sich">Automatische Sicherungen</option>
+          <div class="row">
+            <select id="library-source" aria-label="Quelle" style="flex: 1; min-width: 0">
+              <option value="library">Bibliothek</option>
+              <option value="backups">Automatische Sicherungen</option>
             </select>
           </div>
           <input
-            id="suche"
+            id="library-search"
             type="search"
             placeholder="Suchen, z. B. CA1215 80"
             aria-label="Presets suchen"
             style="width: 100%; margin-top: 8px"
           />
-          <ul id="bib"></ul>
+          <ul id="library"></ul>
         </div>
-        <div class="karte">
-          <div class="kopf">
+        <div class="card">
+          <div class="card-head">
             <h2>Messungen</h2>
-            <button id="messen" class="rechts">Verwalten …</button
-            ><button id="stimmen">Top und Sub abstimmen …</button>
+            <button id="manage-measurements" class="push-right">Verwalten …</button
+            ><button id="align">Top und Sub abstimmen …</button>
           </div>
-          <div class="klein" id="mstand"></div>
+          <div class="small" id="measurement-summary"></div>
         </div>
-        <div class="karte">
-          <div class="kopf">
+        <div class="card">
+          <div class="card-head">
             <h2>Amps</h2>
-            <button id="asuche" class="rechts">Suchen</button>
+            <button id="find-amps" class="push-right">Suchen</button>
           </div>
-          <div id="amps" class="klein">Noch kein Amp verbunden.</div>
+          <div id="amps" class="small">Noch kein Amp verbunden.</div>
         </div>
       </aside>
       <main>
-        <div class="karte" id="live" hidden>
-          <div class="kopf">
-            <h2 id="livet">Live</h2>
-            <span class="klein" id="livem" style="flex: 1"></span
-            ><button id="lzur">Alles zurück</button><button id="lend">Live beenden</button>
+        <div class="card" id="live" hidden>
+          <div class="card-head">
+            <h2 id="live-title">Live</h2>
+            <span class="small" id="live-status" style="flex: 1"></span
+            ><button id="live-revert">Alles zurück</button
+            ><button id="live-end">Live beenden</button>
           </div>
-          <div id="lp"></div>
-          <div class="klein" style="margin-top: 8px">
+          <div id="live-channels"></div>
+          <div class="small" style="margin-top: 8px">
             Änderungen an EQ, Delay, Trim und Mute gehen sofort in den Amp. „Alt zeigen“ schaltet
             hörbar auf den Stand vom Anfang um. Delay nur in Pausen ändern, es kann knacken. Vorher
             „Änderungen auch in“ prüfen: gleiche Kanäle sind angehakt.
           </div>
         </div>
         <div id="tabs" role="tablist"></div>
-        <div class="karte" id="kurve">
-          <div class="kopf">
+        <div class="card" id="chart-card">
+          <div class="card-head">
             <h2>Verlauf</h2>
-            <span class="klein" id="lese">Punkte ziehen: Frequenz und Pegel. Mausrad: Güte.</span
+            <span class="small" id="chart-readout"
+              >Punkte ziehen: Frequenz und Pegel. Mausrad: Güte.</span
             ><button
-              id="akustik"
+              id="show-acoustic"
               aria-pressed="false"
               title="Preset mal Messung der Box, dazu die Summe"
             >
               Mit Box</button
-            ><button id="phase" class="rechts" aria-pressed="false">Phase</button
-            ><button id="seite" aria-pressed="false">Eingangs-EQ</button>
+            ><button id="show-phase" class="push-right" aria-pressed="false">Phase</button
+            ><button id="show-input" aria-pressed="false">Eingangs-EQ</button>
           </div>
           <svg
-            id="svg"
+            id="chart"
             viewBox="0 0 1000 380"
             role="img"
             aria-label="Frequenzgang aller Kanäle"
           ></svg>
         </div>
-        <div class="karte reihe" id="gemein"></div>
-        <div class="karten" id="karten"></div>
+        <div class="card row" id="linked"></div>
+        <div class="cards" id="cards"></div>
       </main>
     </div>
     <div id="message" role="alert" hidden></div>
     <dialog id="dialog"></dialog>
     <div id="access-prompt" hidden>
-      <form class="karte" id="access-form">
+      <form class="card" id="access-form">
         <h2 style="font-size: 20px; margin-bottom: 6px">Gesperrt</h2>
-        <p class="klein" style="margin: 0 0 12px">Setup und Endstufen sind nur für Techniker.</p>
-        <label class="feld"
+        <p class="small" style="margin: 0 0 12px">Setup und Endstufen sind nur für Techniker.</p>
+        <label class="field"
           >Technik-Passwort<input
             id="access-password"
             type="password"
@@ -123,9 +126,9 @@
           role="alert"
           style="color: #ff8a87; min-height: 22px; margin: 8px 0"
         ></p>
-        <button class="haupt" style="width: 100%">Entsperren</button>
+        <button class="primary" style="width: 100%">Entsperren</button>
       </form>
     </div>
-    <script src="/ui/setup.js"></script>
+    <script type="module" src="/ui/setup/main.js"></script>
   </body>
 </html>

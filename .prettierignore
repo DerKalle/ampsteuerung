@@ -1,4 +1,4 @@
 web/neu/
 *.md
 flake.lock
-web/neu.json
+web/demo/templates.json

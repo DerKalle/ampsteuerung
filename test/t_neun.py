@@ -90,11 +90,11 @@ try:
         F = g.frame(url="**/setup*") or [x for x in g.frames if "setup" in x.url][0]
         t(
             "Live zeigt Preset",
-            "Preset „" in f.locator("#livet").inner_text(),
-            f.locator("#livet").inner_text(),
+            "Preset „" in f.locator("#live-title").inner_text(),
+            f.locator("#live-title").inner_text(),
         )
-        t("keine Aenderung am Anfang", f.locator("#herkunft").is_hidden())
-        q = f.locator("#f_trim")
+        t("keine Aenderung am Anfang", f.locator("#changes").is_hidden())
+        q = f.locator("#field-trim")
         v = float(q.input_value().replace(",", "."))
         q.fill(str(v - 9).replace(".", ","))
         q.press("Tab")
@@ -102,51 +102,56 @@ try:
         t("leiser ohne Frage", not dl, dl)
         t(
             "1 Aenderung",
-            f.locator("#herkunft").inner_text() == "1 Änderung",
-            f.locator("#herkunft").inner_text(),
+            f.locator("#changes").inner_text() == "1 Änderung",
+            f.locator("#changes").inner_text(),
         )
-        f.locator("#herkunft").click()
+        f.locator("#changes").click()
         t("Liste", "Trim" in f.locator("#dialog").inner_text(), f.locator("#dialog").inner_text())
         g.screenshot(path="/tmp/n1.png")
         f.locator('#dialog button:has-text("Schließen")').click()
         wahl[0] = False
-        q = f.locator("#f_trim")
+        q = f.locator("#field-trim")
         q.fill(str(v).replace(".", ","))
         q.press("Tab")
         g.wait_for_timeout(1500)
         t(
             "+9 dB fragt nach, Nein laesst alles",
-            len(dl) == 1 and "9 dB lauter" in dl[0] and F.evaluate("D.kanaele[0].trim") == v - 9,
-            (dl, F.evaluate("D.kanaele[0].trim")),
+            len(dl) == 1
+            and "9 dB lauter" in dl[0]
+            and F.evaluate("setupPage.editor.preset.kanaele[0].trim") == v - 9,
+            (dl, F.evaluate("setupPage.editor.preset.kanaele[0].trim")),
         )
         wahl[0] = True
-        q = f.locator("#f_trim")
+        q = f.locator("#field-trim")
         q.fill(str(v).replace(".", ","))
         q.press("Tab")
         g.wait_for_timeout(1500)
         t(
             "+9 dB mit Ja",
             len(dl) == 2
-            and F.evaluate("D.kanaele[0].trim") == v
-            and f.locator("#herkunft").is_hidden(),
-            (dl[1:], F.evaluate("D.kanaele[0].trim")),
+            and F.evaluate("setupPage.editor.preset.kanaele[0].trim") == v
+            and f.locator("#changes").is_hidden(),
+            (dl[1:], F.evaluate("setupPage.editor.preset.kanaele[0].trim")),
         )
-        f.locator("#lend").click()
+        f.locator("#live-end").click()
         g.wait_for_timeout(400)
         dl.clear()
-        t("nach Live nichts ungespeichert", f.locator("#park").is_hidden() and not dl, dl)
-        F.evaluate("aendern('trim',-3);zeichne()")
-        nm = F.evaluate("D.name")
-        F.evaluate("neuDok(kl(D))")
+        t("nach Live nichts ungespeichert", f.locator("#parked").is_hidden() and not dl, dl)
+        F.evaluate("setupPage.changeValue('trim', -3); setupPage.redraw()")
+        nm = F.evaluate("setupPage.editor.preset.name")
+        F.evaluate("setupPage.openPreset(setupPage.copy(setupPage.editor.preset))")
         t(
             "Ungespeichertes geparkt statt gefragt",
-            not dl and nm in f.locator("#park").inner_text(),
+            not dl and nm in f.locator("#parked").inner_text(),
             dl,
         )
-        f.locator("#park").click()
-        t("geparkt zurueckgeholt", F.evaluate("offen()") and f.locator("#park").is_hidden())
+        f.locator("#parked").click()
+        t(
+            "geparkt zurueckgeholt",
+            F.evaluate("setupPage.hasUnsavedChanges()") and f.locator("#parked").is_hidden(),
+        )
         k = f.locator('#amps button:has-text("Preset laden")').first
-        F.evaluate("gesp=JSON.stringify(D)")
+        F.evaluate("setupPage.markSaved()")
         k.click()
         f.locator('#dialog button:has-text("Alt5")').wait_for(timeout=15000)
         t(
@@ -158,7 +163,10 @@ try:
         f.locator('#dialog button:has-text("Schließen")').click()
         f.locator('#amps button[title^="Aktuellen Stand"]').nth(1).click()
         g.wait_for_timeout(2500)
-        t("Klick auf Amp zeigt seinen Stand", F.evaluate("ziel") == "127.0.0.2")
+        t(
+            "Klick auf Amp zeigt seinen Stand",
+            "127.0.0.2" in f.locator("#amps button.active").inner_text(),
+        )
         tx = f.locator("#amps").inner_text()
         t(
             "Beschriftungen",
@@ -169,26 +177,54 @@ try:
         )
         # Kurve
         F.evaluate(
-            """()=>{const k=D.kanaele;k.forEach((x,i)=>{x.ein.aus=false;x.ein.eq.forEach(b=>b.an=false);x.mix.forEach((m,q)=>{m.an=q===0;m.db=0})});K=0;akustik=false;seite='a';zeichne()}"""
+            """() => {
+              const { editor, redraw, selectChannel } = setupPage;
+              for (const channel of editor.preset.kanaele) {
+                channel.ein.aus = false;
+                channel.ein.eq.forEach((band) => (band.an = false));
+                channel.mix.forEach((source, i) => Object.assign(source, { an: i === 0, db: 0 }));
+              }
+              Object.assign(editor, { showAcoustic: false, side: "output" });
+              selectChannel(0);
+              redraw();
+            }"""
         )
-        t("ohne Eingangs-EQ keine Linie", f.locator(".mitein").count() == 0)
+        t("ohne Eingangs-EQ keine Linie", f.locator(".with-input-eq").count() == 0)
         F.evaluate(
-            "()=>{Object.assign(D.kanaele[0].ein.eq[0],{an:true,typ:'Glocke',hz:1000,db:-6,q:1});K=2;zeichne()}"
+            """() => {
+              const band = { an: true, typ: "Glocke", hz: 1000, db: -6, q: 1 };
+              Object.assign(setupPage.editor.preset.kanaele[0].ein.eq[0], band);
+              setupPage.selectChannel(2);
+              setupPage.redraw();
+            }"""
         )
-        t("Linie folgt der Matrix", f.locator(".mitein").count() == 1)
-        x = F.evaluate("20*Math.log10(Math.hypot(...vorEq(D,2,1000)))")
+        t("Linie folgt der Matrix", f.locator(".with-input-eq").count() == 1)
+
+        def rechne(ausdruck):
+            return F.evaluate(
+                "async () => { const f = await import('/ui/setup/filters.js');"
+                " const { preset } = setupPage.editor; return %s; }" % ausdruck
+            )
+
+        eingang = "20 * Math.log10(Math.hypot(...f.inputResponse(preset, 2, 1000)))"
+        x = rechne(eingang)
         t("voller Anteil -6 dB", abs(x + 6) < 0.05, x)
-        F.evaluate("()=>{Object.assign(D.kanaele[2].mix[1],{an:true,db:0});zeichne()}")
-        x = F.evaluate("20*Math.log10(Math.hypot(...vorEq(D,2,1000)))")
+        F.evaluate("Object.assign(setupPage.editor.preset.kanaele[2].mix[1], { an: true, db: 0 })")
+        x = rechne(eingang)
         t("halber Anteil", abs(x + 2.5) < 0.1, x)
-        x = F.evaluate("matrix(D,2)")
+        x = rechne("f.matrixGain(preset, 2)")
         t("zwei Eingaenge +6 dB", abs(x - 6.02) < 0.01, x)
+        F.evaluate("setupPage.redraw()")
         g.screenshot(path="/tmp/n3.png")
-        F.evaluate("()=>{D.kanaele[2].mix[1].an=false;D.kanaele[2].mix[0].db=-6;zeichne()}")
-        t(
-            "Mixer -6 dB in der Kurve",
-            abs(F.evaluate("ges(D,2)-pegel(D.kanaele[2],D.amp)") + 6) < 0.01,
+        F.evaluate(
+            """() => {
+              const { mix } = setupPage.editor.preset.kanaele[2];
+              mix[1].an = false;
+              mix[0].db = -6;
+            }"""
         )
+        x = rechne("f.totalGain(preset, 2) - f.channelGain(preset.kanaele[2], preset.amp)")
+        t("Mixer -6 dB in der Kurve", abs(x + 6) < 0.01, x)
     t("keine Skriptfehler", not err, err)
 finally:
     srv.kill()

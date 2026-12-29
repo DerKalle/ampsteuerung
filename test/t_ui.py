@@ -96,12 +96,12 @@ try:
         g.screenshot(path="/tmp/z6.png")
         t(
             "Setup zeigt den Amp",
-            f.locator("#name").input_value() != "Neu",
-            f.locator("#name").input_value(),
+            f.locator("#preset-name").input_value() != "Neu",
+            f.locator("#preset-name").input_value(),
         )
         t("Amps schon in der Liste", f.locator("#amps b").count() == 4)
         f.locator("button", has_text="Live …").first.click()
-        f.locator("#dialog button.haupt").click()
+        f.locator("#dialog button.primary").click()
         f.locator("#live").wait_for(timeout=15000)
         g.wait_for_timeout(1500)
         g.screenshot(path="/tmp/z7.png")
@@ -111,7 +111,7 @@ try:
         g.click('a[href="#setup"]')
         g.wait_for_timeout(500)
         t("Setup bleibt stehen", f.locator("#live").is_visible())
-        f.locator("#lend").click()
+        f.locator("#live-end").click()
         g.click('a[href="#programm"]')
         g.click("#network-access")
         g.wait_for_timeout(700)

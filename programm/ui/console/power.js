@@ -2,7 +2,7 @@
 // Switching amplifiers on and into standby. Always asks first.
 
 import { app, findAmp, isCvr, post, runJob, setUnlocked, showMessage } from './app.js';
-import { element } from './dom.js';
+import { element } from '../shared/dom.js';
 import { openDialog } from './widgets.js';
 
 const CVR_ON = 'Nach etwa 5 Sekunden gilt wieder der Stand von vor dem Ausschalten.';

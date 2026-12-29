@@ -2,9 +2,9 @@
 // Groups page: input EQ per group, and assignment of channels to groups.
 
 import { ampName, app, groups, post, showMessage } from './app.js';
-import { $, button, element, row, setClass, setText, spacer } from './dom.js';
+import { $, button, element, row, setClass, setText, spacer } from '../shared/dom.js';
 import { eqChartSvg, frequencyAt, MAX_GAIN_DB, pointInChart, xOfFrequency } from './eq-chart.js';
-import { decibels, frequency, oneDecimal } from './format.js';
+import { decibels, frequency, oneDecimal } from '../shared/format.js';
 import { alsoAffectedChannels, bypassedInputs } from './input-routing.js';
 import { channelTitle, summarizeGroup } from './overview.js';
 import { openDialog, recentlyTouched, slider, throttle, touch } from './widgets.js';

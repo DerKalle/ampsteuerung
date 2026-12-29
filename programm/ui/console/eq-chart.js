@@ -2,7 +2,7 @@
 // Frequency response chart of the group EQ, with one draggable handle per band.
 
 import { isTouchDevice } from './app.js';
-import { clamp } from './format.js';
+import { clamp } from '../shared/format.js';
 
 const LOWEST_HERTZ = 20;
 const DECADES = 3; // 20 Hz to 20 kHz

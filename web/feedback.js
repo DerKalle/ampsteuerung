@@ -2,7 +2,7 @@
 // Feedback form of the public demo page. web/build.py adds it to the bundle of the console.
 
 import { SITE } from '../programm/ui/console/app.js';
-import { $, element, recall, remember } from '../programm/ui/console/dom.js';
+import { $, element, recall, remember } from '../programm/ui/shared/dom.js';
 import { currentPage } from '../programm/ui/console/main.js';
 
 const STORAGE_KEY = 'amp-feedback-1';

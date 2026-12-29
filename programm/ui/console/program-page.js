@@ -2,7 +2,7 @@
 // Program page: end of the event, network access, search, snapshots, library, recordings, log.
 
 import { ampName, app, post, showMessage, SITE } from './app.js';
-import { $, element, rebuildIfChanged, remember, setText } from './dom.js';
+import { $, element, rebuildIfChanged, remember, setText } from '../shared/dom.js';
 import { openDialog } from './widgets.js';
 
 const MAX_LIBRARY_BYTES = 2.8e6;
@@ -208,7 +208,7 @@ $('#library-file').onchange = async (event) => {
     showMessage(importResultText(result), !result.uebergangen.length);
     const setup = $('#setup');
     if (setup.src) {
-      setup.contentWindow.bibNeu?.();
+      setup.contentWindow.setupPage?.fetchLibrary();
     }
   }
 };

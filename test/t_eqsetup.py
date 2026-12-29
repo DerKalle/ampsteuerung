@@ -41,15 +41,15 @@ try:
             F = [x for x in g.frames if x.url.endswith("/setup")][0]
             t(
                 art + ": gestrichelt",
-                f.locator(".mitein").count() == 1,
-                F.evaluate("JSON.stringify([D.name,D.kanaele[K].ein,D.kanaele[K].mix])"),
+                f.locator(".with-input-eq").count() == 1,
+                F.evaluate("JSON.stringify(setupPage.editor.preset)"),
             )
             x = F.evaluate(
-                "D.kanaele[0].ein.eq.filter(b=>b.an&&b.db).map(b=>[Math.round(b.hz),b.db])"
+                "setupPage.editor.preset.kanaele[0].ein.eq.filter(b=>b.an&&b.db).map(b=>[Math.round(b.hz),b.db])"
             )
             t(art + ": Filter im Eingangs-EQ", [315, -6] in x, x)
             if art[0] == "L":
-                f.locator("#lend").click()
+                f.locator("#live-end").click()
     t("keine Skriptfehler", not err, err)
 finally:
     srv.kill()

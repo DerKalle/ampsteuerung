@@ -13,8 +13,8 @@ import {
   setClass,
   setText,
   spacer,
-} from './dom.js';
-import { decibels, formatDecimal, oneDecimal, parseDecimal } from './format.js';
+} from '../shared/dom.js';
+import { decibels, formatDecimal, oneDecimal, parseDecimal } from '../shared/format.js';
 import { drawHistory } from './history.js';
 import { ampStatusClass, channelTitle, toggleMute } from './overview.js';
 import { askPower } from './power.js';

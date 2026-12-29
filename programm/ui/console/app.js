@@ -1,7 +1,7 @@
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // State shared by all pages, and the connection to the program.
 
-import { $, recall, remember } from './dom.js';
+import { $, recall, remember } from '../shared/dom.js';
 
 // Set by the public demo page (web/), empty in the real program.
 export const SITE = window.AMP_SITE || {};

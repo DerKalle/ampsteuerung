@@ -2,7 +2,7 @@
 """Build the public demo page and the download page into web/neu.
 
 Run pakete/packen.sh first: the download page lists the checksums of the packages.
-The demo is the real user interface with a simulated backend (demo.js). All styles and
+The demo is the real user interface with a simulated backend (demo/). All styles and
 scripts are inlined, so the site consists of four self-contained files.
 """
 
@@ -51,7 +51,7 @@ def program_version():
     return re.search(r'^VERSION = "([\d.]+)"', read(PROGRAM / "ampsteuerung.py"), re.M)[1]
 
 
-IMPORT = re.compile(r"^import \{(.*?)\} from '(.+?)';\n", re.M | re.S)
+IMPORT = re.compile(r"^import (?:\{([^}]*)\} from )?'(.+?)';\n", re.M)
 EXPORT = re.compile(r"^export (?=(?:async )?(?:function|const) ([\w$]+))", re.M)
 
 
@@ -59,7 +59,7 @@ def bundle(path, included):
     """Join a module and its imports into one script, so the demo stays a single file.
 
     Every module becomes a function that returns its exports. That is enough for programm/ui,
-    which only uses named imports and exports and has no import cycles.
+    which only uses named exports and has no import cycles.
     """
     if path in included:
         return ""
@@ -71,8 +71,11 @@ def bundle(path, included):
     exports = ", ".join(EXPORT.findall(source))
 
     def bind(match):
+        if match[1] is None:
+            return ""  # Imported for its effect, which takes place when it is included
         module = included.index((path.parent / match[2]).resolve())
-        return f"const {{{match[1]}}} = module{module};\n"
+        names = match[1].replace(" as ", ": ")
+        return f"const {{{names}}} = module{module};\n"
 
     body = EXPORT.sub("", IMPORT.sub(bind, source))
     number = included.index(path)
@@ -105,10 +108,14 @@ def inline_assets(html, extra_modules=()):
 
 def build_demo_script(version):
     templates = {
-        name: entry["preset"] for name, entry in json.loads(read(WEB / "neu.json")).items()
+        name: entry["preset"]
+        for name, entry in json.loads(read(WEB / "demo" / "templates.json")).items()
     }
-    script = read(WEB / "demo.js").replace("__NEU__", json.dumps(templates, ensure_ascii=False))
-    return script.replace("__V__", version)
+    script = bundle(WEB / "demo" / "main.js", [])
+    script = replace_once(script, "__PRESET_TEMPLATES__", json.dumps(templates, ensure_ascii=False))
+    script = replace_once(script, "__VERSION__", version)
+    # A classic script runs before the modules of the page. The block keeps its names private.
+    return f"'use strict';\n{{\n{script}}}\n"
 
 
 def build_console(html, head, version, build_id):
