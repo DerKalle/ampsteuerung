@@ -41,6 +41,12 @@ Function starten
 FunctionEnd
 Section
  !insertmacro frei
+ ; Programmteile frueherer Versionen, die es nicht mehr gibt
+ RMDir /r "$INSTDIR\programm\__pycache__"
+ RMDir /r "$INSTDIR\programm\ui"
+ RMDir /r "$INSTDIR\programm\ampcontrol"
+ Delete "$INSTDIR\programm\*.py"
+ Delete "$INSTDIR\programm\vorlage.*"
  SetOutPath "$INSTDIR"
  File /r "${INHALT}/*"
  SetOutPath "$INSTDIR\programm"
@@ -59,6 +65,7 @@ Section "Uninstall"
  RMDir /r "$INSTDIR\python"
  RMDir /r "$INSTDIR\programm\__pycache__"
  RMDir /r "$INSTDIR\programm\ui"
+ RMDir /r "$INSTDIR\programm\ampcontrol"
  Delete "$INSTDIR\programm\*.*"
  Delete "$INSTDIR\*.*"
  DeleteRegKey HKCU "${REG}"

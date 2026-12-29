@@ -122,8 +122,8 @@
           installPhase = ''
             runHook preInstall
             mkdir -p $out/share/ampsteuerung
-            cp programm/*.py programm/*.html programm/vorlage.* $out/share/ampsteuerung/
-            cp -r programm/ui $out/share/ampsteuerung/
+            cp programm/*.py programm/*.html $out/share/ampsteuerung/
+            cp -r programm/ui programm/ampcontrol $out/share/ampsteuerung/
             install -Dm644 pakete/amp.png $out/share/icons/hicolor/256x256/apps/ampsteuerung.png
             install -Dm644 LICENSE LIESMICH.txt -t $out/share/doc/ampsteuerung
             # Der Nix-Store ist schreibgeschuetzt: Daten und Presets liegen beim Benutzer

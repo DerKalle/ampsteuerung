@@ -32,8 +32,8 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cvr_lesen as C  # noqa: E402
 import ipd_lesen as I  # noqa: E402
+from ampcontrol.control.groups import EQ_BANDS as BAENDER
 from ipd_link import Link  # noqa: E402
-from regie import BAENDER  # noqa: E402
 
 uhr = time.perf_counter
 HIER = os.path.dirname(os.path.abspath(__file__))
@@ -135,7 +135,7 @@ class Amp:
             )
             self.eq_neu, self.vor_standby, self.eq_fremd = self.eq_neu or eq, {}, False
         if self.regie:
-            self.regie.preset_gewechselt(self)
+            self.regie.preset_changed(self)
 
     def setzen(self, p, wert):
         """Soll-Wert von der Oberflaeche. Liefert Fehlertext oder None."""
@@ -174,7 +174,7 @@ class Amp:
     def von_aussen(self, p):
         """Unser Wert war angekommen und ist jetzt anders: Aenderung am Geraet oder mit anderer Software."""
         return (
-            not (self.regie and self.regie.sperre)
+            not (self.regie and self.regie.keeps_own_values)
             and self.ist.get(p) is not None
             and self.bestaetigt.get(p) == self.soll.get(p)
         )
@@ -182,7 +182,7 @@ class Amp:
     def uebernehmen(self, p):
         """Aenderung am Geraet gilt: Soll nachfuehren statt zurueckschreiben."""
         if self.regie:
-            self.regie.von_aussen(self, p, self.soll.get(p), self.ist.get(p))
+            self.regie.adopt_change(self, p, self.soll.get(p), self.ist.get(p))
 
     @contextlib.contextmanager
     def leihen(self, art):
@@ -520,7 +520,7 @@ class Ipd(Amp):
                     if not sb:
                         self.ist[p] = None if w else self.ist[p]  # erzwingt neues Setzen von Mute
         if self.regie:
-            self.regie.notiz("%s: %s" % (self.anzeige(), "Standby" if sb else "eingeschaltet"))
+            self.regie.log("%s: %s" % (self.anzeige(), "Standby" if sb else "eingeschaltet"))
 
     def standby_vorbereiten(self):
         """Stumm, Verbindung ruhen lassen, dann Standby. Sonst startet der IPD mit einem aelteren Stand (etwa 2 s offen)."""
@@ -595,7 +595,7 @@ class Ipd(Amp):
                             self.bestaetigt.pop(p, None)
                 self.vorb = None
             if grund and self.regie:
-                self.regie.notiz("%s: Standby nicht ausgeführt, %s" % (self.anzeige(), grund))
+                self.regie.log("%s: Standby nicht ausgeführt, %s" % (self.anzeige(), grund))
             self.fehlschlag = (
                 "Standby nicht ausgeführt: " + grund if grund and grund != "abgebrochen" else ""
             )
@@ -688,7 +688,7 @@ class Ipd(Amp):
                         if self.preset != self.preset_da or self.standby:
                             continue
                         startet = self.ein_seit and uhr() - self.ein_seit < HOCH_S + 2
-                        if not startet and self.regie and not self.regie.sperre:
+                        if not startet and self.regie and not self.regie.keeps_own_values:
                             for _ in range(2):
                                 w = self.alle_lesen([self.adr[p]])
                             self.ist[p] = self.zahl(self.adr[p], w[self.adr[p]])
@@ -979,7 +979,7 @@ def aufzeichnen(amps, regie, ordner, halt):
             "Zeit;Amp;Eingang max (CVR V, IPD dB);Eingang Mittel V;Ausgang max;Ausgang effektiv je Sekunde V;Limiter max dB;Strom max A;V x A max;V x A Mittel;Dauer 30 s V;Temperatur;Standby;Fehler\n"
         )
         while not halt.wait(1.0):
-            regie.schreiben()
+            regie.write_log()
             for a in list(amps()):
                 if a.leih:
                     continue
@@ -1006,11 +1006,9 @@ def aufzeichnen(amps, regie, ordner, halt):
                 neu = {"weg": weg, "schutz": bool(m.get("schutz"))}
                 alt = lage.get(a, {"weg": weg, "schutz": False})
                 if neu["weg"] != alt["weg"]:
-                    regie.notiz(
-                        "%s: %s" % (a.anzeige(), "keine Daten mehr" if weg else "wieder da")
-                    )
+                    regie.log("%s: %s" % (a.anzeige(), "keine Daten mehr" if weg else "wieder da"))
                 if neu["schutz"] != alt["schutz"]:
-                    regie.notiz(
+                    regie.log(
                         "%s: Schutzschaltung %s"
                         % (a.anzeige(), "AKTIV" if neu["schutz"] else "wieder aus")
                     )
@@ -1018,8 +1016,6 @@ def aufzeichnen(amps, regie, ordner, halt):
                 for k, r in enumerate(m.get("red") or []):
                     n = limit.get((a, k), 0) + 1 if abs(r) >= 3 and not weg else 0
                     if n == 3:
-                        regie.notiz(
-                            "%s Kanal %d: Limiter seit 3 s über 3 dB" % (a.anzeige(), k + 1)
-                        )
+                        regie.log("%s Kanal %d: Limiter seit 3 s über 3 dB" % (a.anzeige(), k + 1))
                     limit[(a, k)] = n
             f.flush()

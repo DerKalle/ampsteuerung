@@ -30,4 +30,4 @@ def lauf(ordner):
 def halt():
     m = sys.modules.get("ampsteuerung")
     if m:
-        m.ENDE.set()
+        m.stop()

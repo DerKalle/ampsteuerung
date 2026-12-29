@@ -1,5 +1,5 @@
 # Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
-"""Simulierte CVR und IPD fuer den Editor, mit Paketverlust, Ablehnungen und Presetplaetzen. Offsets hier unabhaengig von formate.py."""
+"""Simulierte CVR und IPD fuer den Editor, mit Paketverlust, Ablehnungen und Presetplaetzen. Offsets hier unabhaengig von ampcontrol/formats."""
 
 import random
 import socket

@@ -27,6 +27,9 @@ and readability come before speed and cleverness. These rules apply to humans an
 | Folder | Content |
 |---|---|
 | `programm` | the program, Python standard library only (3.8 or newer) |
+| `programm/ampcontrol/formats` | preset files, checks and conversion between the amplifiers |
+| `programm/ampcontrol/control` | groups, undo, saved states |
+| `programm/ampcontrol/server` | web server, jobs, preset library, access |
 | `programm/ui` | styles and scripts of the user interface, no framework, no build step |
 | `test` | tests with simulated amplifiers |
 | `web` | public demo and download page, built by `web/build.py`; never edit `web/neu` by hand |
