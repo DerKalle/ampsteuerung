@@ -19,13 +19,14 @@ Am echten Amp gelernt (22.12., Serientest durch REVIEW): Der Amp beantwortet jed
 spaeteren Rahmen als die Anfrage. Deshalb hier: nur DDA zaehlt, nach DDN kurz warten und neu senden,
 Werte aus jedem Rahmen sammeln, nach dem Schreiben immer zuruecklesen.
 """
+
 import socket
 import time
 
 import ipd_lesen as L
 
 VERSION = "0.2"
-uhr = time.perf_counter            # monotonic() springt unter Windows in 15-ms-Schritten
+uhr = time.perf_counter  # monotonic() springt unter Windows in 15-ms-Schritten
 
 
 class Link:
@@ -33,7 +34,7 @@ class Link:
         self.ip, self.port, self.ansage, self.pause = ip, port, ansage, pause
         self.s, self.hw_id, self.pc_id = None, 0, 1
         self.zahl = {"A": 0, "N": 0, "stumm": 0, "neu": 0}
-        self.frei = 0.0            # frueheste Zeit fuer das naechste Paket
+        self.frei = 0.0  # frueheste Zeit fuer das naechste Paket
 
     def zu(self):
         if self.s:
@@ -72,7 +73,7 @@ class Link:
                 return "N", r[39], r[40], {}
             if self.puffer[2:3] == b"A":
                 for n in range(42, len(self.puffer) + 1):
-                    if self.puffer[n - 1:n] == b"Q":
+                    if self.puffer[n - 1 : n] == b"Q":
                         try:
                             hw, w = L.rahmen_lesen(self.puffer[:n])
                         except L.Rahmenfehler:

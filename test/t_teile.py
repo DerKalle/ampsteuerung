@@ -1,5 +1,6 @@
 # Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 """CVR-Antworten in mehreren UDP-Teilen: ein verlorener Teil darf spaetere Antworten nicht festhalten."""
+
 import os
 import socket
 import struct
@@ -45,10 +46,15 @@ t("mehrteilig", senden(teil(3, 1, d[0]), teil(3, 2, d[1]), teil(3, 3, d[2])) == 
 r = senden(teil(3, 1, d[0]), teil(3, 2, d[1]), teil(1, 1, klein), teil(1, 1, klein))
 t("nach verlorenem Teil kommen die naechsten Antworten an", r == [klein, klein], len(r))
 t("Puffer danach leer", not v.puffer, v.puffer)
-t("Teile doppelt", senden(teil(3, 1, d[0]), teil(3, 1, d[0]), teil(3, 2, d[1]), teil(3, 3, d[2])) == [gross])
+t(
+    "Teile doppelt",
+    senden(teil(3, 1, d[0]), teil(3, 1, d[0]), teil(3, 2, d[1]), teil(3, 3, d[2])) == [gross],
+)
 t("Reihenfolge vertauscht", senden(teil(3, 2, d[1]), teil(3, 1, d[0]), teil(3, 3, d[2])) == [gross])
 anders = d[1][:-1] + b"x"
-r = senden(teil(3, 1, d[0]), teil(3, 2, anders), teil(3, 1, d[0]), teil(3, 2, d[1]), teil(3, 3, d[2]))
+r = senden(
+    teil(3, 1, d[0]), teil(3, 2, anders), teil(3, 1, d[0]), teil(3, 2, d[1]), teil(3, 3, d[2])
+)
 t("neue Nachricht nach verlorenem letzten Teil", r == [gross], len(r))
 senden(teil(3, 1, d[0]))
 time.sleep(1.1)

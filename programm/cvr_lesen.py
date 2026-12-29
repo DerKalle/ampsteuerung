@@ -27,6 +27,7 @@ von Funktionen; der Paketbauer verweigert alles andere. Dazu die Quittung
 Laeuft ohne Zusatzpakete (Python 3.8+). Fuer die Einstellungen der Kanaele
 nutzt es cvrpreset.py, wenn es im selben Ordner liegt.
 """
+
 import argparse
 import json
 import os
@@ -36,8 +37,8 @@ import sys
 import time
 
 VERSION = "0.5"
-AMP_PORT = 45455      # Amp empfaengt hier
-PC_PORT = 45454       # Amp antwortet hierhin
+AMP_PORT = 45455  # Amp empfaengt hier
+PC_PORT = 45454  # Amp antwortet hierhin
 ABFRAGE = 0x02
 
 # Nur diese Funktionen werden je gesendet, und nur als Abfrage.
@@ -49,12 +50,22 @@ ERLAUBT = {
     0x11: "Display-Sperre",
     0x1B: "alle Einstellungen (Synchrondaten)",
 }
-ZUSTAND = {0: "normal", 1: "Standby", 2: "Fehler", 3: "offen", 4: "Ueberlast", 5: "Clip", 6: "DC-Schutz",
-           7: "Netzteilfehler", 8: "-"}
+ZUSTAND = {
+    0: "normal",
+    1: "Standby",
+    2: "Fehler",
+    3: "offen",
+    4: "Ueberlast",
+    5: "Clip",
+    6: "DC-Schutz",
+    7: "Netzteilfehler",
+    8: "-",
+}
 QUELLE = {0: "analog", 1: "Dante", 2: "AES3", 3: "Auto/Backup"}
 
 
 # ---------- Pakete ----------
+
 
 def anfrage(fc, kanal=0, aus=0):
     """Abfragepaket. Verweigert alles, was keine Abfrage aus der Liste ist."""
@@ -71,7 +82,14 @@ def anfrage(fc, kanal=0, aus=0):
 
 def kopf_lesen(b):
     flag, modell, anzahl, letzte, nr, zustand, _ = struct.unpack("<HhBhBBB", b[:10])
-    return {"flag": flag, "modell": modell, "anzahl": anzahl, "letzte": letzte, "nr": nr, "zustand": zustand}
+    return {
+        "flag": flag,
+        "modell": modell,
+        "anzahl": anzahl,
+        "letzte": letzte,
+        "nr": nr,
+        "zustand": zustand,
+    }
 
 
 def quittung(b):
@@ -88,7 +106,14 @@ def nachricht_pruefen(m):
         raise ValueError("Pruefsumme falsch")
     if laenge != len(m):
         raise ValueError("Laenge %d statt %d" % (len(m), laenge))
-    return {"fc": m[1], "steuer": m[2], "kanal": m[3], "segment": m[4], "aus": m[9], "daten": m[10:-3]}
+    return {
+        "fc": m[1],
+        "steuer": m[2],
+        "kanal": m[3],
+        "segment": m[4],
+        "aus": m[9],
+        "daten": m[10:-3],
+    }
 
 
 class Verbindung:
@@ -104,7 +129,9 @@ class Verbindung:
         try:
             self.s.bind(("", port))
         except OSError as e:
-            raise SystemExit("Port %d belegt (laeuft die CVR-Software?). Bitte schliessen. %s" % (port, e))
+            raise SystemExit(
+                "Port %d belegt (laeuft die CVR-Software?). Bitte schliessen. %s" % (port, e)
+            )
         self.s.settimeout(timeout)
         self.puffer = {}
 
@@ -112,7 +139,10 @@ class Verbindung:
         try:
             self.s.sendto(paket, (ip, self.amp_port))
         except OSError as e:
-            raise SystemExit("Laptop hat gerade keine Verbindung zu %s (%s). Kabel, WLAN und eigene Adresse pruefen (ip a)." % (ip, e.strerror))
+            raise SystemExit(
+                "Laptop hat gerade keine Verbindung zu %s (%s). Kabel, WLAN und eigene Adresse pruefen (ip a)."
+                % (ip, e.strerror)
+            )
 
     def empfangen(self, bis):
         """Liefert (ip, nachricht) fuer jede vollstaendige Nachricht bis zum Zeitpunkt bis."""
@@ -131,11 +161,21 @@ class Verbindung:
                 continue
             self.s.sendto(quittung(b), (ip, port))
             teil, jetzt, p = b[10:], time.time(), self.puffer.get(ip)
-            if p and p["anzahl"] == k["anzahl"] and p["teile"].get(k["nr"]) == teil and k["nr"] == max(p["teile"]):
-                continue                                    # Wiederholung, weil unsere Quittung verloren ging
+            if (
+                p
+                and p["anzahl"] == k["anzahl"]
+                and p["teile"].get(k["nr"]) == teil
+                and k["nr"] == max(p["teile"])
+            ):
+                continue  # Wiederholung, weil unsere Quittung verloren ging
             # Geht im WLAN ein Teil verloren, darf der Rest nicht liegen bleiben: sonst passt keine
             # spaetere Antwort dieses Amps mehr dazu und er bleibt bis zum Neustart stumm
-            if not p or p["anzahl"] != k["anzahl"] or k["nr"] in p["teile"] or jetzt - p["zeit"] > 1.0:
+            if (
+                not p
+                or p["anzahl"] != k["anzahl"]
+                or k["nr"] in p["teile"]
+                or jetzt - p["zeit"] > 1.0
+            ):
                 p = self.puffer[ip] = {"anzahl": k["anzahl"], "teile": {}}
             p["teile"][k["nr"]], p["zeit"] = teil, jetzt
             if all(i in p["teile"] for i in range(1, k["anzahl"] + 1)):
@@ -160,6 +200,7 @@ class Verbindung:
 
 # ---------- Auswerten ----------
 
+
 def text(b):
     b = b.split(b"\0")[0]
     for enc in ("gb2312", "latin-1"):
@@ -173,27 +214,44 @@ def text(b):
 def grunddaten(d):
     if len(d) < 71:
         return {"roh": d.hex()}
-    return {"firmware": text(d[0:32]), "name": text(d[32:64]), "mac": ":".join("%02X" % x for x in d[64:70]),
-            "max_gain_db": d[70]}
+    return {
+        "firmware": text(d[0:32]),
+        "name": text(d[32:64]),
+        "mac": ":".join("%02X" % x for x in d[64:70]),
+        "max_gain_db": d[70],
+    }
 
 
 def messwerte(d):
     if len(d) < 92:
         return {"roh": d.hex()}
     f = lambda o, n, st=2: [round(x, st) for x in struct.unpack_from("<%df" % n, d, o)]
-    return {"temperatur_c": f(0, 4), "netzteil_c": f(16, 1)[0], "ausgang_v": f(20, 4), "ausgang_a": f(36, 4, 4),
-            "zustand": [ZUSTAND.get(x, x) for x in d[52:56]], "eingang_v": f(56, 4, 4), "begrenzung_db": f(72, 4),
-            "eingang_clip": ["Clip" if x == 0 else "ok" for x in d[88:92]]}
+    return {
+        "temperatur_c": f(0, 4),
+        "netzteil_c": f(16, 1)[0],
+        "ausgang_v": f(20, 4),
+        "ausgang_a": f(36, 4, 4),
+        "zustand": [ZUSTAND.get(x, x) for x in d[52:56]],
+        "eingang_v": f(56, 4, 4),
+        "begrenzung_db": f(72, 4),
+        "eingang_clip": ["Clip" if x == 0 else "ok" for x in d[88:92]],
+    }
 
 
 def geraeteteil(d):
     """Felder ausserhalb der vier Kanalbloecke (Firmware 1.1.9, 2687 Byte): Kopf und Anhang."""
     if len(d) != 2687:
         return None
-    o = 36 + 4 * 515 + 64 + 32          # Kopf, Kanaele, Verknuepfungen, Presetname
-    return {"standby": d[32], "display_gesperrt": d[33], "bruecke_ab": d[34] == 0, "bruecke_cd": d[35] == 0,
-            "eingang_stumm_roh": list(d[o:o + 4]), "gain_db": [round(x, 1) for x in struct.unpack_from("<4f", d, o + 24)],
-            "noise_gate_schwelle": list(struct.unpack_from("<4b", d, o + 40))}
+    o = 36 + 4 * 515 + 64 + 32  # Kopf, Kanaele, Verknuepfungen, Presetname
+    return {
+        "standby": d[32],
+        "display_gesperrt": d[33],
+        "bruecke_ab": d[34] == 0,
+        "bruecke_cd": d[35] == 0,
+        "eingang_stumm_roh": list(d[o : o + 4]),
+        "gain_db": [round(x, 1) for x in struct.unpack_from("<4f", d, o + 24)],
+        "noise_gate_schwelle": list(struct.unpack_from("<4b", d, o + 40)),
+    }
 
 
 def einstellungen(d):
@@ -206,11 +264,14 @@ def einstellungen(d):
     try:
         e = C.sd_lesen(d)
         g = geraeteteil(d)
-        for i, k in enumerate(e["kanaele"]):   # klare Namen wie in der CVR-Software
+        for i, k in enumerate(e["kanaele"]):  # klare Namen wie in der CVR-Software
             k["trim_db"], k["volume_db"] = k["gain_out"], k["gain_in"]
             k["quellen"] = [q + 1 for q, m in enumerate(k["matrix"]) if m[1]]
             if g:
-                k["gain_db"], k["noise_gate"] = g["gain_db"][i], {"ein": k["noise"] == 0, "schwelle": g["noise_gate_schwelle"][i]}
+                k["gain_db"], k["noise_gate"] = (
+                    g["gain_db"][i],
+                    {"ein": k["noise"] == 0, "schwelle": g["noise_gate_schwelle"][i]},
+                )
         return {"laenge": len(d), "kanaele": e["kanaele"], "szene": e.get("szene"), "geraet": g}
     except Exception as ex:  # noqa: BLE001
         return {"hinweis": "Aufbau unbekannt (%s), nur Rohdaten" % ex, "laenge": len(d)}
@@ -230,7 +291,11 @@ def suchziele():
 
 def eigene():
     try:
-        return [ip for ip in socket.gethostbyname_ex(socket.gethostname())[2] if not ip.startswith(("127.", "169.254."))]
+        return [
+            ip
+            for ip in socket.gethostbyname_ex(socket.gethostname())[2]
+            if not ip.startswith(("127.", "169.254."))
+        ]
     except OSError:
         return []
 
@@ -245,9 +310,9 @@ def einzeln_suchen(v, netze=None):
                 v.senden("%s.%d" % (netz, i), anfrage(0x00))
             except (OSError, SystemExit):
                 pass
-            time.sleep(.002)
+            time.sleep(0.002)
         if ab is not None:
-            v.lokal.ab = ab                                  # auch Antworten zaehlen, die waehrend des Fragens kamen
+            v.lokal.ab = ab  # auch Antworten zaehlen, die waehrend des Fragens kamen
         for ip, m in v.empfangen(time.time() + 1.2):
             try:
                 n = nachricht_pruefen(m)
@@ -265,7 +330,7 @@ def suchen(v, dauer=2.0, ziele=None):
             try:
                 v.senden(z, anfrage(0x00))
                 ging = True
-            except SystemExit as f:                 # ein Anschluss ohne Netz darf die anderen nicht aufhalten
+            except SystemExit as f:  # ein Anschluss ohne Netz darf die anderen nicht aufhalten
                 letzter = f
         if not ging:
             raise letzter
@@ -280,14 +345,21 @@ def suchen(v, dauer=2.0, ziele=None):
 
 
 def amp_lesen(v, ip):
-    erg = {"ip": ip, "zeit": time.strftime("%Y-%m-%d %H:%M:%S"), "werkzeug": "cvr_lesen " + VERSION, "fehlt": []}
+    erg = {
+        "ip": ip,
+        "zeit": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "werkzeug": "cvr_lesen " + VERSION,
+        "fehlt": [],
+    }
     n = v.frage(ip, 0x00)
     erg["grunddaten"] = grunddaten(n["daten"]) if n else None
     n = v.frage(ip, 0x06)
     erg["messwerte"] = messwerte(n["daten"]) if n else None
-    for fc, name, umw in ((0x0F, "standby", lambda x: "Standby" if x else "ein"),
-                          (0x11, "display_gesperrt", lambda x: bool(x)),
-                          (0x0B, "quelle", lambda x: QUELLE.get(x, x))):
+    for fc, name, umw in (
+        (0x0F, "standby", lambda x: "Standby" if x else "ein"),
+        (0x11, "display_gesperrt", lambda x: bool(x)),
+        (0x0B, "quelle", lambda x: QUELLE.get(x, x)),
+    ):
         n = v.frage(ip, fc)
         if n and n["daten"]:
             erg[name] = umw(n["daten"][0])
@@ -304,25 +376,48 @@ def amp_lesen(v, ip):
 
 def uebersicht(e):
     g = e.get("grunddaten") or {}
-    z = ["%s  %s  Firmware %s  MAC %s" % (e["ip"], g.get("name", "?"), g.get("firmware", "?"), g.get("mac", "?"))]
+    z = [
+        "%s  %s  Firmware %s  MAC %s"
+        % (e["ip"], g.get("name", "?"), g.get("firmware", "?"), g.get("mac", "?"))
+    ]
     if "display_gesperrt" in e:
-        z.append("  Display gesperrt: %s, %s, Quelle %s" % ("ja" if e["display_gesperrt"] else "nein",
-                                                           e.get("standby", "?"), e.get("quelle", "?")))
+        z.append(
+            "  Display gesperrt: %s, %s, Quelle %s"
+            % (
+                "ja" if e["display_gesperrt"] else "nein",
+                e.get("standby", "?"),
+                e.get("quelle", "?"),
+            )
+        )
     k = (e.get("einstellungen") or {}).get("kanaele")
     if k:
         z.append("  Preset im Amp: %s" % (e["einstellungen"].get("szene") or "-"))
         for i, c in enumerate(k):
-            z.append("  Kanal %d: %-16s In %-4s Volume %+.1f  Trim %+.1f  Gain %s dB  Delay %.2f ms  RMS %.1f V  Peak %.1f V%s" % (
-                i + 1, c.get("name") or "-", "+".join(map(str, c.get("quellen", []))) or "-", c["gain_in"], c["gain_out"],
-                c.get("gain_db", "?"), c["delay_out"], c["rms"]["schwelle"], c["peak"]["schwelle"],
-                "  invertiert" if c["invert"] else ""))
+            z.append(
+                "  Kanal %d: %-16s In %-4s Volume %+.1f  Trim %+.1f  Gain %s dB  Delay %.2f ms  RMS %.1f V  Peak %.1f V%s"
+                % (
+                    i + 1,
+                    c.get("name") or "-",
+                    "+".join(map(str, c.get("quellen", []))) or "-",
+                    c["gain_in"],
+                    c["gain_out"],
+                    c.get("gain_db", "?"),
+                    c["delay_out"],
+                    c["rms"]["schwelle"],
+                    c["peak"]["schwelle"],
+                    "  invertiert" if c["invert"] else "",
+                )
+            )
     if e.get("fehlt"):
         z.append("  ohne Antwort: " + ", ".join(e["fehlt"]))
     return "\n".join(z)
 
 
 def vergleich(a, b):
-    ka, kb = (a.get("einstellungen") or {}).get("kanaele") or [], (b.get("einstellungen") or {}).get("kanaele") or []
+    ka, kb = (
+        (a.get("einstellungen") or {}).get("kanaele") or [],
+        (b.get("einstellungen") or {}).get("kanaele") or [],
+    )
     unt = []
 
     def tief(x, y, pfad):
@@ -334,6 +429,7 @@ def vergleich(a, b):
                 tief(p, q, "%s[%d]" % (pfad, i))
         elif x != y:
             unt.append((pfad.lstrip("."), x, y))
+
     tief(ka, kb, "kanal")
     return unt
 
@@ -364,7 +460,10 @@ def main():
         if not g:
             print("Keine CVR gefunden. Gleiches Netz? Firewall (UDP %d/%d)?" % (AMP_PORT, PC_PORT))
         for ip, x in sorted(g.items()):
-            print("%-15s  %-24s Firmware %-22s MAC %s" % (ip, x.get("name", "?"), x.get("firmware", "?"), x.get("mac", "?")))
+            print(
+                "%-15s  %-24s Firmware %-22s MAC %s"
+                % (ip, x.get("name", "?"), x.get("firmware", "?"), x.get("mac", "?"))
+            )
         return
     ziele = sorted(suchen(v, ziele=(a.an,))) if a.ziel == "alle" else [a.ziel]
     if not ziele:

@@ -18,6 +18,7 @@ Gesendet werden nur: Abfragen, die Felder aus formate.CVR bzw. formate.IPD_ADR, 
 Nicht vorhanden und nicht baubar: alles loeschen, Firmware, Netzwerk, Passwoerter.
 Ablauf jeder Uebertragung: Stand sichern -> Ausgaenge stumm -> schreiben -> alles zuruecklesen und vergleichen -> Mute wie gewuenscht.
 """
+
 import base64
 import json
 import math
@@ -35,9 +36,14 @@ from ipd_link import Link
 VERSION = "0.2"
 HIER = os.path.dirname(os.path.abspath(__file__))
 SICHER = os.path.join(os.environ.get("AMPSTEUERUNG_DATEN") or HIER, "daten", "sicherung")
-PORTS = {"ipd": L.TCP_PORT, "pc": C.PC_PORT, "cvr": C.AMP_PORT, "ansage": True}      # Simulator stellt hier um
+PORTS = {
+    "ipd": L.TCP_PORT,
+    "pc": C.PC_PORT,
+    "cvr": C.AMP_PORT,
+    "ansage": True,
+}  # Simulator stellt hier um
 PAUSE = {"ipd": 3.0, "cvr": 5.0}
-VERBINDEN = lambda: C.Verbindung(PORTS["pc"], amp_port=PORTS["cvr"])      # noqa: E731  das Hauptprogramm setzt hier den gemeinsamen Zugang ein
+VERBINDEN = lambda: C.Verbindung(PORTS["pc"], amp_port=PORTS["cvr"])  # noqa: E731  das Hauptprogramm setzt hier den gemeinsamen Zugang ein
 
 
 class Fehler(RuntimeError):
@@ -46,7 +52,12 @@ class Fehler(RuntimeError):
 
 def sichern(ip, d, grund):
     os.makedirs(SICHER, exist_ok=True)
-    n = "%s_%s_%s_%s.json" % (time.strftime("%y%m%d_%H%M%S"), d["amp"], ip.replace(".", "-"), re.sub(r"[^\w-]", "_", grund)[:40])
+    n = "%s_%s_%s_%s.json" % (
+        time.strftime("%y%m%d_%H%M%S"),
+        d["amp"],
+        ip.replace(".", "-"),
+        re.sub(r"[^\w-]", "_", grund)[:40],
+    )
     with open(os.path.join(SICHER, n), "wb") as f:
         f.write(F.eigen_schreiben(d))
     return n
@@ -78,7 +89,9 @@ class Cvr:
         m = bytes([0x55, fc, steuer, k, seg, 0, 0, 0, 0, flag]) + roh
         m += struct.pack(">H", len(m) + 3)
         m += bytes([sum(m) & 255])
-        return struct.pack("<HhBhBBB", 0xD903, 0, 1, len(m), 1, 0, 0) + m      # Paketzahl immer 1, nie 0
+        return (
+            struct.pack("<HhBhBBB", 0xD903, 0, 1, len(m), 1, 0, 0) + m
+        )  # Paketzahl immer 1, nie 0
 
     def senden(self, p):
         try:
@@ -100,10 +113,17 @@ class Cvr:
 
     def _paket(self, feld, k, w):
         o, fmt, fc, seg, flag = F.CVR[feld]
-        return self.rahmen(fc, k, seg, flag, struct.pack(fmt, *(w if isinstance(w, tuple) else (w,))))
+        return self.rahmen(
+            fc, k, seg, flag, struct.pack(fmt, *(w if isinstance(w, tuple) else (w,)))
+        )
 
     def _abweichung(self, b, soll):
-        return [(k, f) for k, x in enumerate(soll) for f, w in x.items() if not F.gleich(F.CVR[f][1], F.cvr_roh(b, f, k), w)]
+        return [
+            (k, f)
+            for k, x in enumerate(soll)
+            for f, w in x.items()
+            if not F.gleich(F.CVR[f][1], F.cvr_roh(b, f, k), w)
+        ]
 
     def _setzen(self, soll, text):
         """soll: je Kanal {feld: wert}. Sendet nur Unterschiede und liest nach jeder Runde alles zurueck."""
@@ -114,7 +134,9 @@ class Cvr:
             if not u:
                 return b, erste
             self.melden("%s: noch %d Werte" % (text, len(u)), 1 - len(u) / max(1, erste))
-            u.sort(key=lambda x: x[1].startswith("rms"))              # Hoechstwert RMS haengt am Peak: Peak zuerst
+            u.sort(
+                key=lambda x: x[1].startswith("rms")
+            )  # Hoechstwert RMS haengt am Peak: Peak zuerst
             for i, (k, f) in enumerate(u):
                 self.senden(self._paket(f, k, soll[k][f]))
                 time.sleep(0.004)
@@ -122,13 +144,21 @@ class Cvr:
                     time.sleep(0.02)
             time.sleep(0.05 + 0.1 * runde)
             b = self.lesen()
-        raise Fehler("Diese Werte nimmt die CVR nicht an: " + ", ".join("Kanal %d %s" % (k + 1, f) for k, f in self._abweichung(b, soll)[:8]))
+        raise Fehler(
+            "Diese Werte nimmt die CVR nicht an: "
+            + ", ".join("Kanal %d %s" % (k + 1, f) for k, f in self._abweichung(b, soll)[:8])
+        )
 
     def nicht_moeglich(self, d, b):
         """Unterschiede in Feldern, fuer die es keinen erprobten Schreibbefehl gibt."""
         basis = base64.b64decode(d["basis"])
-        return ["Kanal %d %s" % (k + 1, n) for k in range(4) for n, (o, fmt) in F.CVR_FEST.items()
-                if struct.unpack_from(fmt, basis, F.BASIS + F.KANAL * k + o) != struct.unpack_from(fmt, b, F.BASIS + F.KANAL * k + o)]
+        return [
+            "Kanal %d %s" % (k + 1, n)
+            for k in range(4)
+            for n, (o, fmt) in F.CVR_FEST.items()
+            if struct.unpack_from(fmt, basis, F.BASIS + F.KANAL * k + o)
+            != struct.unpack_from(fmt, b, F.BASIS + F.KANAL * k + o)
+        ]
 
     def uebertragen(self, d, mute="vorher"):
         """mute: vorher | stumm | preset. Liefert Bericht."""
@@ -149,12 +179,20 @@ class Cvr:
             x["mute"] = m
         u = self._abweichung(b, soll)
         if u:
-            raise Fehler("Nach dem Schreiben weichen %d Werte ab. Der Stand von vorher liegt in sicherung/%s" % (len(u), datei))
-        return {"geschrieben": n, "geprueft": sum(len(x) for x in soll), "sicherung": datei, "offen": [bool(m) for m in ziel],
-                "warnungen": ["%s konnte ich nicht übertragen" % w for w in warn]}
+            raise Fehler(
+                "Nach dem Schreiben weichen %d Werte ab. Der Stand von vorher liegt in sicherung/%s"
+                % (len(u), datei)
+            )
+        return {
+            "geschrieben": n,
+            "geprueft": sum(len(x) for x in soll),
+            "sicherung": datei,
+            "offen": [bool(m) for m in ziel],
+            "warnungen": ["%s konnte ich nicht übertragen" % w for w in warn],
+        }
 
     def aktiv(self):
-        m = re.search(r"#(\d\d)\.", C.text(self.lesen()[F.SZENE:F.SZENE + 32]))
+        m = re.search(r"#(\d\d)\.", C.text(self.lesen()[F.SZENE : F.SZENE + 32]))
         return int(m.group(1)) if m and 1 <= int(m.group(1)) <= 40 else None
 
     def _frage(self, fc, laenge=1):
@@ -178,7 +216,10 @@ class Cvr:
         for _ in range(4):
             g = C.grunddaten(self._frage(0, 64))
             zu = self._frage(0x11)[0] != 0
-            a, b = roh is not None and g["name"] != name.strip(), sperre is not None and zu != sperre
+            a, b = (
+                roh is not None and g["name"] != name.strip(),
+                sperre is not None and zu != sperre,
+            )
             if not a and not b:
                 return {"name": g["name"], "sperre": zu, "an": self._strom_lesen()}
             if a:
@@ -186,15 +227,22 @@ class Cvr:
             if b:
                 self.senden(self.rahmen(0x11, 0, 0, 0, bytes([int(sperre)])))
             time.sleep(PAUSE["cvr"] / 10)
-        raise Fehler("Die CVR hat %s nicht übernommen" % (" und ".join(["den Namen"] * a + ["die Sperre"] * b)))
+        raise Fehler(
+            "Die CVR hat %s nicht übernommen"
+            % (" und ".join(["den Namen"] * a + ["die Sperre"] * b))
+        )
 
     def strom(self, an=None):
         """Ein oder Standby (0x0F, am Geraet geprueft 24.12.2026: 1 = Standby, Netzwerk bleibt an). Danach stumm."""
         if an is not None and an != self._strom_lesen():
             self._setzen([{"mute": 0}] * 4, "Stumm schalten")
-            for _ in range(4):                                  # UDP: ein Paket kann verloren gehen, der Befehl darf mehrfach kommen
+            for _ in range(
+                4
+            ):  # UDP: ein Paket kann verloren gehen, der Befehl darf mehrfach kommen
                 self.senden(self.rahmen(0x0F, 0, 0, 0, bytes([int(not an)])))
-                time.sleep(PAUSE["cvr"] * (1 if an else .3))     # nach dem Wecken meldet sie rund 4 s lang Fehler
+                time.sleep(
+                    PAUSE["cvr"] * (1 if an else 0.3)
+                )  # nach dem Wecken meldet sie rund 4 s lang Fehler
                 if self._strom_lesen() == an:
                     break
             else:
@@ -204,9 +252,21 @@ class Cvr:
 
     # Presetplaetze: Modus 0 Namen, 1 speichern, 2 laden. Modus 3 (alles loeschen) laesst sich nicht bauen.
     def _platz(self, modus, platz=1, name=b""):
-        if modus not in (0, 1, 2) or type(platz) is not int or not 1 <= platz <= 40 or (modus == 1 and not 1 <= len(name) <= 28):
+        if (
+            modus not in (0, 1, 2)
+            or type(platz) is not int
+            or not 1 <= platz <= 40
+            or (modus == 1 and not 1 <= len(name) <= 28)
+        ):
             raise Fehler("Platzbefehl nicht erlaubt")
-        return self.rahmen(0x3B, 0, 0, 0, bytes([modus, platz - 1]) + name.ljust(32, b"\0"), 1 if modus else C.ABFRAGE)
+        return self.rahmen(
+            0x3B,
+            0,
+            0,
+            0,
+            bytes([modus, platz - 1]) + name.ljust(32, b"\0"),
+            1 if modus else C.ABFRAGE,
+        )
 
     def namen(self):
         for _ in range(3):
@@ -218,7 +278,7 @@ class Cvr:
                     continue
                 d = n["daten"]
                 if ip == self.ip and n["fc"] == 0x3B and len(d) >= 1280:
-                    r = [C.text(d[i:i + 32]) for i in range(len(d) % 32, len(d), 32)]
+                    r = [C.text(d[i : i + 32]) for i in range(len(d) % 32, len(d), 32)]
                     if len(r) == 40:
                         return ["" if x.lower() == "leer" else x for x in r]
         raise Fehler("Die CVR liefert ihre Platznamen nicht")
@@ -227,11 +287,11 @@ class Cvr:
         """Platz laden. ACHTUNG: Die CVR oeffnet dabei die Ausgaenge so, wie es im Platz gespeichert ist."""
         alt = [F.cvr_roh(self.lesen(), "mute", k) for k in range(4)]
         for _ in range(3):
-            self.melden("Platz %d laden" % platz, .3)
+            self.melden("Platz %d laden" % platz, 0.3)
             self.senden(self._platz(2, platz))
             list(self.v.empfangen(time.time() + PAUSE["cvr"]))
             b = self.lesen()
-            if C.text(b[F.SZENE:F.SZENE + 32]).startswith("#%02d." % platz):
+            if C.text(b[F.SZENE : F.SZENE + 32]).startswith("#%02d." % platz):
                 break
         else:
             raise Fehler("Platz %d wurde nicht geladen" % platz)
@@ -249,11 +309,13 @@ class Cvr:
         if vor[platz - 1] and vor[platz - 1] != ueberschreiben:
             raise Fehler("Platz %d ist belegt: „%s“" % (platz, vor[platz - 1]))
         gesichert = None
-        if vor[platz - 1]:                                       # alten Inhalt erst als Datei sichern
-            gesichert = sichern(self.ip, self.laden(platz, "stumm"), "Platz%02d_%s" % (platz, vor[platz - 1]))
+        if vor[platz - 1]:  # alten Inhalt erst als Datei sichern
+            gesichert = sichern(
+                self.ip, self.laden(platz, "stumm"), "Platz%02d_%s" % (platz, vor[platz - 1])
+            )
         r = self.uebertragen(d, "stumm")
         soll = [{"mute": int(bool(x["offen"]))} for x in d["kanaele"]]
-        self.melden("Speichern auf Platz %d" % platz, .9)
+        self.melden("Speichern auf Platz %d" % platz, 0.9)
         self._setzen(soll, "Mute fürs Speichern")
         self.senden(self._platz(1, platz, name_b))
         list(self.v.empfangen(time.time() + PAUSE["cvr"]))
@@ -261,7 +323,10 @@ class Cvr:
         self._setzen([{"mute": 0}] * 4, "Stumm schalten")
         fremd = [i + 1 for i in range(40) if i != platz - 1 and vor[i] != nach[i]]
         if nach[platz - 1] != name or fremd:
-            raise Fehler("Speichern nicht bestätigt: Platz %d heißt „%s“%s" % (platz, nach[platz - 1], ", verändert auch %s" % fremd if fremd else ""))
+            raise Fehler(
+                "Speichern nicht bestätigt: Platz %d heißt „%s“%s"
+                % (platz, nach[platz - 1], ", verändert auch %s" % fremd if fremd else "")
+            )
         # Gegenprobe: Platz neu laden und alles vergleichen
         b = self.laden(platz, "preset")
         ist = base64.b64decode(b["basis"])
@@ -269,12 +334,17 @@ class Cvr:
         self._setzen([{"mute": 0}] * 4, "Stumm schalten")
         u = self._abweichung(ist, w)
         if u:
-            raise Fehler("Der Platz enthält andere Werte als das Preset: " + ", ".join("Kanal %d %s" % (k + 1, f) for k, f in u[:6]))
+            raise Fehler(
+                "Der Platz enthält andere Werte als das Preset: "
+                + ", ".join("Kanal %d %s" % (k + 1, f) for k, f in u[:6])
+            )
         return {**r, "platz": platz, "name": name, "alt": gesichert, "offen": [False] * 4}
 
 
 LIVE_FELD = re.compile(r"[ae][1-8]_(typ|hz|db|q)|e_aus|delay|delay_ein|trim|mute")
-LIVE_SCHRITT = 6.01                # wird ein einzelner Schritt lauter als das (dB, Trim und EQ), fragt die Seite nach
+LIVE_SCHRITT = (
+    6.01  # wird ein einzelner Schritt lauter als das (dB, Trim und EQ), fragt die Seite nach
+)
 
 
 def _betrag(typ, f, hz, db, q):
@@ -284,30 +354,69 @@ def _betrag(typ, f, hz, db, q):
     w, w0 = 2 * math.pi * f / 48000, 2 * math.pi * hz / 48000
     A, c, s, z = 10 ** (db / 40), math.cos(w0), math.sin(w0), complex(math.cos(w), -math.sin(w))
     if F.CVR_EQ[typ] == "Glocke":
-        a = s / 2 / max(.05, q)
+        a = s / 2 / max(0.05, q)
         o, u = (1 + a * A, -2 * c, 1 - a * A), (1 + a / A, -2 * c, 1 - a / A)
     else:
         k = 1 if F.CVR_EQ[typ] == "Low Shelf" else -1
-        t = math.sqrt(A) * s * math.sqrt(max(0, (A + 1 / A) * (1 / max(.05, q) - 1) + 2))
-        o = (A * (A + 1 - k * (A - 1) * c + t), k * 2 * A * (A - 1 - k * (A + 1) * c), A * (A + 1 - k * (A - 1) * c - t))
-        u = (A + 1 + k * (A - 1) * c + t, -k * 2 * (A - 1 + k * (A + 1) * c), A + 1 + k * (A - 1) * c - t)
-    return 20 * math.log10(max(1e-6, abs(o[0] + o[1] * z + o[2] * z * z)) / max(1e-9, abs(u[0] + u[1] * z + u[2] * z * z)))
+        t = math.sqrt(A) * s * math.sqrt(max(0, (A + 1 / A) * (1 / max(0.05, q) - 1) + 2))
+        o = (
+            A * (A + 1 - k * (A - 1) * c + t),
+            k * 2 * A * (A - 1 - k * (A + 1) * c),
+            A * (A + 1 - k * (A - 1) * c - t),
+        )
+        u = (
+            A + 1 + k * (A - 1) * c + t,
+            -k * 2 * (A - 1 + k * (A + 1) * c),
+            A + 1 + k * (A - 1) * c - t,
+        )
+    return 20 * math.log10(
+        max(1e-6, abs(o[0] + o[1] * z + o[2] * z * z))
+        / max(1e-9, abs(u[0] + u[1] * z + u[2] * z * z))
+    )
 
 
 def lauter(a, n, k):
     """Groesste Anhebung (dB, Hz) zwischen 20 Hz und 20 kHz an Ausgang k, wenn die CVR von a auf n wechselt. Eingangs-EQ sitzt vor der Matrix. Faengt auch
     ausgeschaltete oder verschobene Absenkungen und das Umgehen des Eingangs-EQ."""
+
     def eq(x, s, f):
-        return 0 if x[s + "_aus"] else sum(_betrag(x["%s%d_typ" % (s, b)], f, x["%s%d_hz" % (s, b)], x["%s%d_db" % (s, b)], x["%s%d_q" % (s, b)]) for b in range(1, 9))
+        return (
+            0
+            if x[s + "_aus"]
+            else sum(
+                _betrag(
+                    x["%s%d_typ" % (s, b)],
+                    f,
+                    x["%s%d_hz" % (s, b)],
+                    x["%s%d_db" % (s, b)],
+                    x["%s%d_q" % (s, b)],
+                )
+                for b in range(1, 9)
+            )
+        )
 
     def summe(w, f):
         x = w[k]
         an = [q for q in range(4) if x["mix%d" % q][1]] or [k]
-        return x["trim"] + eq(x, "a", f) + 20 * math.log10(sum(10 ** ((x["mix%d" % q][0] + eq(w[q], "e", f)) / 20) for q in an))
-    fs = {20 * 2 ** (i / 12) for i in range(120)} | {x["%s%d_hz" % (s, b)] for w in (a, n) for x in w for s in "ae" for b in range(1, 9) if 20 <= x["%s%d_hz" % (s, b)] <= 20000}
+        return (
+            x["trim"]
+            + eq(x, "a", f)
+            + 20 * math.log10(sum(10 ** ((x["mix%d" % q][0] + eq(w[q], "e", f)) / 20) for q in an))
+        )
+
+    fs = {20 * 2 ** (i / 12) for i in range(120)} | {
+        x["%s%d_hz" % (s, b)]
+        for w in (a, n)
+        for x in w
+        for s in "ae"
+        for b in range(1, 9)
+        if 20 <= x["%s%d_hz" % (s, b)] <= 20000
+    }
     d = [(summe(n, f) - summe(a, f), f) for f in fs]
     hoch = max(d)
-    return hoch[0], (hoch[1] if hoch[0] - min(d)[0] > .1 else 0)         # ueberall gleich viel: keine Frequenz nennen
+    return hoch[0], (
+        hoch[1] if hoch[0] - min(d)[0] > 0.1 else 0
+    )  # ueberall gleich viel: keine Frequenz nennen
 
 
 class LiveCvr:
@@ -322,18 +431,27 @@ class LiveCvr:
             self.a.zu()
             raise
         self.anfang = self.doc = F.cvr_lesen(b)
-        self.vorher_geaendert = bytes(b[F.SZENE:F.SZENE + 3]) == b"(M)"
+        self.vorher_geaendert = bytes(b[F.SZENE : F.SZENE + 3]) == b"(M)"
         self.sicherung = sichern(ip, self.doc, "vor_Live")
-        self.nr, self.preset, self.mess, self.fehler, self.zeit, self.gefragt = 1, 1, None, "", time.time(), time.time()
+        self.nr, self.preset, self.mess, self.fehler, self.zeit, self.gefragt = (
+            1,
+            1,
+            None,
+            "",
+            time.time(),
+            time.time(),
+        )
         self.faden = threading.Thread(target=self._lauf, daemon=True)
         self.faden.start()
 
     def _lauf(self):
         voll = time.time()
-        while not self.ende and time.time() - self.gefragt < 120:          # keine Seite mehr offen: Verbindung freigeben
+        while (
+            not self.ende and time.time() - self.gefragt < 120
+        ):  # keine Seite mehr offen: Verbindung freigeben
             try:
                 with self.lock:
-                    n = self.a.v.frage(self.ip, 0x06, warten=.4, versuche=1)
+                    n = self.a.v.frage(self.ip, 0x06, warten=0.4, versuche=1)
                     if n and len(n["daten"]) >= 92:
                         self.mess, self.zeit, self.fehler = C.messwerte(n["daten"]), time.time(), ""
                     elif time.time() - self.zeit > 3:
@@ -343,8 +461,8 @@ class LiveCvr:
                         voll = time.time()
             except (Fehler, F.Fehler, OSError, SystemExit, ValueError, struct.error) as f:
                 self.fehler = str(f) or type(f).__name__
-                time.sleep(.5)
-            time.sleep(.12)
+                time.sleep(0.5)
+            time.sleep(0.12)
         self.ende = True
         with self.lock:
             self.a.zu()
@@ -371,13 +489,34 @@ class LiveCvr:
             if nr != self.nr:
                 raise Fehler("Am Amp wurde inzwischen etwas geändert, ich zeige den neuen Stand")
             alt, neu = self._werte(self.doc), self._werte(d)
-            u = [(k, f) for k in range(4) for f in neu[k] if not F.gleich(F.CVR[f][1], alt[k][f], neu[k][f])]
+            u = [
+                (k, f)
+                for k in range(4)
+                for f in neu[k]
+                if not F.gleich(F.CVR[f][1], alt[k][f], neu[k][f])
+            ]
             verboten = sorted({f for _, f in u if not LIVE_FELD.fullmatch(f)})
             if verboten:
-                raise Fehler("Live gehen nur EQ, Delay, Trim und Mute, nicht: " + ", ".join(verboten[:4]))
+                raise Fehler(
+                    "Live gehen nur EQ, Delay, Trim und Mute, nicht: " + ", ".join(verboten[:4])
+                )
             if u and not ja:
                 hoch = [(k, *lauter(alt, neu, k)) for k in range(4)]
-                hoch = ["Kanal %d wird %.0f dB lauter" % (k + 1, p) + (" (bei %s)" % ("%.0f Hz" % f if f < 1000 else ("%.1f kHz" % (f / 1000)).replace(".", ",")) if f else "") for k, p, f in hoch if p > LIVE_SCHRITT]
+                hoch = [
+                    "Kanal %d wird %.0f dB lauter" % (k + 1, p)
+                    + (
+                        " (bei %s)"
+                        % (
+                            "%.0f Hz" % f
+                            if f < 1000
+                            else ("%.1f kHz" % (f / 1000)).replace(".", ",")
+                        )
+                        if f
+                        else ""
+                    )
+                    for k, p, f in hoch
+                    if p > LIVE_SCHRITT
+                ]
                 if hoch:
                     raise Fehler("LAUTER|" + "\n".join(hoch))
             if not u:
@@ -387,7 +526,7 @@ class LiveCvr:
                 self._abgleich(b)
                 raise Fehler("Am Amp wurde inzwischen etwas geändert, ich zeige den neuen Stand")
 
-            def rang(x):                                                     # Band erst fertig einstellen, dann einschalten; zuerst ausschalten
+            def rang(x):  # Band erst fertig einstellen, dann einschalten; zuerst ausschalten
                 k, f = x
                 if f == "mute":
                     return 0 if not neu[k][f] else 9
@@ -395,14 +534,20 @@ class LiveCvr:
                     an = neu[k][f] >= 0 if f != "e_aus" else not neu[k][f]
                     return 8 if an else 1
                 return 5 if f.endswith("_db") else 4
+
             offen = sorted(u, key=rang)
             for runde in range(8):
                 for k, f in offen:
                     self.a.senden(self.a._paket(f, k, neu[k][f]))
-                    time.sleep(.004)
-                time.sleep(.02 + .05 * runde)
+                    time.sleep(0.004)
+                time.sleep(0.02 + 0.05 * runde)
                 b = self.a.lesen()
-                offen = sorted(self.a._abweichung(b, [{f: neu[k][f] for kk, f in u if kk == k} for k in range(4)]), key=rang)
+                offen = sorted(
+                    self.a._abweichung(
+                        b, [{f: neu[k][f] for kk, f in u if kk == k} for k in range(4)]
+                    ),
+                    key=rang,
+                )
                 if not offen:
                     self.doc = {**F.cvr_lesen(b), "name": self.doc["name"]}
                     self.nr += 1
@@ -412,12 +557,28 @@ class LiveCvr:
 
     def stand(self):
         self.gefragt = time.time()
-        return {"aktiv": not self.ende, "ip": self.ip, "nr": self.nr, "preset": self.preset, "mess": self.mess, "alter": round(time.time() - self.zeit, 1), "fehler": self.fehler}
+        return {
+            "aktiv": not self.ende,
+            "ip": self.ip,
+            "nr": self.nr,
+            "preset": self.preset,
+            "mess": self.mess,
+            "alter": round(time.time() - self.zeit, 1),
+            "fehler": self.fehler,
+        }
 
     def dokument(self):
         self.gefragt = time.time()
         with self.lock:
-            return {"nr": self.nr, "preset": self.preset, "doc": self.doc, "anfang": self.anfang, "ip": self.ip, "sicherung": self.sicherung, "vorher_geaendert": self.vorher_geaendert}
+            return {
+                "nr": self.nr,
+                "preset": self.preset,
+                "doc": self.doc,
+                "anfang": self.anfang,
+                "ip": self.ip,
+                "sicherung": self.sicherung,
+                "vorher_geaendert": self.vorher_geaendert,
+            }
 
     def stop(self):
         self.ende = True
@@ -425,7 +586,14 @@ class LiveCvr:
 
 
 # ---------- IPD ----------
-NUMMER, NAME, LADEN, SPEICHERN, RECHTE, STATUS = (9, 18, 0, 0), (9, 16, 0, 0), (11, 26, 0, 1), (11, 26, 0, 2), (13, 30, 0, 0), (13, 35, 0, 0)
+NUMMER, NAME, LADEN, SPEICHERN, RECHTE, STATUS = (
+    (9, 18, 0, 0),
+    (9, 16, 0, 0),
+    (11, 26, 0, 1),
+    (11, 26, 0, 2),
+    (13, 30, 0, 0),
+    (13, 35, 0, 0),
+)
 GERAETENAME = (13, 16, 0, 0)
 STANDBY, EIN = (11, 26, 0, 4), (11, 26, 0, 5)
 MUTE = ((7, 14, 128, 0), (7, 14, 129, 0))
@@ -447,13 +615,26 @@ class Ipd:
 
     @staticmethod
     def paket(a, r):
-        if not (a in F.IPD_ADR and len(r) == struct.calcsize(L.FORMATE[a[1]][0]) or a in (LADEN, SPEICHERN, STANDBY, EIN) and r in (b"\0", b"\1") or
-                a in (NAME, GERAETENAME) and len(r) == 16 or a == NUMMER and 1 <= struct.unpack(">L", r)[0] <= 100):
+        if not (
+            a in F.IPD_ADR
+            and len(r) == struct.calcsize(L.FORMATE[a[1]][0])
+            or a in (LADEN, SPEICHERN, STANDBY, EIN)
+            and r in (b"\0", b"\1")
+            or a in (NAME, GERAETENAME)
+            and len(r) == 16
+            or a == NUMMER
+            and 1 <= struct.unpack(">L", r)[0] <= 100
+        ):
             raise Fehler("IPD: Befehl nicht erlaubt %s" % (a,))
 
         def bauen(hw, pc):
-            k = b"\x05DDJ" + L.maskieren(bytes((4, 6 + len(r)) + tuple(a)) + r) + bytes((253, hw, 255, pc))
+            k = (
+                b"\x05DDJ"
+                + L.maskieren(bytes((4, 6 + len(r)) + tuple(a)) + r)
+                + bytes((253, hw, 255, pc))
+            )
             return k + bytes((L.xor(k, 170),))
+
         return bauen
 
     def strom(self, an=None):
@@ -474,7 +655,10 @@ class Ipd:
                 time.sleep(PAUSE["ipd"] / 3)
             try:
                 self.sende(STANDBY, b"\1")
-            except (Fehler, OSError):                            # er schaltet manchmal, ohne zu bestaetigen: neu verbinden und nachsehen
+            except (
+                Fehler,
+                OSError,
+            ):  # er schaltet manchmal, ohne zu bestaetigen: neu verbinden und nachsehen
                 self.k.zu()
         for _ in range(8):
             time.sleep(PAUSE["ipd"] / 2)
@@ -499,45 +683,57 @@ class Ipd:
             if roh is None or ist == name.strip():
                 return {"name": ist, "sperre": None, "an": not self.frisch(STATUS)[-1] & 4}
             self.sende(GERAETENAME, roh)
-        raise Fehler("Der IPD hat den Namen nicht übernommen (vielleicht fehlt ihm gerade das Recht dazu)")
+        raise Fehler(
+            "Der IPD hat den Namen nicht übernommen (vielleicht fehlt ihm gerade das Recht dazu)"
+        )
 
     def _netz(self, f, *a):
         try:
             return f(*a)
         except OSError as x:
-            raise Fehler("IPD %s: %s. IntelliDrive und Amp Live geschlossen? Der IPD nimmt nur eine Verbindung an." % (self.ip, x))
+            raise Fehler(
+                "IPD %s: %s. IntelliDrive und Amp Live geschlossen? Der IPD nimmt nur eine Verbindung an."
+                % (self.ip, x)
+            )
 
     def lies(self, adressen, text=None):
         adressen, w = list(adressen), {}
         for i in range(0, len(adressen), 40):
-            for versuch in range(4):                            # bleibt ein Wert aus, hilft neu verbinden (am Geraet beobachtet)
+            for versuch in range(
+                4
+            ):  # bleibt ein Wert aus, hilft neu verbinden (am Geraet beobachtet)
                 try:
-                    w.update(self.k.lesen(adressen[i:i + 40], 20))      # der IPD braucht oft 4 bis 7 Runden (REVIEW gemessen)
+                    w.update(
+                        self.k.lesen(adressen[i : i + 40], 20)
+                    )  # der IPD braucht oft 4 bis 7 Runden (REVIEW gemessen)
                     break
                 except OSError as f:
                     self.k.zu()
                     if versuch == 3:
-                        raise Fehler("IPD %s: %s. IntelliDrive und Amp Live geschlossen? Der IPD nimmt nur eine Verbindung an." % (self.ip, f))
-                    time.sleep(.5)
+                        raise Fehler(
+                            "IPD %s: %s. IntelliDrive und Amp Live geschlossen? Der IPD nimmt nur eine Verbindung an."
+                            % (self.ip, f)
+                        )
+                    time.sleep(0.5)
             if text:
                 self.melden(text, (i + 40) / len(adressen))
         return w
 
     def frisch(self, a):
-        for _ in range(3):                                      # Antworten kommen teils einen Rahmen spaeter
+        for _ in range(3):  # Antworten kommen teils einen Rahmen spaeter
             w = self.lies([a])[a]
-            time.sleep(.02)
+            time.sleep(0.02)
         return w
 
     def sende(self, a, r):
-        if a in (LADEN, SPEICHERN, STANDBY, EIN):               # nie doppelt schicken
+        if a in (LADEN, SPEICHERN, STANDBY, EIN):  # nie doppelt schicken
             return self._netz(self.k.sicher, self.paket(a, r))
         for versuch in range(3):
             try:
                 return self.k.sicher(self.paket(a, r))
             except OSError:
                 self.k.zu()
-                time.sleep(.5)
+                time.sleep(0.5)
         return self._netz(self.k.sicher, self.paket(a, r))
 
     def alles(self, text="Lesen"):
@@ -573,10 +769,13 @@ class Ipd:
                 self.sende(a, soll[a])
                 if i % 10 == 0:
                     self.melden("%s: noch %d Werte" % (text, len(u) - i), i / len(u))
-            self.frisch(NUMMER)                                 # veraltete Antworten durchspuelen
+            self.frisch(NUMMER)  # veraltete Antworten durchspuelen
             ist = self.lies(soll, text + ": Kontrolle" if len(soll) > 40 else None)
         nach = {a: n for n, a in F.IPD_ALLE.items()}
-        raise Fehler("Diese Werte nimmt der IPD nicht an: " + ", ".join(nach[a] for a in soll if ist[a] != soll[a])[:300])
+        raise Fehler(
+            "Diese Werte nimmt der IPD nicht an: "
+            + ", ".join(nach[a] for a in soll if ist[a] != soll[a])[:300]
+        )
 
     def pruefen(self, zum_speichern=False):
         s = self.frisch(STATUS)
@@ -584,7 +783,9 @@ class Ipd:
             raise Fehler("Der IPD ist im Standby. Bitte erst einschalten.")
         r = self.frisch(RECHTE)[-1]
         if not r & 2 or (zum_speichern and not r & 8):
-            raise Fehler("Das geladene IPD-Preset ist gesperrt. Bitte ein offenes Preset laden; die Sperre umgehe ich nicht.")
+            raise Fehler(
+                "Das geladene IPD-Preset ist gesperrt. Bitte ein offenes Preset laden; die Sperre umgehe ich nicht."
+            )
 
     def _schreiben(self, d, ist):
         """ist: eben gelesener Stand {adresse: bytes}. Am Ende ist jeder Wert zurueckgelesen, die Ausgaenge sind stumm."""
@@ -593,7 +794,9 @@ class Ipd:
             soll[a] = b"\1"
         self.melden("Ausgänge stumm", 0)
         self._setzen({a: b"\1" for a in MUTE}, "Stumm schalten")
-        self._setzen({a: b"\0" for a in F.IPD_KOPPLUNG}, "Kopplung lösen")      # sonst schreibt Kanal A in Kanal B
+        self._setzen(
+            {a: b"\0" for a in F.IPD_KOPPLUNG}, "Kopplung lösen"
+        )  # sonst schreibt Kanal A in Kanal B
         ist = {**ist, **{a: b"\1" for a in MUTE}, **{a: b"\0" for a in F.IPD_KOPPLUNG}}
         for runde in range(6):
             u = [a for a in soll if ist[a] != soll[a]]
@@ -604,7 +807,7 @@ class Ipd:
             if runde and any(a not in F.IPD_KOPPLUNG for a in u):
                 self._setzen({a: b"\0" for a in F.IPD_KOPPLUNG}, "Kopplung lösen")
                 u = list(dict.fromkeys(u + list(F.IPD_KOPPLUNG)))
-            u.sort(key=lambda a: a in F.IPD_KOPPLUNG)            # Kopplung zuletzt
+            u.sort(key=lambda a: a in F.IPD_KOPPLUNG)  # Kopplung zuletzt
             for i, a in enumerate(u):
                 self.sende(a, soll[a])
                 if i % 10 == 0:
@@ -612,7 +815,10 @@ class Ipd:
             self.frisch(NUMMER)
             ist = self.lies(soll, "Kontrolle")
         nach = {a: n for n, a in F.IPD_ALLE.items()}
-        raise Fehler("Diese Werte nimmt der IPD nicht an: " + ", ".join(nach[a] for a in soll if ist[a] != soll[a])[:300])
+        raise Fehler(
+            "Diese Werte nimmt der IPD nicht an: "
+            + ", ".join(nach[a] for a in soll if ist[a] != soll[a])[:300]
+        )
 
     def uebertragen(self, d, mute="vorher"):
         d, hinweise = F.ipd_entkoppeln(d)
@@ -621,9 +827,19 @@ class Ipd:
         vorher = self._dok(ist)
         datei = sichern(self.ip, vorher, "vor_Uebertragung")
         n, alle = self._schreiben(d, ist)
-        offen = {"vorher": [k["offen"] for k in vorher["kanaele"]], "stumm": [False] * 2, "preset": [k["offen"] for k in d["kanaele"]]}[mute]
+        offen = {
+            "vorher": [k["offen"] for k in vorher["kanaele"]],
+            "stumm": [False] * 2,
+            "preset": [k["offen"] for k in d["kanaele"]],
+        }[mute]
         self._setzen({a: bytes((int(not o),)) for a, o in zip(MUTE, offen)}, "Mute")
-        return {"geschrieben": n, "geprueft": alle, "sicherung": datei, "offen": offen, "warnungen": hinweise}
+        return {
+            "geschrieben": n,
+            "geprueft": alle,
+            "sicherung": datei,
+            "offen": offen,
+            "warnungen": hinweise,
+        }
 
     def laden(self, platz, mute="vorher"):
         """Platz laden. ACHTUNG: Der IPD kann dabei kurz offen sein."""
@@ -633,8 +849,8 @@ class Ipd:
             try:
                 self._setzen({a: b"\1" for a in MUTE}, "Stumm schalten")
             except Fehler:
-                pass                                            # gesperrtes Preset geladen: Mute geht nicht, Laden schon
-        self.melden("Platz %d laden" % platz, .3)
+                pass  # gesperrtes Preset geladen: Mute geht nicht, Laden schon
+        self.melden("Platz %d laden" % platz, 0.3)
         for _ in range(8):
             self.sende(NUMMER, struct.pack(">L", platz))
             if self.frisch(NUMMER) == struct.pack(">L", platz):
@@ -645,14 +861,16 @@ class Ipd:
         time.sleep(PAUSE["ipd"])
         self.sende(LADEN, b"\0")
         time.sleep(PAUSE["ipd"] / 3)
-        if self.name(0) != ("Factory Default" if name == "Empty" else name):      # leere Plaetze melden sich so (am Geraet beobachtet)
+        if self.name(0) != (
+            "Factory Default" if name == "Empty" else name
+        ):  # leere Plaetze melden sich so (am Geraet beobachtet)
             raise Fehler("Nach dem Laden heißt das Preset „%s“ statt „%s“" % (self.name(0), name))
         d = self.dokument()
         if mute != "preset":
             try:
                 self._setzen({a: alt[a] if mute == "vorher" else b"\1" for a in MUTE}, "Mute")
             except Fehler:
-                pass                                            # gesperrtes Preset: Mute bleibt, wie es im Platz steht
+                pass  # gesperrtes Preset: Mute bleibt, wie es im Platz steht
         return d
 
     def speichern(self, d, platz, name, ueberschreiben=None):
@@ -664,18 +882,25 @@ class Ipd:
         if vor[platz - 1] and vor[platz - 1] != ueberschreiben:
             raise Fehler("Platz %d ist belegt: „%s“" % (platz, vor[platz - 1]))
         self.pruefen()
-        alt = self.laden(platz, "stumm")                         # der IPD speichert nur auf den geladenen Platz
-        gesichert = sichern(self.ip, alt, "Platz%03d_%s" % (platz, vor[platz - 1])) if vor[platz - 1] else None
+        alt = self.laden(platz, "stumm")  # der IPD speichert nur auf den geladenen Platz
+        gesichert = (
+            sichern(self.ip, alt, "Platz%03d_%s" % (platz, vor[platz - 1]))
+            if vor[platz - 1]
+            else None
+        )
         self.pruefen(True)
         n, alle = self._schreiben(d, F.ipd_roh(alt))
-        self._setzen({a: bytes((int(not k["offen"]),)) for a, k in zip(MUTE, d["kanaele"])}, "Mute fürs Speichern")
+        self._setzen(
+            {a: bytes((int(not k["offen"]),)) for a, k in zip(MUTE, d["kanaele"])},
+            "Mute fürs Speichern",
+        )
         for _ in range(8):
             self.sende(NAME, nb.ljust(16))
             if self.name(0) == name:
                 break
         if self.frisch(NUMMER) != struct.pack(">L", platz):
             raise Fehler("Die Platznummer stimmt nicht mehr, nichts gespeichert")
-        self.melden("Speichern auf Platz %d" % platz, .9)
+        self.melden("Speichern auf Platz %d" % platz, 0.9)
         self.sende(SPEICHERN, b"\1")
         time.sleep(PAUSE["ipd"])
         self.sende(SPEICHERN, b"\0")
@@ -684,13 +909,25 @@ class Ipd:
         nach = self.namen()
         fremd = [i + 1 for i in range(100) if i != platz - 1 and vor[i] != nach[i]]
         if nach[platz - 1] != name or fremd:
-            raise Fehler("Speichern nicht bestätigt: Platz %d heißt „%s“%s" % (platz, nach[platz - 1], ", verändert auch %s" % fremd if fremd else ""))
+            raise Fehler(
+                "Speichern nicht bestätigt: Platz %d heißt „%s“%s"
+                % (platz, nach[platz - 1], ", verändert auch %s" % fremd if fremd else "")
+            )
         ist = F.ipd_roh(self.laden(platz, "preset"))
         self._setzen({a: b"\1" for a in MUTE}, "Stumm schalten")
         u = [a for a, r in F.ipd_roh(d).items() if ist[a] != r]
         if u:
             raise Fehler("Der Platz enthält %d andere Werte als das Preset" % len(u))
-        return {"geschrieben": n, "geprueft": alle, "sicherung": gesichert, "alt": gesichert, "platz": platz, "name": name, "offen": [False] * 2, "warnungen": hinweise}
+        return {
+            "geschrieben": n,
+            "geprueft": alle,
+            "sicherung": gesichert,
+            "alt": gesichert,
+            "platz": platz,
+            "name": name,
+            "offen": [False] * 2,
+            "warnungen": hinweise,
+        }
 
 
 def amp_sichern(a, ordner, plaetze=None):
@@ -714,9 +951,9 @@ def amp_sichern(a, ordner, plaetze=None):
         if folge == 3:
             fehler.append("Nach drei Fehlern hintereinander abgebrochen")
             break
-    melden("Vorherigen Stand zurück", .99)
+    melden("Vorherigen Stand zurück", 0.99)
     try:
-        if start:                                                # sonst zeigt der Amp auf den zuletzt gelesenen Platz (REVIEW)
+        if start:  # sonst zeigt der Amp auf den zuletzt gelesenen Platz (REVIEW)
             a.laden(start, "stumm")
         a.uebertragen(lage, "stumm")
     except Fehler as f:
@@ -724,7 +961,17 @@ def amp_sichern(a, ordner, plaetze=None):
     os.makedirs(ordner, exist_ok=True)
     n = "%s_%s_%s.json" % (a.typ, a.ip.replace(".", "-"), time.strftime("%y%m%d_%H%M%S"))
     with open(os.path.join(ordner, n), "w", encoding="utf-8") as f:
-        json.dump({"format": F.AMPDATEI, "amp": a.typ, "ip": a.ip, "zeit": time.strftime("%Y-%m-%d %H:%M"), "plaetze": d}, f, ensure_ascii=False)
+        json.dump(
+            {
+                "format": F.AMPDATEI,
+                "amp": a.typ,
+                "ip": a.ip,
+                "zeit": time.strftime("%Y-%m-%d %H:%M"),
+                "plaetze": d,
+            },
+            f,
+            ensure_ascii=False,
+        )
     return {"datei": n, "anzahl": len(d), "fehler": fehler}
 
 
@@ -738,7 +985,7 @@ def amp_zurueck(a, inhalt, plaetze):
         melden("Platz %d %s (%d von %d)" % (p, x["name"], i + 1, len(plaetze)), i / len(plaetze))
         a.melden = lambda *y: None
         try:
-            a.speichern(x, p, x["name"][:16 if a.typ == "IPD" else 24], a.namen()[p - 1] or None)
+            a.speichern(x, p, x["name"][: 16 if a.typ == "IPD" else 24], a.namen()[p - 1] or None)
             gut.append(p)
         except (Fehler, F.Fehler, OSError, SystemExit) as f:
             fehler.append("Platz %d: %s" % (p, f))
@@ -751,14 +998,21 @@ def suchen(fest=()):
     r = []
     if PORTS["ansage"]:
         try:
-            r += [{"amp": "IPD", "ip": ip, "name": x.get("name", "")} for ip, x in sorted(L.suchen(4).items()) if x.get("typ_bekannt")]
+            r += [
+                {"amp": "IPD", "ip": ip, "name": x.get("name", "")}
+                for ip, x in sorted(L.suchen(4).items())
+                if x.get("typ_bekannt")
+            ]
         except (OSError, SystemExit) as f:
             r.append({"fehler": str(f)})
     try:
         v = C.Verbindung(PORTS["pc"], amp_port=PORTS["cvr"])
         try:
             z = C.suchziele() if PORTS["ansage"] else tuple(ip for t, ip in fest if t == "CVR")
-            r += [{"amp": "CVR", "ip": ip, "name": x.get("name", "")} for ip, x in sorted(C.suchen(v, ziele=z).items())]
+            r += [
+                {"amp": "CVR", "ip": ip, "name": x.get("name", "")}
+                for ip, x in sorted(C.suchen(v, ziele=z).items())
+            ]
         finally:
             v.s.close()
     except (SystemExit, OSError) as f:

@@ -19,6 +19,7 @@ Grundsatz: Jeder Amp hat Soll- und Ist-Werte. Gesendet wird, bis der zurueckgele
 Schreiben kann dieser Teil nur, was in Ipd.PARAM und Cvr.PARAM steht, innerhalb der dortigen Grenzen, dazu
 Einschalten/Standby am IPD. Keine Presets, Limiter, Passwoerter, Netzwerk- oder Firmwarebefehle.
 """
+
 import collections
 import contextlib
 import math
@@ -36,10 +37,12 @@ from regie import BAENDER  # noqa: E402
 
 uhr = time.perf_counter
 HIER = os.path.dirname(os.path.abspath(__file__))
-RUHE_S = 12           # so lange vor dem Standby keine Verbindung: erst dann merkt sich der IPD "stumm" (Messung 23.12.: ab 9 s immer)
-HOCH_S = 10           # so lange nach dem Einschalten nimmt der IPD Mute nicht sicher an (gemessen: etwa 7 s)
-DAUER_S = 30          # Zeitkonstante der angezeigten Dauerleistung
-OFFEN_S = 30          # so lange nach dem Einschalten kann ein IPD-Ausgang trotz Mute offen sein (Messung 22.12.)
+RUHE_S = 12  # so lange vor dem Standby keine Verbindung: erst dann merkt sich der IPD "stumm" (Messung 23.12.: ab 9 s immer)
+HOCH_S = 10  # so lange nach dem Einschalten nimmt der IPD Mute nicht sicher an (gemessen: etwa 7 s)
+DAUER_S = 30  # Zeitkonstante der angezeigten Dauerleistung
+OFFEN_S = (
+    30  # so lange nach dem Einschalten kann ein IPD-Ausgang trotz Mute offen sein (Messung 22.12.)
+)
 
 
 def i8(b):
@@ -48,6 +51,7 @@ def i8(b):
 
 class Amp:
     """Gemeinsames Soll/Ist-Verhalten."""
+
     typ, kanaele, PARAM = "?", 0, {}
     gelesen, setup_live = 0, False
 
@@ -61,15 +65,34 @@ class Amp:
         self.quadrat = [0.0] * 4
         self.sammel, self.sammel_schloss = {}, threading.Lock()
         self.befehl, self.schloss, self.ende = None, threading.RLock(), False
-        self.baender, self.hinweis, self.eq_neu, self.regie, self.ein_seit = {}, [], False, None, None
+        self.baender, self.hinweis, self.eq_neu, self.regie, self.ein_seit = (
+            {},
+            [],
+            False,
+            None,
+            None,
+        )
         self.sub = [False] * self.kanaele
-        self.fremd, self.eq_fremd = None, False                     # letzte Aenderung am Geraet
-        self.leih, self.frei, self.verlauf, self.eimer = False, threading.Event(), collections.deque(maxlen=4320), None
-        self.vor_mute = None                                       # Mute vor dem Standby (Weg ueber Auftrag: CVR und Setup)
-        self.vorb, self.vor_standby, self.dicht = None, {}, False   # Standby-Vorbereitung bis, Mute davor, IPD hat sich stumm gemerkt
+        self.fremd, self.eq_fremd = None, False  # letzte Aenderung am Geraet
+        self.leih, self.frei, self.verlauf, self.eimer = (
+            False,
+            threading.Event(),
+            collections.deque(maxlen=4320),
+            None,
+        )
+        self.vor_mute = None  # Mute vor dem Standby (Weg ueber Auftrag: CVR und Setup)
+        self.vorb, self.vor_standby, self.dicht = (
+            None,
+            {},
+            False,
+        )  # Standby-Vorbereitung bis, Mute davor, IPD hat sich stumm gemerkt
 
     def anzeige(self):
-        return self.name if self.name.startswith(self.typ) else "%s %s" % (self.typ, self.ip if self.name == "?" else self.name)
+        return (
+            self.name
+            if self.name.startswith(self.typ)
+            else "%s %s" % (self.typ, self.ip if self.name == "?" else self.name)
+        )
 
     def band_karte(self):
         return {str(k): list(b) for k, b in self.baender.items()}
@@ -78,20 +101,38 @@ class Amp:
         """frei: {kanal: [physische Baender]}. Nimmt je Kanal die ersten vier."""
         with self.schloss:
             self.baender = {k: b[:BAENDER] for k, b in frei.items()}
-            self.hinweis = ["Eingang %d: nur %d freie EQ-Bänder, Gruppen-EQ unvollständig" % (k + 1, len(b))
-                            for k, b in frei.items() if len(b) < BAENDER]
+            self.hinweis = [
+                "Eingang %d: nur %d freie EQ-Bänder, Gruppen-EQ unvollständig" % (k + 1, len(b))
+                for k, b in frei.items()
+                if len(b) < BAENDER
+            ]
 
     def nur_umbenannt(self, ist):
         """Stehen unsere EQ-Werte noch genau in ihren Baendern, wurde nur gespeichert/umbenannt, nicht neu geladen."""
         mit = {p.split("/", 1)[1] for p, w in self.soll.items() if p.startswith("eqdb") and w}
-        return bool(mit) and all(self.gleich(p, ist.get(p), w) for p, w in self.soll.items() if p.startswith("eq") and p.split("/", 1)[1] in mit)
+        return bool(mit) and all(
+            self.gleich(p, ist.get(p), w)
+            for p, w in self.soll.items()
+            if p.startswith("eq") and p.split("/", 1)[1] in mit
+        )
 
     def preset_neu(self):
         """Anderes Preset geladen: alles Gemerkte verwerfen."""
         with self.schloss:
             eq = any(p.startswith("eq") for p in self.soll)
-            self.war_stumm = {p for p in set(self.soll) | set(self.ist) if p.startswith("mute") and self.soll.get(p, self.ist.get(p)) == 1}
-            self.soll, self.start, self.fehlt, self.versuche, self.ist, self.bestaetigt = {}, {}, {}, {}, {}, {}
+            self.war_stumm = {
+                p
+                for p in set(self.soll) | set(self.ist)
+                if p.startswith("mute") and self.soll.get(p, self.ist.get(p)) == 1
+            }
+            self.soll, self.start, self.fehlt, self.versuche, self.ist, self.bestaetigt = (
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+            )
             self.eq_neu, self.vor_standby, self.eq_fremd = self.eq_neu or eq, {}, False
         if self.regie:
             self.regie.preset_gewechselt(self)
@@ -105,7 +146,7 @@ class Amp:
         wert = float(wert)
         if wert != wert:
             return "keine Zahl"
-        if wert != self.start.get(p):                     # Ausgangswerte unveraendert (ungerundet) zurueckgeben
+        if wert != self.start.get(p):  # Ausgangswerte unveraendert (ungerundet) zurueckgeben
             wert = round(min(hi, max(lo, wert)), stellen)
         with self.schloss:
             self.start.setdefault(p, self.ist[p])
@@ -119,13 +160,24 @@ class Amp:
         with self.schloss:
             for p, w in self.soll.items():
                 if self.gleich(p, self.ist.get(p), w):
-                    self.bestaetigt[p] = w                # stand schon so im Amp: weicht es spaeter ab, war es jemand am Geraet
-            return [p for p, w in self.soll.items() if not self.gleich(p, self.ist.get(p), w) and self.versuche.get(p, 0) < 8
-                    and not (self.standby and (self.typ == "IPD" or p.startswith("mute")))]     # im Standby zeigt der IPD einen aelteren Stand
+                    self.bestaetigt[p] = (
+                        w  # stand schon so im Amp: weicht es spaeter ab, war es jemand am Geraet
+                    )
+            return [
+                p
+                for p, w in self.soll.items()
+                if not self.gleich(p, self.ist.get(p), w)
+                and self.versuche.get(p, 0) < 8
+                and not (self.standby and (self.typ == "IPD" or p.startswith("mute")))
+            ]  # im Standby zeigt der IPD einen aelteren Stand
 
     def von_aussen(self, p):
         """Unser Wert war angekommen und ist jetzt anders: Aenderung am Geraet oder mit anderer Software."""
-        return not (self.regie and self.regie.sperre) and self.ist.get(p) is not None and self.bestaetigt.get(p) == self.soll.get(p)
+        return (
+            not (self.regie and self.regie.sperre)
+            and self.ist.get(p) is not None
+            and self.bestaetigt.get(p) == self.soll.get(p)
+        )
 
     def uebernehmen(self, p):
         """Aenderung am Geraet gilt: Soll nachfuehren statt zurueckschreiben."""
@@ -147,11 +199,16 @@ class Amp:
             yield
         finally:
             with self.schloss:
-                if art != "lesen":                              # alte Mute-Wuensche nie von selbst wiederherstellen
+                if art != "lesen":  # alte Mute-Wuensche nie von selbst wiederherstellen
                     for d in (self.soll, self.start, self.bestaetigt, self.versuche, self.fehlt):
                         for p in [p for p in d if p.startswith("mute")]:
                             del d[p]
-                    self.standby, self.ein_seit, self.vor_standby, self.fehlschlag = None, None, {}, ""
+                    self.standby, self.ein_seit, self.vor_standby, self.fehlschlag = (
+                        None,
+                        None,
+                        {},
+                        "",
+                    )
             if art == "preset":
                 self.vor_mute = None
                 self.preset_neu()
@@ -170,7 +227,9 @@ class Amp:
 
     @staticmethod
     def gleich(p, a, b):
-        return a is not None and abs(a - b) < (0.6 if p.startswith("eqhz") else 0.051 if p.startswith("eqq") else 0.006)   # Pegel: IPD zaehlt in 0,01 dB
+        return a is not None and abs(a - b) < (
+            0.6 if p.startswith("eqhz") else 0.051 if p.startswith("eqq") else 0.006
+        )  # Pegel: IPD zaehlt in 0,01 dB
 
     def zurueck(self):
         with self.schloss:
@@ -181,56 +240,126 @@ class Amp:
 
     def stand(self):
         with self.schloss:
-            warten = {p: ("Standby: wird nach dem Einschalten gesetzt" if self.standby and (self.typ == "IPD" or p.startswith("mute")) else
-                          self.fehlt.get(p) or "wird gesendet")
-                      for p, w in self.soll.items() if not self.gleich(p, self.ist.get(p), w)}
+            warten = {
+                p: (
+                    "Standby: wird nach dem Einschalten gesetzt"
+                    if self.standby and (self.typ == "IPD" or p.startswith("mute"))
+                    else self.fehlt.get(p) or "wird gesendet"
+                )
+                for p, w in self.soll.items()
+                if not self.gleich(p, self.ist.get(p), w)
+            }
             d = sorted(self.dauer)
-            return {"ip": self.ip, "typ": self.typ, "name": self.name, "preset": self.preset, "kanaele": self.kanaele, "id": "%s %s" % (self.typ, self.ip), "sub": self.sub, "leih": self.leih,
-                    "ist": dict(self.ist), "soll": dict(self.soll), "warten": warten, "mess": self.mess, "standby": self.standby, "dicht": self.dicht, "eq_fremd": self.eq_fremd,
-                    "fremd": self.fremd[0] if self.fremd and uhr() - self.fremd[1] < 20 else "",
-                    "vorb": max(0, round(self.vorb - uhr())) if self.vorb else None,
-                    "oeffnet": sorted(int(p[5:]) + 1 for p, w in (self.vor_standby or self.mute_danach()).items() if not w) if self.standby else [],
-                    "fehler": ("IPD startet noch" if self.fehler and self.ein_seit and uhr() - self.ein_seit < HOCH_S else self.fehler) or getattr(self, "fehlschlag", ""), "hinweis": list(self.hinweis), "eq_aus": self.eq_aus,
-                    "wieder_offen": sorted(int(p[5:]) + 1 for p in self.war_stumm if self.ist.get(p) == 0 and p not in self.soll), "eq_neu": self.eq_neu,
-                    "offen_s": max(0, round(OFFEN_S - (uhr() - self.ein_seit))) if self.ein_seit else 0, "alter_ms": round((uhr() - self.letzte) * 1000) if self.letzte else None,
-                    "rate": round(self.rate, 1), "ms": d[len(d) // 2] if d else None, "ms_max": d[-1] if d else None}
+            return {
+                "ip": self.ip,
+                "typ": self.typ,
+                "name": self.name,
+                "preset": self.preset,
+                "kanaele": self.kanaele,
+                "id": "%s %s" % (self.typ, self.ip),
+                "sub": self.sub,
+                "leih": self.leih,
+                "ist": dict(self.ist),
+                "soll": dict(self.soll),
+                "warten": warten,
+                "mess": self.mess,
+                "standby": self.standby,
+                "dicht": self.dicht,
+                "eq_fremd": self.eq_fremd,
+                "fremd": self.fremd[0] if self.fremd and uhr() - self.fremd[1] < 20 else "",
+                "vorb": max(0, round(self.vorb - uhr())) if self.vorb else None,
+                "oeffnet": sorted(
+                    int(p[5:]) + 1
+                    for p, w in (self.vor_standby or self.mute_danach()).items()
+                    if not w
+                )
+                if self.standby
+                else [],
+                "fehler": (
+                    "IPD startet noch"
+                    if self.fehler and self.ein_seit and uhr() - self.ein_seit < HOCH_S
+                    else self.fehler
+                )
+                or getattr(self, "fehlschlag", ""),
+                "hinweis": list(self.hinweis),
+                "eq_aus": self.eq_aus,
+                "wieder_offen": sorted(
+                    int(p[5:]) + 1
+                    for p in self.war_stumm
+                    if self.ist.get(p) == 0 and p not in self.soll
+                ),
+                "eq_neu": self.eq_neu,
+                "offen_s": max(0, round(OFFEN_S - (uhr() - self.ein_seit))) if self.ein_seit else 0,
+                "alter_ms": round((uhr() - self.letzte) * 1000) if self.letzte else None,
+                "rate": round(self.rate, 1),
+                "ms": d[len(d) // 2] if d else None,
+                "ms_max": d[-1] if d else None,
+            }
 
     def mute_danach(self):
         """Welches Mute nach dem Einschalten gelten soll: Stand von vor dem Standby, sonst der, den der Amp jetzt meldet."""
-        jetzt = {p: self.soll.get(p, w) for p, w in self.ist.items() if p.startswith("mute") and w is not None}
-        return {**jetzt, **self.vor_mute} if self.vor_mute and jetzt and all(jetzt.values()) else jetzt
+        jetzt = {
+            p: self.soll.get(p, w)
+            for p, w in self.ist.items()
+            if p.startswith("mute") and w is not None
+        }
+        return (
+            {**jetzt, **self.vor_mute} if self.vor_mute and jetzt and all(jetzt.values()) else jetzt
+        )
 
     def gemessen(self):
         t = uhr()
         if self.letzte:
             self.rate = 0.9 * self.rate + 0.1 / max(t - self.letzte, 1e-4)
         dt, self.letzte, self.fehler = min(1.0, t - self.letzte) if self.letzte else 0.0, t, ""
-        if self.typ == "CVR":                          # Dauerleistung: quadratisches Mittel, Zeitkonstante 30 s
+        if self.typ == "CVR":  # Dauerleistung: quadratisches Mittel, Zeitkonstante 30 s
             q = self.quadrat
             for k, v in enumerate(self.mess.get("aus") or []):
                 q[k] += (v * v - q[k]) * (1 - math.exp(-dt / DAUER_S))
             self.mess["dauer"] = [round(math.sqrt(x), 3) for x in q]
-        with self.sammel_schloss:                       # fuer die Datei: Hoechstwert und Mittel je Sekunde
+        with self.sammel_schloss:  # fuer die Datei: Hoechstwert und Mittel je Sekunde
             v, i = self.mess.get("aus") or [], self.mess.get("strom") or []
-            self.mess["va"] = [round(a * b, 2) for a, b in zip(v, i)] if self.typ == "CVR" else []      # Volt x Ampere aus derselben Meldung
+            self.mess["va"] = (
+                [round(a * b, 2) for a, b in zip(v, i)] if self.typ == "CVR" else []
+            )  # Volt x Ampere aus derselben Meldung
             for n in ("ein", "aus", "red", "strom", "va", "dauer"):
                 for k, x in enumerate(self.mess.get(n) or []):
                     if n == "ein" and self.typ == "CVR":
-                        x *= 10 ** ((43 - (self.mess.get("amp_gain") or [37] * 4)[k]) / 20)     # Rohwert -> Volt an der Buchse
+                        x *= 10 ** (
+                            (43 - (self.mess.get("amp_gain") or [37] * 4)[k]) / 20
+                        )  # Rohwert -> Volt an der Buchse
                     s = self.sammel.setdefault((n, k), [abs(x) if n == "red" else x, 0.0, 0, 0.0])
-                    s[0], s[1], s[2], s[3] = max(s[0], abs(x) if n == "red" else x), s[1] + abs(x), s[2] + 1, s[3] + x * x
+                    s[0], s[1], s[2], s[3] = (
+                        max(s[0], abs(x) if n == "red" else x),
+                        s[1] + abs(x),
+                        s[2] + 1,
+                        s[3] + x * x,
+                    )
 
     def sekunde(self):
         with self.sammel_schloss:
             s, self.sammel = self.sammel, {}
-        li = lambda n, f: " ".join(("%.3f" % f(s[(n, k)])).rstrip("0").rstrip(".").replace(".", ",") for k in range(self.kanaele) if (n, k) in s)
+        li = lambda n, f: " ".join(
+            ("%.3f" % f(s[(n, k)])).rstrip("0").rstrip(".").replace(".", ",")
+            for k in range(self.kanaele)
+            if (n, k) in s
+        )
         mittel = lambda x: x[1] / x[2]
-        return [li("ein", lambda x: x[0]), li("ein", mittel) if self.typ == "CVR" else "", li("aus", lambda x: x[0]), li("aus", lambda x: math.sqrt(x[3] / x[2])) if self.typ == "CVR" else "", li("red", lambda x: x[0]), li("strom", lambda x: x[0]), li("va", lambda x: x[0]), li("va", mittel), li("dauer", lambda x: x[0])]
-
+        return [
+            li("ein", lambda x: x[0]),
+            li("ein", mittel) if self.typ == "CVR" else "",
+            li("aus", lambda x: x[0]),
+            li("aus", lambda x: math.sqrt(x[3] / x[2])) if self.typ == "CVR" else "",
+            li("red", lambda x: x[0]),
+            li("strom", lambda x: x[0]),
+            li("va", lambda x: x[0]),
+            li("va", mittel),
+            li("dauer", lambda x: x[0]),
+        ]
 
     def merken(self, sek, m, weg):
         """Verlauf fuer die Anzeige: ein Punkt je 5 s, 6 Stunden lang."""
-        z = lambda i: [float(x.replace(",", ".")) for x in sek[i].split()]     # noqa: E731
+        z = lambda i: [float(x.replace(",", ".")) for x in sek[i].split()]  # noqa: E731
         t = int(time.time()) // 5
         if self.eimer is None or self.eimer["t"] != t:
             if self.eimer:
@@ -248,18 +377,32 @@ class Amp:
 
 class Ipd(Amp):
     typ, kanaele = "IPD", 2
-    PARAM = {"gain": (-48, 0, 1), "mute": (0, 1, 0), "eqdb": (-12, 12, 1), "eqhz": (20, 20000, 0), "eqq": (0.2, 25, 1),
-             "eqtyp": (128, 136, 0), "eqein": (0, 1, 0)}
+    PARAM = {
+        "gain": (-48, 0, 1),
+        "mute": (0, 1, 0),
+        "eqdb": (-12, 12, 1),
+        "eqhz": (20, 20000, 0),
+        "eqq": (0.2, 25, 1),
+        "eqtyp": (128, 136, 0),
+        "eqein": (0, 1, 0),
+    }
 
     def __init__(self, ip, port=I.TCP_PORT, ansage=True):
         super().__init__(ip)
         self.link = Link(ip, port, ansage, pause=0.0)
         self.adr, self.tief = {}, {}
         for k in (0, 1):
-            self.adr["gain/%d" % k], self.adr["mute/%d" % k] = (0, 0, 128 + k, 0), (7, 14, 128 + k, 0)
+            self.adr["gain/%d" % k], self.adr["mute/%d" % k] = (
+                (0, 0, 128 + k, 0),
+                (7, 14, 128 + k, 0),
+            )
         self.reihe = list(self.adr.items())
         self.bereit, self.preset_da, self.hoch, self.fehlschlag = False, None, False, ""
-        self.info = [(13, 35, 0, 0), (9, 16, 0, 0), (13, 16, 0, 0)] + [(6, 4, 128 + k, 0) for k in (0, 1)] + [(3, f, 128 + k, 0) for k in (0, 1) for f in (1, 24)]
+        self.info = (
+            [(13, 35, 0, 0), (9, 16, 0, 0), (13, 16, 0, 0)]
+            + [(6, 4, 128 + k, 0) for k in (0, 1)]
+            + [(3, f, 128 + k, 0) for k in (0, 1) for f in (1, 24)]
+        )
 
     def alle_lesen(self, adressen):
         """Liest, bis jede Adresse beantwortet ist (Werte kommen teils erst mit einem spaeteren Rahmen)."""
@@ -279,13 +422,25 @@ class Ipd(Amp):
         if self.baender and self.preset_da is not None:
             w = self.alle_lesen(self.adr.values())
             ist = {p: self.zahl(a, w[a]) for p, a in self.adr.items()}
-            if self.preset == self.preset_da or self.nur_umbenannt(ist):   # Baender behalten, sonst laege der EQ doppelt an
+            if self.preset == self.preset_da or self.nur_umbenannt(
+                ist
+            ):  # Baender behalten, sonst laege der EQ doppelt an
                 with self.schloss:
                     self.ist, self.preset_da, self.bereit = ist, self.preset, True
                 return
             self.preset_neu()
-        w = self.alle_lesen([(5, f, k, b) for k in (0, 1) for b in range(10) for f in (0, 3, 24)] + [(9, 16, 0, 0)])
-        frei = {k: [b for b in range(9, -1, -1) if not w[(5, 24, k, b)][0] or (w[(5, 3, k, b)][0] == 128 and w[(5, 0, k, b)] == b"\0\0")] for k in (0, 1)}
+        w = self.alle_lesen(
+            [(5, f, k, b) for k in (0, 1) for b in range(10) for f in (0, 3, 24)] + [(9, 16, 0, 0)]
+        )
+        frei = {
+            k: [
+                b
+                for b in range(9, -1, -1)
+                if not w[(5, 24, k, b)][0]
+                or (w[(5, 3, k, b)][0] == 128 and w[(5, 0, k, b)] == b"\0\0")
+            ]
+            for k in (0, 1)
+        }
         self.karte_setzen(frei)
         adr = {p: a for p, a in self.adr.items() if not p.startswith("eq")}
         for k, bs in self.baender.items():
@@ -325,12 +480,18 @@ class Ipd(Amp):
                 self.mess["schutz"] = bool(b[3] & 0x20)
             elif a in ((9, 16, 0, 0), (13, 16, 0, 0)):
                 setattr(self, "preset" if a[0] == 9 else "name", I.wert(a, b))
-            elif a[:2] == (6, 4) and a[2] in (128, 129):   # der Amp schickt auch Werte, die niemand angefragt hat
+            elif a[:2] == (6, 4) and a[2] in (
+                128,
+                129,
+            ):  # der Amp schickt auch Werte, die niemand angefragt hat
                 self.mess.setdefault("limit", [None, None])[a[2] - 128] = I.wert(a, b)
             elif a[0] == 3 and a[1] in (1, 24) and a[2] in (128, 129):
                 self.tief[a[1:3]] = self.zahl(a, b)
-                self.sub = [bool(self.tief.get((24, 128 + k))) and self.tief.get((1, 128 + k), 2e4) < 400 for k in (0, 1)]
-            elif self.bereit:                            # Werte kommen oft erst mit einem spaeteren Rahmen: nicht verwerfen
+                self.sub = [
+                    bool(self.tief.get((24, 128 + k))) and self.tief.get((1, 128 + k), 2e4) < 400
+                    for k in (0, 1)
+                ]
+            elif self.bereit:  # Werte kommen oft erst mit einem spaeteren Rahmen: nicht verwerfen
                 p = next((q for q, x in self.reihe if x == a), None)
                 if p:
                     self.ist[p] = self.zahl(a, b)
@@ -340,13 +501,15 @@ class Ipd(Amp):
         with self.schloss:
             if sb:
                 self.ein_seit = None
-                self.dicht = self.vorb is not None          # am Geraet ausgeschaltet: keine Ruhepause, also nicht dicht
+                self.dicht = (
+                    self.vorb is not None
+                )  # am Geraet ausgeschaltet: keine Ruhepause, also nicht dicht
                 if not self.dicht:
                     self.vor_standby = {}
             else:
                 self.ein_seit, self.hoch = uhr(), False
-                self.bestaetigt = {}                     # der IPD kommt evtl. mit einem aelteren Stand hoch: das ist keine Aenderung von Hand
-                self.versuche = {}                       # was im Standby scheiterte, jetzt noch einmal versuchen
+                self.bestaetigt = {}  # der IPD kommt evtl. mit einem aelteren Stand hoch: das ist keine Aenderung von Hand
+                self.versuche = {}  # was im Standby scheiterte, jetzt noch einmal versuchen
             for k in (0, 1):
                 p = "mute/%d" % k
                 w = self.soll.get(p, self.ist.get(p))
@@ -355,7 +518,7 @@ class Ipd(Amp):
                     self.soll[p], self.versuche[p] = w, 0
                     self.bestaetigt.pop(p, None)
                     if not sb:
-                        self.ist[p] = None if w else self.ist[p]      # erzwingt neues Setzen von Mute
+                        self.ist[p] = None if w else self.ist[p]  # erzwingt neues Setzen von Mute
         if self.regie:
             self.regie.notiz("%s: %s" % (self.anzeige(), "Standby" if sb else "eingeschaltet"))
 
@@ -374,7 +537,9 @@ class Ipd(Amp):
         try:
             for p in muten:
                 for _ in range(5):
-                    self.ist[p] = self.zahl(self.adr[p], self.alle_lesen([self.adr[p]])[self.adr[p]])
+                    self.ist[p] = self.zahl(
+                        self.adr[p], self.alle_lesen([self.adr[p]])[self.adr[p]]
+                    )
                     if self.ist[p] == 1:
                         break
                     self.schreiben(p)
@@ -397,7 +562,9 @@ class Ipd(Amp):
             if self.befehl or any(self.soll.get(p) != 1 for p in muten):
                 return
             self.vor_standby = dict(vor)
-            for versuch in range(4):                      # der IPD geht manchmal in Standby, ohne den Befehl zu bestaetigen: neu verbinden, nachsehen
+            for versuch in range(
+                4
+            ):  # der IPD geht manchmal in Standby, ohne den Befehl zu bestaetigen: neu verbinden, nachsehen
                 try:
                     if versuch == 0:
                         self.power(4)
@@ -415,19 +582,23 @@ class Ipd(Amp):
             grund = "Verbindung verloren"
             raise
         finally:
-            if self.befehl == 5:                          # "Abbrechen" ist kein Einschalten
+            if self.befehl == 5:  # "Abbrechen" ist kein Einschalten
                 self.befehl = None
             with self.schloss:
                 if grund:
                     self.vor_standby = {}
-                    for p in muten:                       # nur zuruecknehmen, was nicht inzwischen von Hand geaendert wurde
+                    for (
+                        p
+                    ) in muten:  # nur zuruecknehmen, was nicht inzwischen von Hand geaendert wurde
                         if self.soll.get(p) == 1:
                             self.soll[p], self.versuche[p] = vor[p], 0
                             self.bestaetigt.pop(p, None)
                 self.vorb = None
             if grund and self.regie:
                 self.regie.notiz("%s: Standby nicht ausgeführt, %s" % (self.anzeige(), grund))
-            self.fehlschlag = "Standby nicht ausgeführt: " + grund if grund and grund != "abgebrochen" else ""
+            self.fehlschlag = (
+                "Standby nicht ausgeführt: " + grund if grund and grund != "abgebrochen" else ""
+            )
 
     def power(self, n):
         self.austausch(self.schreibpaket((11, 26, 0, n), b"\1"))
@@ -448,14 +619,22 @@ class Ipd(Amp):
 
     @staticmethod
     def schreibpaket(a, roh):
-        if a[:2] not in ((0, 0), (7, 14), (5, 0), (5, 1), (5, 2), (5, 3), (5, 24)) and a not in ((11, 26, 0, 4), (11, 26, 0, 5)):
+        if a[:2] not in ((0, 0), (7, 14), (5, 0), (5, 1), (5, 2), (5, 3), (5, 24)) and a not in (
+            (11, 26, 0, 4),
+            (11, 26, 0, 5),
+        ):
             raise ValueError("nicht erlaubt")
-        if a[0] == 5 and a[2] not in (0, 1):                          # nur Eingangs-EQ, nie die Box-EQs der Ausgaenge
+        if a[0] == 5 and a[2] not in (0, 1):  # nur Eingangs-EQ, nie die Box-EQs der Ausgaenge
             raise ValueError("Ausgangs-EQ ist gesperrt")
 
         def bauen(hw, pc):
-            k = b"\x05DDJ" + I.maskieren(bytes((4, 6 + len(roh)) + a) + roh) + bytes((253, hw, 255, pc))
+            k = (
+                b"\x05DDJ"
+                + I.maskieren(bytes((4, 6 + len(roh)) + a) + roh)
+                + bytes((253, hw, 255, pc))
+            )
             return k + bytes((I.xor(k, 170),))
+
         return bauen
 
     def schreiben(self, p):
@@ -469,7 +648,7 @@ class Ipd(Amp):
                 self.ist[p] = self.zahl(a, w[a])
                 if self.gleich(p, self.ist[p], soll):
                     return self.ergebnis(p, True, round((uhr() - t) * 1000))
-            if self.soll[p] != soll:                 # Regler wurde weitergezogen: gleich den neuesten Wert senden
+            if self.soll[p] != soll:  # Regler wurde weitergezogen: gleich den neuesten Wert senden
                 return None
         return self.ergebnis(p, False, 0)
 
@@ -481,10 +660,10 @@ class Ipd(Amp):
     def lauf(self):
         i = 0
         while not self.ende:
-            if self.leih:                                # das Setup arbeitet gerade mit diesem Amp
+            if self.leih:  # das Setup arbeitet gerade mit diesem Amp
                 self.link.zu()
                 self.frei.set()
-                time.sleep(.05)
+                time.sleep(0.05)
                 continue
             try:
                 if not self.bereit:
@@ -523,7 +702,9 @@ class Ipd(Amp):
                     p, a = "mute/%d" % (i // 10 % 2), self.adr["mute/%d" % (i // 10 % 2)]
                     self.ist[p] = self.zahl(a, self.alle_lesen([a])[a])
                 elif self.ein_seit and uhr() - self.ein_seit >= OFFEN_S:
-                    self.ein_seit = None                      # letzte Sicherheit: Mute noch einmal senden, wenn stumm gewuenscht
+                    self.ein_seit = (
+                        None  # letzte Sicherheit: Mute noch einmal senden, wenn stumm gewuenscht
+                    )
                     with self.schloss:
                         for p in ("mute/0", "mute/1"):
                             if self.soll.get(p):
@@ -538,7 +719,10 @@ class Ipd(Amp):
                 else:
                     self.lesen(self.info[i // 5 % len(self.info)])
                 time.sleep(0.01)
-            except (Exception, SystemExit) as f:   # der Ablauf darf nie sterben, Fehler stehen in der Anzeige
+            except (
+                Exception,
+                SystemExit,
+            ) as f:  # der Ablauf darf nie sterben, Fehler stehen in der Anzeige
                 self.fehler = str(f) or type(f).__name__
                 if "timed out" in self.fehler or "keine Verbindung" in self.fehler:
                     self.fehler += " - ist der IPD schon mit einem anderen Programm verbunden (z. B. IntelliDrive)?"
@@ -551,21 +735,39 @@ class Ipd(Amp):
 
 class Cvr(Amp):
     typ, kanaele = "CVR", 4
-    PARAM = {"gain": (-80, 0, 1), "mute": (0, 1, 0), "eqdb": (-12, 12, 1), "eqhz": (20, 20000, 0), "eqq": (0.4, 25, 1),
-             "eqtyp": (-11, 10, 0), "einaus": (0, 1, 0)}                # einaus/k: Eingangs-EQ von Eingang k umgangen
-    CODE = {"einaus": (0x24, 0, 0, "B"), "gain": (0x09, 0, 0, "<f"), "mute": (0x0A, 0, 1, "B"), "eqdb": (0x1F, 0, 0, "<f"), "eqhz": (0x20, 0, 0, "<f"),
-            "eqq": (0x22, 0, 0, "<f"), "eqtyp": (0x1E, 0, 0, "b")}
+    PARAM = {
+        "gain": (-80, 0, 1),
+        "mute": (0, 1, 0),
+        "eqdb": (-12, 12, 1),
+        "eqhz": (20, 20000, 0),
+        "eqq": (0.4, 25, 1),
+        "eqtyp": (-11, 10, 0),
+        "einaus": (0, 1, 0),
+    }  # einaus/k: Eingangs-EQ von Eingang k umgangen
+    CODE = {
+        "einaus": (0x24, 0, 0, "B"),
+        "gain": (0x09, 0, 0, "<f"),
+        "mute": (0x0A, 0, 1, "B"),
+        "eqdb": (0x1F, 0, 0, "<f"),
+        "eqhz": (0x20, 0, 0, "<f"),
+        "eqq": (0x22, 0, 0, "<f"),
+        "eqtyp": (0x1E, 0, 0, "b"),
+    }
 
     @staticmethod
     def gleich(p, a, b):
-        return a is not None and struct.pack("<f", a) == struct.pack("<f", b)      # CVR rechnet mit float32: bitgenau vergleichen
+        return a is not None and struct.pack("<f", a) == struct.pack(
+            "<f", b
+        )  # CVR rechnet mit float32: bitgenau vergleichen
 
     def paket(self, p, wert):
         n, k, *i = p.split("/")
         fc, segment, flag, fmt = self.CODE[n]
         if i:
             segment = self.baender[int(k)][int(i[0])]
-        roh = struct.pack(fmt, wert if "f" in fmt else (1 - int(wert) if n == "mute" else int(wert)))  # CVR: 1 = offen
+        roh = struct.pack(
+            fmt, wert if "f" in fmt else (1 - int(wert) if n == "mute" else int(wert))
+        )  # CVR: 1 = offen
         m = bytes([0x55, fc, 0x01, int(k), segment, 0, 0, 0, 0, flag]) + roh
         m += struct.pack(">H", len(m) + 3)
         m += bytes([sum(m) & 255])
@@ -574,10 +776,23 @@ class Cvr(Amp):
     def werte_aus(self, d, e, roh):
         neu = {}
         for k, x in enumerate(e["kanaele"]):
-            neu.update({"gain/%d" % k: struct.unpack_from("<f", d, 36 + 515 * k + 369)[0], "mute/%d" % k: 1 - x["mute_out"], "einaus/%d" % k: int(bool(x["in_bypass"]))})
+            neu.update(
+                {
+                    "gain/%d" % k: struct.unpack_from("<f", d, 36 + 515 * k + 369)[0],
+                    "mute/%d" % k: 1 - x["mute_out"],
+                    "einaus/%d" % k: int(bool(x["in_bypass"])),
+                }
+            )
             for i, b in enumerate(self.baender[k]):
                 typ, db, hz, q, _ = roh[k][b]
-                neu.update({"eqdb/%d/%d" % (k, i): db, "eqhz/%d/%d" % (k, i): hz, "eqq/%d/%d" % (k, i): q, "eqtyp/%d/%d" % (k, i): typ})
+                neu.update(
+                    {
+                        "eqdb/%d/%d" % (k, i): db,
+                        "eqhz/%d/%d" % (k, i): hz,
+                        "eqq/%d/%d" % (k, i): q,
+                        "eqtyp/%d/%d" % (k, i): typ,
+                    }
+                )
         return neu
 
     def einlesen(self, v):
@@ -594,27 +809,62 @@ class Cvr(Amp):
                 raise ValueError("Aufbau der CVR-Daten unbekannt")
         speist = {q[0] for k in range(4) for q in self.weg(d, k)["q"]}
         zu = [str(k + 1) for k, x in enumerate(e["kanaele"]) if x["in_bypass"] and k in speist]
-        self.eq_aus = ("Eingangs-EQ aus (Eingang %s), Gruppen-EQ wirkt dort nicht" % ", ".join(zu)) if zu else ""
+        self.eq_aus = (
+            ("Eingangs-EQ aus (Eingang %s), Gruppen-EQ wirkt dort nicht" % ", ".join(zu))
+            if zu
+            else ""
+        )
         # "(M)" vor dem Namen heisst nur: geaendert (auch durch uns), kein neues Preset
-        if self.baender and szene not in (self.preset, "(M)" + self.preset) and not self.nur_umbenannt(self.werte_aus(d, e, roh)):
+        if (
+            self.baender
+            and szene not in (self.preset, "(M)" + self.preset)
+            and not self.nur_umbenannt(self.werte_aus(d, e, roh))
+        ):
             self.baender = {}
             self.preset = szene
             self.preset_neu()
         self.preset = szene
         if not self.baender:
-            self.karte_setzen({k: [b for b in range(8, 0, -1) if roh[k][b][4] == 0 and (roh[k][b][0] == -1 or (roh[k][b][0] == 0 and roh[k][b][1] == 0))]
-                               for k in roh})
+            self.karte_setzen(
+                {
+                    k: [
+                        b
+                        for b in range(8, 0, -1)
+                        if roh[k][b][4] == 0
+                        and (roh[k][b][0] == -1 or (roh[k][b][0] == 0 and roh[k][b][1] == 0))
+                    ]
+                    for k in roh
+                }
+            )
         neu = self.werte_aus(d, e, roh)
         with self.schloss:
             self.ist = neu
         # umgangene Eingangs-EQ samt den Filtern des Presets, die beim Einschalten mitwirken wuerden (ohne die Baender der Gruppe)
-        self.mess["ein_aus"] = [[{"hz": round(r[2], 1), "db": round(r[1], 1), "art": "Hochpass" if b == 0 else "Tiefpass" if b == 9 else ""} for b, r in enumerate(roh[k])
-                                 if r[0] >= 0 and (b in (0, 9) or r[0] not in (0, 1, 2) or abs(r[1]) >= .05) and not (b in self.baender.get(k, []) and "eqdb/%d/%d" % (k, self.baender[k].index(b)) in self.soll)]
-                                if e["kanaele"][k]["in_bypass"] and k in speist else None for k in range(4)]
+        self.mess["ein_aus"] = [
+            [
+                {
+                    "hz": round(r[2], 1),
+                    "db": round(r[1], 1),
+                    "art": "Hochpass" if b == 0 else "Tiefpass" if b == 9 else "",
+                }
+                for b, r in enumerate(roh[k])
+                if r[0] >= 0
+                and (b in (0, 9) or r[0] not in (0, 1, 2) or abs(r[1]) >= 0.05)
+                and not (
+                    b in self.baender.get(k, [])
+                    and "eqdb/%d/%d" % (k, self.baender[k].index(b)) in self.soll
+                )
+            ]
+            if e["kanaele"][k]["in_bypass"] and k in speist
+            else None
+            for k in range(4)
+        ]
         self.standby = bool((e.get("geraet") or {}).get("standby"))
         self.mess["limit"] = [x["rms"]["schwelle"] for x in e["kanaele"]]
         self.mess["rms_ms"] = [struct.unpack_from("<h", d, 36 + 515 * k + 59)[0] for k in range(4)]
-        self.mess["amp_gain"] = [round(g, 1) for g in struct.unpack_from("<4f", d, 36 + 515 * 4 + 120)]   # Endstufen-Gain, braucht die Eingangsanzeige
+        self.mess["amp_gain"] = [
+            round(g, 1) for g in struct.unpack_from("<4f", d, 36 + 515 * 4 + 120)
+        ]  # Endstufen-Gain, braucht die Eingangsanzeige
         self.mess["peak"] = [x["peak"]["schwelle"] for x in e["kanaele"]]
         self.mess["kanalname"] = [x["name"] for x in e["kanaele"]]
         self.mess["weg"] = [self.weg(d, k) for k in range(4)]
@@ -625,7 +875,11 @@ class Cvr(Amp):
     def weg(d, k):
         """Welche Eingaenge den Kanal speisen, mit welcher Verstaerkung (ohne EQ), und ob er ein Subweg ist."""
         o = 36 + 515 * k
-        plus = struct.unpack_from("<f", d, 36 + 515 * 4 + 120 + 4 * k)[0] + struct.unpack_from("<f", d, o + 44)[0] + struct.unpack_from("<f", d, o + 369)[0]
+        plus = (
+            struct.unpack_from("<f", d, 36 + 515 * 4 + 120 + 4 * k)[0]
+            + struct.unpack_from("<f", d, o + 44)[0]
+            + struct.unpack_from("<f", d, o + 369)[0]
+        )
         q = []
         for i in range(4):
             db, an = struct.unpack_from("<fB", d, o + 24 + 5 * i)
@@ -650,10 +904,15 @@ def cvr_lauf(amps, zugang, halt):
                 if a.leih:
                     a.frei.set()
                     continue
-                if uhr() < getattr(a, "pause", 0):              # nicht da: nur alle 3 s nachsehen, sonst bremst er die anderen
+                if uhr() < getattr(
+                    a, "pause", 0
+                ):  # nicht da: nur alle 3 s nachsehen, sonst bremst er die anderen
                     continue
                 cvr_runde(a, v)
-            except (Exception, SystemExit) as f:                # der Ablauf darf nie sterben, Fehler stehen in der Anzeige
+            except (
+                Exception,
+                SystemExit,
+            ) as f:  # der Ablauf darf nie sterben, Fehler stehen in der Anzeige
                 a.fehler, a.pause = str(f) or type(f).__name__, uhr() + 1
         time.sleep(0.02)
 
@@ -673,10 +932,17 @@ def cvr_runde(a, v):
             a.name_alt, a.name, a.pause = a.name, "?", uhr() + 3
         return
     m = C.messwerte(n["daten"])
-    a.mess.update(ein=m["eingang_v"], aus=m["ausgang_v"], strom=m["ausgang_a"], red=m["begrenzung_db"],
-                  temp=m["temperatur_c"], zustand=m["zustand"], clip=m["eingang_clip"])
+    a.mess.update(
+        ein=m["eingang_v"],
+        aus=m["ausgang_v"],
+        strom=m["ausgang_a"],
+        red=m["begrenzung_db"],
+        temp=m["temperatur_c"],
+        zustand=m["zustand"],
+        clip=m["eingang_clip"],
+    )
     a.gemessen()
-    if not a.gelesen:                                           # nach einem Auftrag des Setups erst neu einlesen
+    if not a.gelesen:  # nach einem Auftrag des Setups erst neu einlesen
         a.gelesen = uhr() if a.einlesen(v) else 0
         return
     offen = a.offen()
@@ -709,7 +975,9 @@ def aufzeichnen(amps, regie, ordner, halt):
     pfad = os.path.join(ordner, "messwerte_%s.csv" % time.strftime("%y%m%d_%H%M%S"))
     lage, limit = {}, {}
     with open(pfad, "w", encoding="utf-8") as f:
-        f.write("Zeit;Amp;Eingang max (CVR V, IPD dB);Eingang Mittel V;Ausgang max;Ausgang effektiv je Sekunde V;Limiter max dB;Strom max A;V x A max;V x A Mittel;Dauer 30 s V;Temperatur;Standby;Fehler\n")
+        f.write(
+            "Zeit;Amp;Eingang max (CVR V, IPD dB);Eingang Mittel V;Ausgang max;Ausgang effektiv je Sekunde V;Limiter max dB;Strom max A;V x A max;V x A Mittel;Dauer 30 s V;Temperatur;Standby;Fehler\n"
+        )
         while not halt.wait(1.0):
             regie.schreiben()
             for a in list(amps()):
@@ -720,20 +988,38 @@ def aufzeichnen(amps, regie, ordner, halt):
                 li = lambda v: " ".join(str(y).replace(".", ",") for y in v or [])
                 sek = a.sekunde()
                 a.merken(sek, m, weg)
-                if weg and x["alter_ms"] is None:               # noch nie da gewesen: keine leeren Zeilen
+                if weg and x["alter_ms"] is None:  # noch nie da gewesen: keine leeren Zeilen
                     continue
-                f.write(";".join([time.strftime("%H:%M:%S"), a.anzeige(), *sek, li(m.get("temp")),
-                                  "1" if x["standby"] else "0", (x["fehler"] or "").replace(";", ",")]) + "\n")
+                f.write(
+                    ";".join(
+                        [
+                            time.strftime("%H:%M:%S"),
+                            a.anzeige(),
+                            *sek,
+                            li(m.get("temp")),
+                            "1" if x["standby"] else "0",
+                            (x["fehler"] or "").replace(";", ","),
+                        ]
+                    )
+                    + "\n"
+                )
                 neu = {"weg": weg, "schutz": bool(m.get("schutz"))}
                 alt = lage.get(a, {"weg": weg, "schutz": False})
                 if neu["weg"] != alt["weg"]:
-                    regie.notiz("%s: %s" % (a.anzeige(), "keine Daten mehr" if weg else "wieder da"))
+                    regie.notiz(
+                        "%s: %s" % (a.anzeige(), "keine Daten mehr" if weg else "wieder da")
+                    )
                 if neu["schutz"] != alt["schutz"]:
-                    regie.notiz("%s: Schutzschaltung %s" % (a.anzeige(), "AKTIV" if neu["schutz"] else "wieder aus"))
+                    regie.notiz(
+                        "%s: Schutzschaltung %s"
+                        % (a.anzeige(), "AKTIV" if neu["schutz"] else "wieder aus")
+                    )
                 lage[a] = neu
                 for k, r in enumerate(m.get("red") or []):
                     n = limit.get((a, k), 0) + 1 if abs(r) >= 3 and not weg else 0
                     if n == 3:
-                        regie.notiz("%s Kanal %d: Limiter seit 3 s über 3 dB" % (a.anzeige(), k + 1))
+                        regie.notiz(
+                            "%s Kanal %d: Limiter seit 3 s über 3 dB" % (a.anzeige(), k + 1)
+                        )
                     limit[(a, k)] = n
             f.flush()

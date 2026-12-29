@@ -16,6 +16,7 @@
 
 CvrNetz:  Die CVR sprechen nur mit EINEM Port am PC. Ein Faden empfaengt, alle Anfragenden sehen alle Antworten.
 Lauscher: Die IPD melden sich per Rundruf. Ein Faden hoert dauernd zu, statt dass jede Verbindung den Port kurz belegt."""
+
 import collections
 import socket
 import sys
@@ -29,12 +30,23 @@ import ipd_lesen as I
 class CvrNetz:
     def __init__(self, port, amp_port):
         self.v = C.Verbindung(port, amp_port=amp_port)
-        if sys.platform == "win32":                                  # sonst bricht "Port zu" eines fremden Geraets das Empfangen ab
+        if sys.platform == "win32":  # sonst bricht "Port zu" eines fremden Geraets das Empfangen ab
             try:
                 import ctypes
+
                 aus, n = ctypes.c_ulong(0), ctypes.c_ulong(0)
                 s = next(x for x in vars(self.v).values() if isinstance(x, socket.socket))
-                ctypes.windll.ws2_32.WSAIoctl(ctypes.c_size_t(s.fileno()), ctypes.c_ulong(0x9800000C), ctypes.byref(aus), 4, None, 0, ctypes.byref(n), None, None)
+                ctypes.windll.ws2_32.WSAIoctl(
+                    ctypes.c_size_t(s.fileno()),
+                    ctypes.c_ulong(0x9800000C),
+                    ctypes.byref(aus),
+                    4,
+                    None,
+                    0,
+                    ctypes.byref(n),
+                    None,
+                    None,
+                )
             except Exception:  # noqa: BLE001  nur eine Verbesserung
                 pass
         self.neu, self.post, self.nr = threading.Condition(), collections.deque(maxlen=600), 0
@@ -44,17 +56,22 @@ class CvrNetz:
     def _lauf(self):
         while not self.ende:
             try:
-                for ip, m in self.v.empfangen(time.time() + .5):
+                for ip, m in self.v.empfangen(time.time() + 0.5):
                     with self.neu:
                         self.nr += 1
                         self.post.append((self.nr, ip, m))
                         self.neu.notify_all()
-            except (OSError, ValueError, IndexError, KeyError):     # Windows meldet hier auch "Gegenstelle nicht erreichbar"
+            except (
+                OSError,
+                ValueError,
+                IndexError,
+                KeyError,
+            ):  # Windows meldet hier auch "Gegenstelle nicht erreichbar"
                 if not self.ende:
-                    time.sleep(.02)
+                    time.sleep(0.02)
 
     def senden(self, ip, paket):
-        self.lokal.ab = self.nr                                      # ab hier kann die Antwort kommen
+        self.lokal.ab = self.nr  # ab hier kann die Antwort kommen
         self.v.senden(ip, paket)
 
     def empfangen(self, bis):
@@ -97,7 +114,9 @@ class Zugang:
                 try:
                     self.netz = CvrNetz(self.port, self.amp_port)
                 except SystemExit:
-                    raise SystemExit("Die CVR-Software läuft noch. Bitte schließen, sonst sehe ich die CVR nicht.")
+                    raise SystemExit(
+                        "Die CVR-Software läuft noch. Bitte schließen, sonst sehe ich die CVR nicht."
+                    )
             return self.netz
 
     def schluss(self):
@@ -108,7 +127,13 @@ class Zugang:
 
 class Lauscher:
     def __init__(self, port=None):
-        self.port, self.da, self.neu, self.fehler, self.ende = port or I.UDP_PORT, {}, threading.Condition(), "", False
+        self.port, self.da, self.neu, self.fehler, self.ende = (
+            port or I.UDP_PORT,
+            {},
+            threading.Condition(),
+            "",
+            False,
+        )
         threading.Thread(target=self._lauf, daemon=True).start()
 
     def _lauf(self):
@@ -133,7 +158,9 @@ class Lauscher:
                             self.da[ip] = (time.monotonic(), a)
                             self.neu.notify_all()
             except OSError:
-                self.fehler = "IntelliDrive läuft noch. Bitte schließen, sonst sehe ich die IPD nicht."
+                self.fehler = (
+                    "IntelliDrive läuft noch. Bitte schließen, sonst sehe ich die IPD nicht."
+                )
                 time.sleep(3)
             finally:
                 s.close()
@@ -147,7 +174,7 @@ class Lauscher:
             while time.monotonic() < t + dauer:
                 if nur_ip and self.da.get(nur_ip, (0,))[0] > t:
                     break
-                self.neu.wait(max(.01, t + dauer - time.monotonic()))
+                self.neu.wait(max(0.01, t + dauer - time.monotonic()))
             return {ip: a for ip, (z, a) in self.da.items() if z > t}
 
     def alle(self, alter=15):

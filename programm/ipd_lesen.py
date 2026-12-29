@@ -23,6 +23,7 @@ Python 3.8+, keine Zusatzpakete, Linux und Windows. IntelliDrive vorher beenden.
   python3 ipd_lesen.py lesen 192.168.1.20        (oder: lesen alle)
   python3 ipd_lesen.py vergleich a.json b.json
 """
+
 import argparse
 import datetime
 import json
@@ -34,43 +35,132 @@ import time
 
 VERSION = "0.5"
 UDP_PORT, TCP_PORT = 50674, 50675
-MASKE = bytes((233, 45, 98, 215, 123, 42, 99, 23, 178, 132, 200, 150, 100, 50, 77, 43,
-               54, 90, 31, 43, 123, 234, 211, 177, 65, 133, 3, 64, 23, 83, 251, 1))
+MASKE = bytes(
+    (
+        233,
+        45,
+        98,
+        215,
+        123,
+        42,
+        99,
+        23,
+        178,
+        132,
+        200,
+        150,
+        100,
+        50,
+        77,
+        43,
+        54,
+        90,
+        31,
+        43,
+        123,
+        234,
+        211,
+        177,
+        65,
+        133,
+        3,
+        64,
+        23,
+        83,
+        251,
+        1,
+    )
+)
 TYPEN = {(27, 0, 1): "IPD1200/2400"}
 OP_ENDE, OP_LESEN, OP_ANTWORT, OP_PRUEFSUMME = 0, 3, 5, 9
 OP_PEGEL = (1, 2, 7, 8, 11)
 
 # Kanaele: Eingaenge 0/1, Ausgaenge 128/129
 KANAELE = {0: "Eingang 1", 1: "Eingang 2", 128: "Ausgang 1", 129: "Ausgang 2"}
-FLANKEN = {0x00: "Butterworth 6", 0x10: "Bessel 6", 0x01: "Butterworth 12", 0x11: "Bessel 12",
-           0x21: "Linkwitz-Riley 12", 0x02: "Butterworth 18", 0x12: "Bessel 18",
-           0x03: "Butterworth 24", 0x13: "Bessel 24", 0x23: "Linkwitz-Riley 24"}
-EQTYPEN = {128: "Bell", 129: "Notch", 130: "Allpass", 131: "Low Shelf", 132: "High Shelf",
-           133: "Bandpass", 134: "Hochpass", 136: "Tiefpass"}
+FLANKEN = {
+    0x00: "Butterworth 6",
+    0x10: "Bessel 6",
+    0x01: "Butterworth 12",
+    0x11: "Bessel 12",
+    0x21: "Linkwitz-Riley 12",
+    0x02: "Butterworth 18",
+    0x12: "Bessel 18",
+    0x03: "Butterworth 24",
+    0x13: "Bessel 24",
+    0x23: "Linkwitz-Riley 24",
+}
+EQTYPEN = {
+    128: "Bell",
+    129: "Notch",
+    130: "Allpass",
+    131: "Low Shelf",
+    132: "High Shelf",
+    133: "Bandpass",
+    134: "Hochpass",
+    136: "Tiefpass",
+}
 # Feldnummer: (Binaerformat, Teiler)
-FORMATE = {0: (">h", 100), 1: (">H", 1), 2: (">H", 10), 3: ("B", 1), 4: (">h", 100), 5: (">h", 1),
-           6: (">h", 1), 7: (">h", 1), 8: (">L", 1000), 14: ("B", 1), 15: ("B", 1), 16: ("16s", 1),
-           18: (">L", 1), 24: ("B", 1), 25: ("B", 1), 27: (">h", 10), 33: (">L", 1), 35: (">L", 1),
-           36: (">L", 1)}
+FORMATE = {
+    0: (">h", 100),
+    1: (">H", 1),
+    2: (">H", 10),
+    3: ("B", 1),
+    4: (">h", 100),
+    5: (">h", 1),
+    6: (">h", 1),
+    7: (">h", 1),
+    8: (">L", 1000),
+    14: ("B", 1),
+    15: ("B", 1),
+    16: ("16s", 1),
+    18: (">L", 1),
+    24: ("B", 1),
+    25: ("B", 1),
+    27: (">h", 10),
+    33: (">L", 1),
+    35: (">L", 1),
+    36: (">L", 1),
+}
 
 
 def parameterliste(presetnamen=True):
     """Name -> Adresse (Block, Feld, Kanal, Nummer)."""
-    p = {"Geraet/Name": (13, 16, 0, 0), "Geraet/Firmware": (13, 33, 0, 0), "Geraet/Statusbits": (13, 35, 0, 0),
-         "Preset/Nummer": (9, 18, 0, 0), "Preset/Name": (9, 16, 0, 0), "Preset/Konfiguration": (9, 36, 0, 0),
-         "Kopplung/Eingaenge": (10, 25, 0, 2), "Kopplung/Ausgaenge": (10, 25, 128, 2)}
+    p = {
+        "Geraet/Name": (13, 16, 0, 0),
+        "Geraet/Firmware": (13, 33, 0, 0),
+        "Geraet/Statusbits": (13, 35, 0, 0),
+        "Preset/Nummer": (9, 18, 0, 0),
+        "Preset/Name": (9, 16, 0, 0),
+        "Preset/Konfiguration": (9, 36, 0, 0),
+        "Kopplung/Eingaenge": (10, 25, 0, 2),
+        "Kopplung/Ausgaenge": (10, 25, 128, 2),
+    }
     for k in (0, 1):
         for n in range(4):
             p[f"Mixer {'AB'[k]}{n + 1}/Pegel dB"] = (1, 0, k, n)
             p[f"Mixer {'AB'[k]}{n + 1}/Ein"] = (1, 24, k, n)
     for k, name in KANAELE.items():
-        for feld, (block, nr) in {"Name": (14, 16), "Gain dB": (0, 0), "Mute": (7, 14), "Polaritaet gedreht": (8, 15),
-                                  "Delay ms": (2, 8), "Hochpass/Hz": (4, 1), "Hochpass/Typ": (4, 3),
-                                  "Hochpass/Ein": (4, 24), "Tiefpass/Hz": (3, 1), "Tiefpass/Typ": (3, 3),
-                                  "Tiefpass/Ein": (3, 24), "Limiter/Schwelle dB": (6, 4), "Limiter/Release": (6, 6),
-                                  "Kompressor/Schwelle dB": (12, 4), "Kompressor/Ratio": (12, 27),
-                                  "Kompressor/Attack": (12, 5), "Kompressor/Hold": (12, 7),
-                                  "Kompressor/Release": (12, 6), "Kompressor/Gain dB": (12, 0)}.items():
+        for feld, (block, nr) in {
+            "Name": (14, 16),
+            "Gain dB": (0, 0),
+            "Mute": (7, 14),
+            "Polaritaet gedreht": (8, 15),
+            "Delay ms": (2, 8),
+            "Hochpass/Hz": (4, 1),
+            "Hochpass/Typ": (4, 3),
+            "Hochpass/Ein": (4, 24),
+            "Tiefpass/Hz": (3, 1),
+            "Tiefpass/Typ": (3, 3),
+            "Tiefpass/Ein": (3, 24),
+            "Limiter/Schwelle dB": (6, 4),
+            "Limiter/Release": (6, 6),
+            "Kompressor/Schwelle dB": (12, 4),
+            "Kompressor/Ratio": (12, 27),
+            "Kompressor/Attack": (12, 5),
+            "Kompressor/Hold": (12, 7),
+            "Kompressor/Release": (12, 6),
+            "Kompressor/Gain dB": (12, 0),
+        }.items():
             p[f"{name}/{feld}"] = (block, nr, k, 0)
         for b in range(10):
             for feld, nr in {"Typ": 3, "Hz": 1, "Q": 2, "dB": 0, "Ein": 24}.items():
@@ -93,7 +183,11 @@ def xor(b, start):
 
 def leseanfrage(adresse, hw_id, pc_id):
     """Einziger Paketbauer im Programm. Der Befehlscode ist fest auf Lesen gesetzt."""
-    k = b"\x05DDJ" + maskieren(bytes((OP_LESEN, 7) + tuple(adresse)) + b"j") + bytes((253, hw_id, 255, pc_id))
+    k = (
+        b"\x05DDJ"
+        + maskieren(bytes((OP_LESEN, 7) + tuple(adresse)) + b"j")
+        + bytes((253, hw_id, 255, pc_id))
+    )
     return k + bytes((xor(k, 170),))
 
 
@@ -124,9 +218,9 @@ def rahmen_lesen(r):
         if op == OP_ENDE or (op != OP_ANTWORT and op not in OP_PEGEL) or n < 3 or pos + n > len(d):
             break
         if op in OP_PEGEL:
-            werte[(op,)] = bytes(d[pos + 2:pos + n])   # Pegel: je Kanal ein int8 in dB
+            werte[(op,)] = bytes(d[pos + 2 : pos + n])  # Pegel: je Kanal ein int8 in dB
         if op == OP_ANTWORT and n > 6:
-            werte[tuple(d[pos + 2:pos + 6])] = bytes(d[pos + 6:pos + n])
+            werte[tuple(d[pos + 2 : pos + 6])] = bytes(d[pos + 6 : pos + n])
         pos += n
     raise Rahmenfehler("Rahmen unvollstaendig oder ohne Pruefsumme")
 
@@ -150,8 +244,11 @@ class Puffer:
                     return
                 self.b = self.b[2:]
                 continue
-            kandidaten = [n for n in [42] + list(range(43, len(self.b) + 1))
-                          if n <= len(self.b) and self.b[n - 1:n] == b"Q"]
+            kandidaten = [
+                n
+                for n in [42] + list(range(43, len(self.b) + 1))
+                if n <= len(self.b) and self.b[n - 1 : n] == b"Q"
+            ]
             for n in kandidaten:
                 try:
                     e = rahmen_lesen(self.b[:n])
@@ -165,7 +262,7 @@ class Puffer:
                 if weiter < 0 and len(self.b) < 1500:
                     return
                 self.defekt += 1
-                self.b = self.b[weiter if weiter > 0 else 2:]
+                self.b = self.b[weiter if weiter > 0 else 2 :]
 
 
 def ansage_lesen(d):
@@ -173,10 +270,14 @@ def ansage_lesen(d):
     if len(d) < 42 or d[:3] != b"DDB" or d[41:42] != b"Q":
         return None
     mac = re.search(rb"[0-9A-Fa-f]{2}(?:[:-][0-9A-Fa-f]{2}){5}", d[3:24])
-    return {"mac": mac.group().decode() if mac else d[5:22].decode("latin1").strip(),
-            "typ": TYPEN.get(tuple(d[33:36]), "unbekannt " + ".".join(map(str, d[33:36]))),
-            "typ_bekannt": tuple(d[33:36]) in TYPEN,
-            "hardware": ".".join(map(str, d[22:25])), "interface": ".".join(map(str, d[25:28])), "hw_id": d[40]}
+    return {
+        "mac": mac.group().decode() if mac else d[5:22].decode("latin1").strip(),
+        "typ": TYPEN.get(tuple(d[33:36]), "unbekannt " + ".".join(map(str, d[33:36]))),
+        "typ_bekannt": tuple(d[33:36]) in TYPEN,
+        "hardware": ".".join(map(str, d[22:25])),
+        "interface": ".".join(map(str, d[25:28])),
+        "hw_id": d[40],
+    }
 
 
 def suchen(dauer, nur_ip=None, port=UDP_PORT):
@@ -288,7 +389,15 @@ def wert(adresse, b):
 def zustand(bits):
     """Statusbits im Klartext (Bedeutung aus IntelliDrive, Standby am 22.12. am echten Amp bestaetigt)."""
     t = ["STANDBY" if bits & 0x04 else "eingeschaltet"]
-    t += [n for m, n in ((0x20, "SCHUTZSCHALTUNG"), (0x02, "Speichertest fehlgeschlagen"), (0x200, "Preset geaendert")) if bits & m]
+    t += [
+        n
+        for m, n in (
+            (0x20, "SCHUTZSCHALTUNG"),
+            (0x02, "Speichertest fehlgeschlagen"),
+            (0x200, "Preset geaendert"),
+        )
+        if bits & m
+    ]
     return ", ".join(t + ([] if bits & 1 else ["startet noch"]))
 
 
@@ -336,13 +445,21 @@ def amp_lesen(ip, hw_id, namen, port=TCP_PORT, protokoll=None, ansage=True):
         if sys.stderr.isatty():
             print(file=sys.stderr)
     fehlt = set(fehlt) | set(fehlt2)
-    erg = {"programm": f"ipd_lesen {VERSION}", "zeit": datetime.datetime.now().isoformat(timespec="seconds"), "ip": ip,
-           "werte": {n: wert(k, a[k]) for n, k in liste.items() if k in a},
-           "roh": {n: a[k].hex() for n, k in liste.items() if k in a},
-           "ohne_antwort": [n for n, k in liste.items() if k in fehlt],
-           "instabil": {n: [str(wert(k, a[k])), str(wert(k, b[k]))] for n, k in liste.items()
-                        if k in a and k in b and a[k] != b[k]},
-           "defekte_pakete": leser.p.defekt, "verbindungsversuche": len(protokoll)}
+    erg = {
+        "programm": f"ipd_lesen {VERSION}",
+        "zeit": datetime.datetime.now().isoformat(timespec="seconds"),
+        "ip": ip,
+        "werte": {n: wert(k, a[k]) for n, k in liste.items() if k in a},
+        "roh": {n: a[k].hex() for n, k in liste.items() if k in a},
+        "ohne_antwort": [n for n, k in liste.items() if k in fehlt],
+        "instabil": {
+            n: [str(wert(k, a[k])), str(wert(k, b[k]))]
+            for n, k in liste.items()
+            if k in a and k in b and a[k] != b[k]
+        },
+        "defekte_pakete": leser.p.defekt,
+        "verbindungsversuche": len(protokoll),
+    }
     return erg
 
 
@@ -354,34 +471,49 @@ def uebersicht(e):
     print(f"  Preset {w.get('Preset/Nummer', '?')}: {w.get('Preset/Name', '?')}")
     for k in KANAELE.values():
         g = lambda f: w.get(f"{k}/{f}", "?")
-        print(f"  {k}: {g('Gain dB')} dB, Delay {g('Delay ms')} ms, Mute {g('Mute')}, gedreht {g('Polaritaet gedreht')}")
+        print(
+            f"  {k}: {g('Gain dB')} dB, Delay {g('Delay ms')} ms, Mute {g('Mute')}, gedreht {g('Polaritaet gedreht')}"
+        )
         for f in ("Hochpass", "Tiefpass"):
             if g(f + "/Ein") not in (0, "?"):
                 print(f"    {f} {g(f + '/Hz')} Hz {g(f + '/Typ')} dB/Okt")
         for b in range(1, 11):
             if g(f"EQ {b}/Ein") not in (0, "?"):
-                print(f"    EQ {b}: {g(f'EQ {b}/Typ')} {g(f'EQ {b}/Hz')} Hz, {g(f'EQ {b}/dB')} dB, Q {g(f'EQ {b}/Q')}")
+                print(
+                    f"    EQ {b}: {g(f'EQ {b}/Typ')} {g(f'EQ {b}/Hz')} Hz, {g(f'EQ {b}/dB')} dB, Q {g(f'EQ {b}/Q')}"
+                )
         s = g("Limiter/Schwelle dB")
         if k.startswith("Ausgang") and isinstance(s, (int, float)):
             print(f"    Limiter {s} dB = {10 ** (s / 20):.1f} V eff")
-    print(f"  {len(w)} Werte zweimal gelesen, {len(e['instabil'])} unterschiedlich, "
-          f"{len(e['ohne_antwort'])} ohne Antwort, {e['defekte_pakete']} defekte Pakete")
+    print(
+        f"  {len(w)} Werte zweimal gelesen, {len(e['instabil'])} unterschiedlich, "
+        f"{len(e['ohne_antwort'])} ohne Antwort, {e['defekte_pakete']} defekte Pakete"
+    )
     for n, (x, y) in e["instabil"].items():
         print(f"    unterschiedlich: {n}: {x} / {y}")
     if e["ohne_antwort"]:
-        print("    ohne Antwort: " + ", ".join(e["ohne_antwort"][:12]) + (" ..." if len(e["ohne_antwort"]) > 12 else ""))
+        print(
+            "    ohne Antwort: "
+            + ", ".join(e["ohne_antwort"][:12])
+            + (" ..." if len(e["ohne_antwort"]) > 12 else "")
+        )
 
 
 def vergleich(a, b):
     """Unterschiede zweier Auslesungen, ohne reine Geraetedaten."""
     x, y = a["werte"], b["werte"]
     egal = ("Geraet/", "Presetplatz/")
-    return [(n, x.get(n, "fehlt"), y.get(n, "fehlt")) for n in dict.fromkeys(list(x) + list(y))
-            if not n.startswith(egal) and x.get(n) != y.get(n)]
+    return [
+        (n, x.get(n, "fehlt"), y.get(n, "fehlt"))
+        for n in dict.fromkeys(list(x) + list(y))
+        if not n.startswith(egal) and x.get(n) != y.get(n)
+    ]
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     u = p.add_subparsers(dest="befehl", required=True)
     s = u.add_parser("suchen", help="Amps im Netz anzeigen")
     s.add_argument("--dauer", type=float, default=6)
@@ -406,7 +538,9 @@ def main():
         for ip, a in sorted(amps.items()):
             print(f"{ip:15}  {a['typ']}  Interface {a['interface']}  {a['mac']}")
         if not amps:
-            print("Kein Amp gefunden. Gleiches Netz? IntelliDrive beendet? Firewall fuer UDP 50674 offen?")
+            print(
+                "Kein Amp gefunden. Gleiches Netz? IntelliDrive beendet? Firewall fuer UDP 50674 offen?"
+            )
             return 1
         if o.befehl == "suchen":
             return 0
@@ -419,13 +553,25 @@ def main():
             continue
         protokoll = []
         try:
-            e = amp_lesen(ip, amps.get(ip, {}).get("hw_id", 0), not o.ohne_presetnamen, protokoll=protokoll)
+            e = amp_lesen(
+                ip, amps.get(ip, {}).get("hw_id", 0), not o.ohne_presetnamen, protokoll=protokoll
+            )
         except OSError as f:
             print(f"{ip}: {f}")
             name = f"ipd_FEHLER_{ip.replace('.', '-')}_{datetime.datetime.now():%Y%m%d_%H%M%S}.json"
             with open(name, "w", encoding="utf-8") as g:
-                json.dump({"programm": f"ipd_lesen {VERSION}", "ip": ip, "ansage": amps.get(ip), "fehler": str(f),
-                           "versuche": protokoll}, g, ensure_ascii=False, indent=1)
+                json.dump(
+                    {
+                        "programm": f"ipd_lesen {VERSION}",
+                        "ip": ip,
+                        "ansage": amps.get(ip),
+                        "fehler": str(f),
+                        "versuche": protokoll,
+                    },
+                    g,
+                    ensure_ascii=False,
+                    indent=1,
+                )
             print(f"  Fehlerprotokoll: {name}")
             fehler = 1
             continue

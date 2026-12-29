@@ -13,27 +13,33 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 """icpreset.py 0.1 - liest IntelliDrive-Presets (.icpreset) sicher ein, ohne Code auszufuehren."""
-import base64, collections, hashlib, io, pickle, zipfile
 
-KEY = b'bcvekjwsvkdjbcksdjnvbjcnskdjscbjvenrckjhbreijntcjshdbvdkjfnvcsjdnvlgdkjvbcsjdcndlfkjvbsdkjcnskvhjdtbkvjcsnecjhdrnkcjsnekscjnrvdljfncbskjrdbnkdjgbvsckjdncvdktgjnsldcnkfjnvdkjfnv'
-Key = collections.namedtuple('Key', 'struct_id member_id channel num')
+import base64
+import collections
+import hashlib
+import io
+import pickle
+import zipfile
+
+KEY = b"bcvekjwsvkdjbcksdjnvbjcnskdjscbjvenrckjhbreijntcjshdbvdkjfnvcsjdnvlgdkjvbcsjdcndlfkjvbsdkjcnskvhjdtbkvjcsnecjhdrnkcjsnekscjnrvdljfncbskjrdbnkdjgbvsckjdncvdktgjnsldcnkfjnvdkjfnv"
+Key = collections.namedtuple("Key", "struct_id member_id channel num")
 
 
 class _Sicher(pickle.Unpickler):
     def find_class(self, modul, name):
-        if name == 'Key' and modul in ('data_model', 'd_protocol', 'protocol'):
+        if name == "Key" and modul in ("data_model", "d_protocol", "protocol"):
             return Key
-        if (modul, name) in (('copy_reg', '_reconstructor'), ('copyreg', '_reconstructor')):
+        if (modul, name) in (("copy_reg", "_reconstructor"), ("copyreg", "_reconstructor")):
             return _rekonstruieren
-        if (modul, name) in (('__builtin__', 'tuple'), ('collections', 'OrderedDict')):
-            return {'tuple': tuple, 'OrderedDict': dict}[name]
-        raise pickle.UnpicklingError(f'nicht erlaubt: {modul}.{name}')
+        if (modul, name) in (("__builtin__", "tuple"), ("collections", "OrderedDict")):
+            return {"tuple": tuple, "OrderedDict": dict}[name]
+        raise pickle.UnpicklingError(f"nicht erlaubt: {modul}.{name}")
 
 
 def _rekonstruieren(cls, basis, zustand):
     if cls is Key and basis is tuple:
         return tuple.__new__(Key, zustand)
-    raise pickle.UnpicklingError('nicht erlaubt: Rekonstruktion')
+    raise pickle.UnpicklingError("nicht erlaubt: Rekonstruktion")
 
 
 def _entschluesseln(d):
@@ -48,21 +54,24 @@ def _entschluesseln(d):
 
 def lesen(daten):
     """bytes einer .icpreset -> {Key: Wert}. Wirft ValueError, wenn nicht lesbar."""
-    if daten[:2] == b'PK':
+    if daten[:2] == b"PK":
         z = zipfile.ZipFile(io.BytesIO(daten))
-        n = [x for x in z.namelist() if x.lower().endswith('.icpreset')] or z.namelist()
+        n = [x for x in z.namelist() if x.lower().endswith(".icpreset")] or z.namelist()
         daten = z.read(n[0])
     for versuch in (lambda d: base64.b64decode(_entschluesseln(d)), lambda d: d):
         try:
             roh = versuch(daten)
-            return _Sicher(io.BytesIO(roh), encoding='latin1').load()
+            return _Sicher(io.BytesIO(roh), encoding="latin1").load()
         except Exception:
             continue
-    raise ValueError('nicht lesbar')
+    raise ValueError("nicht lesbar")
 
 
 def fingerabdruck(werte):
     """Inhalt ohne Namen und interne Felder, fuer Dubletten."""
-    teile = sorted((tuple(k), repr(v)) for k, v in werte.items()
-                   if k[0] != 255 and not (k[0] == 9 and k[1] == 16))
+    teile = sorted(
+        (tuple(k), repr(v))
+        for k, v in werte.items()
+        if k[0] != 255 and not (k[0] == 9 and k[1] == 16)
+    )
     return hashlib.sha1(repr(teile).encode()).hexdigest()[:16]

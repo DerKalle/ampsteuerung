@@ -19,6 +19,7 @@ def lauf(ordner):
     sys.path.insert(0, ordner)
     sys.argv = ["ampsteuerung.py", "--kein-browser"]
     import ampsteuerung
+
     try:
         ampsteuerung.main()
         return ""

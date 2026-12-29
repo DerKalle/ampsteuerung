@@ -17,6 +17,7 @@
 Kennt keine Pakete: setzt nur Soll-Werte ueber Amp.setzen(). Grenzen und Ruecklesen macht live.py.
 Kanalkennung: "IPD 10.0.0.5/0" (Typ, Adresse, Kanal ab 0). Ein Kanal steckt in hoechstens einer Gruppe,
 weil die Gruppen-Baender im Amp nur einmal vorhanden sind."""
+
 import copy
 import csv
 import json
@@ -40,7 +41,7 @@ class Regie:
         self.schloss = threading.RLock()
         self.gruppen, self.zurueck_liste, self.vor_liste = {}, [], []
         self.log, self.wartet = [], None
-        self.sperre = False                                   # True: Werte festhalten, Aenderungen am Geraet zurueckschreiben
+        self.sperre = False  # True: Werte festhalten, Aenderungen am Geraet zurueckschreiben
         self.pfad_gruppen = os.path.join(ordner, "gruppen.json")
         self.pfad_log = os.path.join(ordner, "protokoll.csv")
         self.pfad_staende = os.path.join(ordner, "staende")
@@ -52,7 +53,7 @@ class Regie:
             pass
         if not self.gruppen:
             self.gruppen["Alle"] = self.neue([c for a in self.amps for c in self.kanaele(a)])
-        self.offen_vorher = None                              # "Alles stumm": was davor offen war
+        self.offen_vorher = None  # "Alles stumm": was davor offen war
 
     def amp_dazu(self, a):
         """Neu gefundener Amp. Solange es nur die Gruppe "Alle" gibt, kommt er dort hinein, sonst bleibt er ohne Gruppe."""
@@ -87,7 +88,9 @@ class Regie:
             arten = {a.sub[k] for a, k in map(self.amp, g["kanaele"]) if a}
             if len(arten) < 2:
                 return "In dieser Gruppe gibt es nicht Top und Sub"
-            return self._pegel(name, g["gain"], round(min(12, max(-12, self._zahl(wert))), 1), "Top/Sub")
+            return self._pegel(
+                name, g["gain"], round(min(12, max(-12, self._zahl(wert))), 1), "Top/Sub"
+            )
 
     def alle_stumm(self, an):
         with self.schloss:
@@ -97,13 +100,19 @@ class Regie:
                     if p.startswith("mute"):
                         lage[(n, p)] = a.soll.get(p, a.ist[p])
             if an:
-                for a in self.amps.values():                  # auch was gerade im Standby ist, bleibt danach zu
+                for a in self.amps.values():  # auch was gerade im Standby ist, bleibt danach zu
                     a.vor_mute, a.vor_standby = None, {}
-                offen = {k for k, x in lage.items() if not x} or self.offen_vorher or set()     # zaehlt das letzte Mal; Doppelklick aendert nichts
+                offen = (
+                    {k for k, x in lage.items() if not x} or self.offen_vorher or set()
+                )  # zaehlt das letzte Mal; Doppelklick aendert nichts
                 w = {k: 1 for k in lage}
-            else:                                             # nur oeffnen, was "Alles stumm" selbst zugemacht hat und seither niemand angefasst hat
+            else:  # nur oeffnen, was "Alles stumm" selbst zugemacht hat und seither niemand angefasst hat
                 offen = None
-                w = {k: 0 for k in lage if k in (self.offen_vorher or set()) and self.amps[k[0]].soll.get(k[1]) == 1}
+                w = {
+                    k: 0
+                    for k in lage
+                    if k in (self.offen_vorher or set()) and self.amps[k[0]].soll.get(k[1]) == 1
+                }
             self._merken(w, "alles stumm %.3f" % time.monotonic())
             self.offen_vorher = offen
             f = self._soll(w)
@@ -112,8 +121,17 @@ class Regie:
 
     @staticmethod
     def neue(kanaele):
-        return {"kanaele": list(kanaele), "seite": "A", "A": [dict(FLACH, hz=h) for h in (100, 400, 1600, 6400)], "B": [dict(FLACH, hz=h) for h in (100, 400, 1600, 6400)],
-                "ein": True, "gain": 0.0, "balance": 0.0, "basis": {}, "eq_benutzt": False}
+        return {
+            "kanaele": list(kanaele),
+            "seite": "A",
+            "A": [dict(FLACH, hz=h) for h in (100, 400, 1600, 6400)],
+            "B": [dict(FLACH, hz=h) for h in (100, 400, 1600, 6400)],
+            "ein": True,
+            "gain": 0.0,
+            "balance": 0.0,
+            "basis": {},
+            "eq_benutzt": False,
+        }
 
     def kanaele(self, name):
         return ["%s/%d" % (name, k) for k in range(self.amps[name].kanaele)]
@@ -163,7 +181,16 @@ class Regie:
             z[-1]["t"] = t
             eintrag, neu = z[-1], False
         else:
-            eintrag, neu = {"art": art, "t": t, "werte": {}, "gruppen": copy.deepcopy(self.gruppen), "offen": copy.copy(self.offen_vorher)}, True
+            eintrag, neu = (
+                {
+                    "art": art,
+                    "t": t,
+                    "werte": {},
+                    "gruppen": copy.deepcopy(self.gruppen),
+                    "offen": copy.copy(self.offen_vorher),
+                },
+                True,
+            )
             z.append(eintrag)
             del z[:-100]
         self.vor_liste.clear()
@@ -202,7 +229,14 @@ class Regie:
     def sperren(self, an):
         with self.schloss:
             self.sperre = an
-            self.notiz("Änderungen am Gerät: " + ("gesperrt, das Programm schreibt seine Werte zurück" if an else "werden übernommen"))
+            self.notiz(
+                "Änderungen am Gerät: "
+                + (
+                    "gesperrt, das Programm schreibt seine Werte zurück"
+                    if an
+                    else "werden übernommen"
+                )
+            )
 
     def von_aussen(self, a, p, alt, neu):
         """Jemand hat am Geraet gedreht: uebernehmen, Gruppe und Rueckstellwert mitziehen. Rueckgaengig stellt es zurueck."""
@@ -210,7 +244,9 @@ class Regie:
             if alt is None or neu is None or a.soll.get(p) != alt:
                 return
             n, (art, k) = "%s %s" % (a.typ, a.ip), p.split("/")[:2]
-            erste = self._merken([(n, p)], "Änderung am Gerät %s %s" % (n, "EQ" if art.startswith("eq") else p))
+            erste = self._merken(
+                [(n, p)], "Änderung am Gerät %s %s" % (n, "EQ" if art.startswith("eq") else p)
+            )
             if art == "gain":
                 c = "%s/%s" % (n, k)
                 for g in self.gruppen.values():
@@ -218,17 +254,29 @@ class Regie:
                         g["basis"][c] += neu - alt
             with a.schloss:
                 a.soll[p], a.bestaetigt[p] = neu, neu
-                if p in a.start and not art.startswith("eq"):   # beim Beenden bleibt die Aenderung von Hand; unsere EQ-Baender werden geraeumt
+                if p in a.start and not art.startswith(
+                    "eq"
+                ):  # beim Beenden bleibt die Aenderung von Hand; unsere EQ-Baender werden geraeumt
                     lo, hi, _ = a.PARAM[art]
                     a.start[p] = min(hi, max(lo, a.start[p] + neu - alt)) if art == "gain" else neu
             if art.startswith("eq"):
                 a.eq_fremd, was = True, "Eingangs-EQ geändert"
             else:
-                was = "Pegel %.1f dB" % neu if art == "gain" else "Eingangs-EQ " + ("aus" if neu else "ein") if art == "einaus" else ("stumm" if neu else "offen")
+                was = (
+                    "Pegel %.1f dB" % neu
+                    if art == "gain"
+                    else "Eingangs-EQ " + ("aus" if neu else "ein")
+                    if art == "einaus"
+                    else ("stumm" if neu else "offen")
+                )
             ort = "Im Setup" if a.setup_live else "Am Gerät"
             wo = "Eingang" if a.typ == "CVR" and art.startswith(("eq", "einaus")) else "Kanal"
             a.fremd = (ort + " geändert: %s %d %s" % (wo, int(k) + 1, was), time.perf_counter())
-            self.notiz("%s %s %d %s geändert: %s" % (a.anzeige(), wo, int(k) + 1, ort[0].lower() + ort[1:], was), not erste)
+            self.notiz(
+                "%s %s %d %s geändert: %s"
+                % (a.anzeige(), wo, int(k) + 1, ort[0].lower() + ort[1:], was),
+                not erste,
+            )
 
     def eq_orte(self, c):
         """Wo der Gruppen-EQ fuer diesen Ausgang hingehoert. CVR: Der Eingangs-EQ sitzt VOR der Matrix (am Geraet gemessen,
@@ -271,7 +319,12 @@ class Regie:
                     self._eq_kopieren(von, gr[m])
 
     def _eq_werte(self, g):
-        w, baender = {}, g[g["seite"]] if g["ein"] else [dict(FLACH, hz=b["hz"], q=b["q"]) for b in g[g["seite"]]]
+        w, baender = (
+            {},
+            g[g["seite"]]
+            if g["ein"]
+            else [dict(FLACH, hz=b["hz"], q=b["q"]) for b in g[g["seite"]]],
+        )
         for n, k in dict.fromkeys(o for c in g["kanaele"] for o in self.eq_orte(c)):
             a = self.amps[n]
             a.eq_fremd = False
@@ -279,8 +332,14 @@ class Regie:
                 if "eqdb/%d/%d" % (k, i) not in a.ist:
                     continue
                 if b["db"] == 0 and "eqdb/%d/%d" % (k, i) not in a.soll:
-                    continue                                    # unbenutzte Baender nicht anfassen
-                for p, x in (("eqhz", b["hz"]), ("eqq", b["q"]), ("eqdb", b["db"]), ("eqtyp", 128 if a.typ == "IPD" else 0), ("eqein", 1)):
+                    continue  # unbenutzte Baender nicht anfassen
+                for p, x in (
+                    ("eqhz", b["hz"]),
+                    ("eqq", b["q"]),
+                    ("eqdb", b["db"]),
+                    ("eqtyp", 128 if a.typ == "IPD" else 0),
+                    ("eqein", 1),
+                ):
                     if p != "eqein" or a.typ == "IPD":
                         w[(n, "%s/%d/%d" % (p, k, i))] = x
         return w
@@ -292,10 +351,16 @@ class Regie:
             vor = copy.deepcopy(self.gruppen)
             if "band" in d:
                 b = g[g["seite"]][self._index(d["band"])]
-                for k, lo, hi, st in (("hz", 20, 20000, 0), ("db", -12, 12, 1), ("q", .4, 25, 1)):
+                for k, lo, hi, st in (("hz", 20, 20000, 0), ("db", -12, 12, 1), ("q", 0.4, 25, 1)):
                     if k in d:
                         b[k] = round(min(hi, max(lo, self._zahl(d[k]))), st)
-                text = "EQ %s Band %d: %g Hz, %+.1f dB, Q %g" % (g["seite"], int(d["band"]) + 1, b["hz"], b["db"], b["q"])
+                text = "EQ %s Band %d: %g Hz, %+.1f dB, Q %g" % (
+                    g["seite"],
+                    int(d["band"]) + 1,
+                    b["hz"],
+                    b["db"],
+                    b["q"],
+                )
             elif d.get("seite") in ("A", "B"):
                 g["seite"] = d["seite"]
                 text = "EQ auf Seite %s" % d["seite"]
@@ -317,7 +382,7 @@ class Regie:
                 if n != name:
                     self._eq_kopieren(g, self.gruppen[n])
                     w.update(self._eq_werte(self.gruppen[n]))
-            nach, self.gruppen = self.gruppen, vor                # Merken braucht den Stand davor
+            nach, self.gruppen = self.gruppen, vor  # Merken braucht den Stand davor
             neu = self._merken(w, "eq %s %s" % (name, d.get("band", sorted(d)[0])))
             self.gruppen = nach
             f = self._soll(w)
@@ -327,7 +392,12 @@ class Regie:
     def eingang_ein(self, name):
         """Umgangene Eingangs-EQ der Gruppe einschalten (nur CVR), sonst wirkt der Gruppen-EQ dort nicht."""
         with self.schloss:
-            w = {(n, "einaus/%d" % k): 0 for c in self.gruppen[name]["kanaele"] for n, k in self.eq_orte(c) if self.amps[n].ist.get("einaus/%d" % k)}
+            w = {
+                (n, "einaus/%d" % k): 0
+                for c in self.gruppen[name]["kanaele"]
+                for n, k in self.eq_orte(c)
+                if self.amps[n].ist.get("einaus/%d" % k)
+            }
             if not w:
                 return "Der Eingangs-EQ ist hier schon eingeschaltet"
             self._merken(w, "eingang ein %.3f" % time.monotonic())
@@ -351,7 +421,12 @@ class Regie:
 
     def gain(self, name, offset):
         with self.schloss:
-            return self._pegel(name, round(min(20, max(-60, self._zahl(offset))), 1), self.gruppen[name].get("balance", 0.0), "Gruppenpegel")
+            return self._pegel(
+                name,
+                round(min(20, max(-60, self._zahl(offset))), 1),
+                self.gruppen[name].get("balance", 0.0),
+                "Gruppenpegel",
+            )
 
     def _pegel(self, name, offset, balance, was):
         with self.schloss:
@@ -371,11 +446,16 @@ class Regie:
                     grenze.append(a.anzeige())
                 w[("%s %s" % (a.typ, a.ip), p)] = basis[c] + v
             if grenze and offset > g["gain"]:
-                return "Gruppe bleibt bei %+.1f dB: %s ist am Anschlag, sonst verschiebt sich die Balance" % (g["gain"], ", ".join(sorted(set(grenze))))
+                return (
+                    "Gruppe bleibt bei %+.1f dB: %s ist am Anschlag, sonst verschiebt sich die Balance"
+                    % (g["gain"], ", ".join(sorted(set(grenze))))
+                )
             neu = self._merken(w, was + " " + name)
             g["gain"], g["balance"], g["basis"] = offset, balance, basis
             f = self._soll(w)
-            self.notiz("%s: %s %+.1f dB" % (name, was, balance if was == "Top/Sub" else offset), not neu)
+            self.notiz(
+                "%s: %s %+.1f dB" % (name, was, balance if was == "Top/Sub" else offset), not neu
+            )
         return "; ".join(f) or None
 
     def mute(self, name, an):
@@ -393,23 +473,44 @@ class Regie:
 
     def undo(self, vor=False):
         with self.schloss:
-            von, nach = (self.vor_liste, self.zurueck_liste) if vor else (self.zurueck_liste, self.vor_liste)
+            von, nach = (
+                (self.vor_liste, self.zurueck_liste)
+                if vor
+                else (self.zurueck_liste, self.vor_liste)
+            )
             if not von:
                 return "nichts zum " + ("Wiederholen" if vor else "Zurücknehmen")
             e = von.pop()
-            jetzt = {(n, p): self.amps[n].soll.get(p, self.amps[n].ist.get(p)) for n, p in e["werte"] if n in self.amps}
-            nach.append({"art": e["art"], "t": 0, "werte": {k: w for k, w in jetzt.items() if w is not None}, "gruppen": copy.deepcopy(self.gruppen), "offen": copy.copy(self.offen_vorher)})
+            jetzt = {
+                (n, p): self.amps[n].soll.get(p, self.amps[n].ist.get(p))
+                for n, p in e["werte"]
+                if n in self.amps
+            }
+            nach.append(
+                {
+                    "art": e["art"],
+                    "t": 0,
+                    "werte": {k: w for k, w in jetzt.items() if w is not None},
+                    "gruppen": copy.deepcopy(self.gruppen),
+                    "offen": copy.copy(self.offen_vorher),
+                }
+            )
             self.offen_vorher = e["offen"]
             self.gruppen = e["gruppen"]
             f = self._soll({k: w for k, w in e["werte"].items() if k[1] in self.amps[k[0]].ist})
             self._gruppen_speichern()
-            self.notiz(("Wiederholt: " if vor else "Zurückgenommen: ") + re.sub(r" \d+\.\d+$", "", e["art"]))
+            self.notiz(
+                ("Wiederholt: " if vor else "Zurückgenommen: ")
+                + re.sub(r" \d+\.\d+$", "", e["art"])
+            )
         return "; ".join(f) or None
 
     # ---- Gruppen ----
     def _gruppen_speichern(self):
         with open(self.pfad_gruppen, "w", encoding="utf-8") as f:
-            json.dump({n: g["kanaele"] for n, g in self.gruppen.items()}, f, ensure_ascii=False, indent=1)
+            json.dump(
+                {n: g["kanaele"] for n, g in self.gruppen.items()}, f, ensure_ascii=False, indent=1
+            )
 
     def gruppen_setzen(self, neu):
         """neu: {Name: [Kanalkennungen]}. Kanaele, die eine Gruppe verlassen, verlieren deren EQ und Pegelversatz."""
@@ -429,22 +530,30 @@ class Regie:
             g2 = {n: copy.deepcopy(alt[n]) if n in alt else self.neue([]) for n in neu}
             werte = {}
             for n, ks in neu.items():
-                bekannt = [c for c in alt.get(n, {}).get("kanaele", []) if c not in alle]   # gerade nicht verbundene Amps behalten
-                g2[n]["kanaele"] = [c for c in ks if c in alle] + [c for c in bekannt if c not in ks]
+                bekannt = [
+                    c for c in alt.get(n, {}).get("kanaele", []) if c not in alle
+                ]  # gerade nicht verbundene Amps behalten
+                g2[n]["kanaele"] = [c for c in ks if c in alle] + [
+                    c for c in bekannt if c not in ks
+                ]
                 g2[n]["basis"] = {c: b for c, b in g2[n]["basis"].items() if c in ks}
             for c in alle:
                 ziel = next((n for n, ks in neu.items() if c in ks), None)
                 if wo.get(c) != ziel:
                     a, k = self.amp(c)
                     n = "%s %s" % (a.typ, a.ip)
-                    orte = {q for _, q in self.eq_orte(c)} if wo.get(c) else set()      # vorher ohne Gruppe: da war kein Gruppen-EQ
+                    orte = (
+                        {q for _, q in self.eq_orte(c)} if wo.get(c) else set()
+                    )  # vorher ohne Gruppe: da war kein Gruppen-EQ
                     for p, w in list(a.start.items()):
                         if p.startswith("eq") and int(p.split("/")[1]) in orte:
                             werte[(n, p)] = w
                     if wo.get(c) and c in alt[wo[c]]["basis"]:
                         werte[(n, "gain/%d" % k)] = alt[wo[c]]["basis"][c]
                     if ziel and (g2[ziel]["gain"] or g2[ziel].get("balance")):
-                        b = werte.get((n, "gain/%d" % k), a.soll.get("gain/%d" % k, a.ist.get("gain/%d" % k)))
+                        b = werte.get(
+                            (n, "gain/%d" % k), a.soll.get("gain/%d" % k, a.ist.get("gain/%d" % k))
+                        )
                         if b is not None:
                             g2[ziel]["basis"][c] = b
                             werte[(n, "gain/%d" % k)] = b + self.versatz(g2[ziel], c)
@@ -452,11 +561,15 @@ class Regie:
             for g in g2.values():
                 if g["eq_benutzt"]:
                     werte.update(self._eq_werte(g))
-            self._merken(werte, "Gruppen %s" % time.monotonic())     # erst jetzt sind alle Werte bekannt
+            self._merken(
+                werte, "Gruppen %s" % time.monotonic()
+            )  # erst jetzt sind alle Werte bekannt
             self.gruppen = g2
             f = self._soll(werte)
             self._gruppen_speichern()
-            self.notiz("Gruppen: " + ", ".join("%s (%d)" % (n, len(g["kanaele"])) for n, g in g2.items()))
+            self.notiz(
+                "Gruppen: " + ", ".join("%s (%d)" % (n, len(g["kanaele"])) for n, g in g2.items())
+            )
         return "; ".join(f) or None
 
     def preset_gewechselt(self, a):
@@ -469,7 +582,9 @@ class Regie:
                 for e in l:
                     e["werte"] = {k: w for k, w in e["werte"].items() if k[0] != n}
                     for g in e["gruppen"].values():
-                        g["basis"] = {c: b for c, b in g["basis"].items() if not c.startswith(n + "/")}
+                        g["basis"] = {
+                            c: b for c, b in g["basis"].items() if not c.startswith(n + "/")
+                        }
             self.notiz("%s: anderes Preset geladen (%s)" % (a.anzeige(), a.preset))
 
     def nachsenden(self):
@@ -488,7 +603,10 @@ class Regie:
 
     def alles_zurueck(self):
         with self.schloss:
-            self._merken([(n, p) for n, a in self.amps.items() for p in a.start], "Alles zurückstellen %s" % time.monotonic())
+            self._merken(
+                [(n, p) for n, a in self.amps.items() for p in a.start],
+                "Alles zurückstellen %s" % time.monotonic(),
+            )
             for a in self.amps.values():
                 a.zurueck()
             self.gruppen = {n: self.neue(g["kanaele"]) for n, g in self.gruppen.items()}
@@ -504,8 +622,18 @@ class Regie:
             pfad = os.path.join(self.pfad_staende, n + ".json")
             if os.path.exists(pfad):
                 return "Diesen Namen gibt es schon"
-            d = {"zeit": time.strftime("%Y-%m-%d %H:%M"), "gruppen": self.gruppen,
-                 "amps": {k: {"preset": a.preset, "werte": {p: w for p, w in a.ist.items()}, "physisch": a.band_karte()} for k, a in self.amps.items()}}
+            d = {
+                "zeit": time.strftime("%Y-%m-%d %H:%M"),
+                "gruppen": self.gruppen,
+                "amps": {
+                    k: {
+                        "preset": a.preset,
+                        "werte": {p: w for p, w in a.ist.items()},
+                        "physisch": a.band_karte(),
+                    }
+                    for k, a in self.amps.items()
+                },
+            }
             with open(pfad, "w", encoding="utf-8") as f:
                 json.dump(d, f, ensure_ascii=False, indent=1)
             self.notiz("Stand gespeichert: " + n)
@@ -531,11 +659,16 @@ class Regie:
                 zeilen.append("%s ist nicht verbunden" % n)
                 continue
             if ohne_m(a.preset) != ohne_m(x["preset"]) or a.band_karte() != x["physisch"]:
-                zeilen.append("%s: Preset war %s, jetzt %s. Wird ausgelassen" % (a.anzeige(), x["preset"], a.preset))
+                zeilen.append(
+                    "%s: Preset war %s, jetzt %s. Wird ausgelassen"
+                    % (a.anzeige(), x["preset"], a.preset)
+                )
                 continue
             for p, soll in x["werte"].items():
                 if p in a.ist and not a.gleich(p, a.ist[p], soll):
-                    zeilen.append("%s %s: %g → %g" % (a.anzeige(), p, round(a.ist[p], 2), round(soll, 2)))
+                    zeilen.append(
+                        "%s %s: %g → %g" % (a.anzeige(), p, round(a.ist[p], 2), round(soll, 2))
+                    )
                     w[(n, p)] = soll
         return zeilen, w, d
 
@@ -551,5 +684,12 @@ class Regie:
 
     def stand(self):
         with self.schloss:
-            return {"gruppen": copy.deepcopy(self.gruppen), "log": self.log[-30:], "zurueck": len(self.zurueck_liste), "vor": len(self.vor_liste),
-                    "staende": self.staende(), "sperre": self.sperre, "alles_stumm": self.offen_vorher is not None}
+            return {
+                "gruppen": copy.deepcopy(self.gruppen),
+                "log": self.log[-30:],
+                "zurueck": len(self.zurueck_liste),
+                "vor": len(self.vor_liste),
+                "staende": self.staende(),
+                "sperre": self.sperre,
+                "alles_stumm": self.offen_vorher is not None,
+            }

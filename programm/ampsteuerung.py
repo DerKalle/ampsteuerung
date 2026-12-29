@@ -22,25 +22,26 @@
 Python 3.8 oder neuer, keine Zusatzpakete. CVR-Software und IntelliDrive muessen zu sein. Beendet wird in der Oberflaeche.
 Eigene Daten (Gruppen, Messwerte, Sicherungen, Passwort) liegen im Ordner daten.
 """
+
 import argparse
 import base64
 import hashlib
 import hmac
 import http.server
+import io
 import json
 import os
 import re
+import secrets
 import signal
 import socket
 import sys
-import secrets
 import threading
 import time
 import traceback
 import urllib.parse
 import urllib.request
 import webbrowser
-import io
 import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -52,7 +53,9 @@ from regie import Regie
 
 VERSION = "3.1"
 HIER = os.path.dirname(os.path.abspath(__file__))
-ORT = os.environ.get("AMPSTEUERUNG_DATEN") or HIER          # eigener Ordner fuer Daten und Presets, wenn der Programmordner schreibgeschuetzt ist (NixOS)
+ORT = (
+    os.environ.get("AMPSTEUERUNG_DATEN") or HIER
+)  # eigener Ordner fuer Daten und Presets, wenn der Programmordner schreibgeschuetzt ist (NixOS)
 DATEN = os.path.join(ORT, "daten")
 BIB = os.path.join(ORT, "bibliothek")
 MESS = os.path.join(DATEN, "messungen")
@@ -85,6 +88,7 @@ class Auftrag:
                 traceback.print_exc()
                 s["fehler"] = "Unerwarteter Fehler: %s" % (str(x) or type(x).__name__)
             s["fertig"] = True
+
         threading.Thread(target=lauf, daemon=True).start()
         return {"nr": self.nr}
 
@@ -106,7 +110,14 @@ def liste(ordner):
         for d in ds:
             if d.lower().endswith(ENDUNG):
                 p = os.path.join(w, d)
-                r.append({"pfad": os.path.relpath(p, ordner).replace(os.sep, "/"), "zeit": time.strftime("%d.%m.%Y %H:%M", time.localtime(os.path.getmtime(p)))})
+                r.append(
+                    {
+                        "pfad": os.path.relpath(p, ordner).replace(os.sep, "/"),
+                        "zeit": time.strftime(
+                            "%d.%m.%Y %H:%M", time.localtime(os.path.getmtime(p))
+                        ),
+                    }
+                )
     return sorted(r, key=lambda x: x["pfad"].lower())
 
 
@@ -194,6 +205,7 @@ def messungen():
 
 class Zugang:
     """Ein Passwort fuer Techniker, sonst nichts. Ohne Passwort ist alles offen. Vergessen: Datei daten/zugang.json loeschen."""
+
     DATEI = os.path.join(DATEN, "zugang.json")
     DAUER = 12 * 3600
 
@@ -216,8 +228,12 @@ class Zugang:
     def anmelden(self, pw):
         with self.lock:
             if time.time() < self.bis:
-                raise F.Fehler("Zu viele Versuche. Bitte %d Sekunden warten." % (self.bis - time.time() + 1))
-            if self.hash is None or not hmac.compare_digest(self._rechnen(pw, self.salz), self.hash):
+                raise F.Fehler(
+                    "Zu viele Versuche. Bitte %d Sekunden warten." % (self.bis - time.time() + 1)
+                )
+            if self.hash is None or not hmac.compare_digest(
+                self._rechnen(pw, self.salz), self.hash
+            ):
                 self.fehl += 1
                 self.bis = time.time() + (30 if self.fehl % 5 == 0 else 1)
                 raise F.Fehler("Das Passwort stimmt nicht")
@@ -258,6 +274,7 @@ LIVE = {"x": None, "lock": threading.Lock()}
 
 class Anlage:
     """Alle Amps, dauernd beobachtet. Neue werden von selbst gefunden, bekannte gemerkt, damit ein fehlender auffaellt."""
+
     DATEI = os.path.join(DATEN, "anlage.json")
 
     def __init__(self, test=None):
@@ -269,7 +286,9 @@ class Anlage:
         self.lauscher, self.t0 = None, time.time()
         if G.PORTS["ansage"]:
             self.lauscher = N.Lauscher()
-            G.L.suchen = self.lauscher.suchen                        # auch Setup und Dauerverbindung nehmen den gemeinsamen Zuhoerer
+            G.L.suchen = (
+                self.lauscher.suchen
+            )  # auch Setup und Dauerverbindung nehmen den gemeinsamen Zuhoerer
 
     def liste(self):
         return self.amps
@@ -297,7 +316,11 @@ class Anlage:
         return next((a for a in self.amps if a.typ == typ and a.ip == ip), None)
 
     def merken(self):
-        d = [{"typ": a.typ, "ip": a.ip, "name": a.name if a.name != "?" else a.name_alt} for a in self.amps if a.letzte or a.name_alt != "?" or getattr(a, "von_hand", False)]
+        d = [
+            {"typ": a.typ, "ip": a.ip, "name": a.name if a.name != "?" else a.name_alt}
+            for a in self.amps
+            if a.letzte or a.name_alt != "?" or getattr(a, "von_hand", False)
+        ]
         if d != getattr(self, "gemerkt", None):
             schreiben(self.DATEI, json.dumps(d, ensure_ascii=False, indent=1).encode())
             self.gemerkt = d
@@ -312,8 +335,14 @@ class Anlage:
             pass
         for t, ip in fest:
             self.dazu(t, ip)
-        for f in ((L.cvr_lauf, (lambda: [a for a in self.amps if a.typ == "CVR"], self.zugang, self.halt)),
-                  (L.aufzeichnen, (self.liste, self.regie, DATEN, self.halt)), (self._suchlauf, ())):
+        for f in (
+            (
+                L.cvr_lauf,
+                (lambda: [a for a in self.amps if a.typ == "CVR"], self.zugang, self.halt),
+            ),
+            (L.aufzeichnen, (self.liste, self.regie, DATEN, self.halt)),
+            (self._suchlauf, ()),
+        ):
             threading.Thread(target=f[0], args=f[1], daemon=True).start()
 
     einzeln = 0
@@ -333,7 +362,7 @@ class Anlage:
                 if G.PORTS["ansage"]:
                     da = G.C.suchen(self.zugang(), 1.2)
                     if not da and not any(a.typ == "CVR" for a in self.amps) and self.einzeln < 5:
-                        self.einzeln += 1                        # Rundruf kommt nicht durch: jede Adresse einzeln fragen (REVIEW R-73)
+                        self.einzeln += 1  # Rundruf kommt nicht durch: jede Adresse einzeln fragen (REVIEW R-73)
                         da = G.C.einzeln_suchen(self.zugang())
                     for ip, x in da.items():
                         self.dazu("CVR", ip, x.get("name") or "?")
@@ -367,8 +396,22 @@ class Anlage:
                 else:
                     a.eigen = None
             r.append(x)
-        return {"version": VERSION, "amps": r, "regie": self.regie.stand(), "sucht": self.sucht, "fehler": self.fehler, "ohne_ipd": bool(self.lauscher and not self.lauscher.da and time.time() - self.t0 > 15 and not any(a.typ == "IPD" and a.letzte for a in self.amps)),
-                "auftrag": {k: AUFTRAG.stand.get(k) for k in ("fertig", "text", "anteil")}, "adresse": ADRESSE, "netz": FREIGABE.s is not None}
+        return {
+            "version": VERSION,
+            "amps": r,
+            "regie": self.regie.stand(),
+            "sucht": self.sucht,
+            "fehler": self.fehler,
+            "ohne_ipd": bool(
+                self.lauscher
+                and not self.lauscher.da
+                and time.time() - self.t0 > 15
+                and not any(a.typ == "IPD" and a.letzte for a in self.amps)
+            ),
+            "auftrag": {k: AUFTRAG.stand.get(k) for k in ("fertig", "text", "anteil")},
+            "adresse": ADRESSE,
+            "netz": FREIGABE.s is not None,
+        }
 
     def schluss(self, zurueck):
         """Verbindungen sauber trennen. zurueck: alles, was hier verstellt wurde, vorher auf den Anfang."""
@@ -380,12 +423,16 @@ class Anlage:
                 if a.vorb:
                     a.befehl = 5
                     while a.vorb:
-                        time.sleep(.05)
+                        time.sleep(0.05)
                 a.zurueck()
             t = time.time() + 15
             while time.time() < t and any(a.offen() for a in self.amps):
-                time.sleep(.1)
-            offen = [a.anzeige() for a in self.amps if a.start and (a.stand()["warten"] or a.stand()["fehler"])]
+                time.sleep(0.1)
+            offen = [
+                a.anzeige()
+                for a in self.amps
+                if a.start and (a.stand()["warten"] or a.stand()["fehler"])
+            ]
         self.regie.schreiben(True)
         self.merken()
         self.halt.set()
@@ -401,33 +448,54 @@ class Anlage:
 ANLAGE = None
 ADRESSE = []
 # Was ein Auftrag im Amp hinterlaesst: nur gelesen, Ausgaenge danach stumm, oder ein anderes Preset
-ART = {"dokument": "lesen", "namen": "lesen", "geraet": "lesen", "strom": "mute", "sichern": "mute", "laden": "preset", "uebertragen": "preset", "speichern": "preset", "zurueck": "mute"}
+ART = {
+    "dokument": "lesen",
+    "namen": "lesen",
+    "geraet": "lesen",
+    "strom": "mute",
+    "sichern": "mute",
+    "laden": "preset",
+    "uebertragen": "preset",
+    "speichern": "preset",
+    "zurueck": "mute",
+}
 
 
 def am_amp(typ, ip, was, m, **p):
     """Auftrag des Setups an einem Amp. Die Beobachtung dieses Amps pausiert so lange, alle anderen laufen weiter."""
-    name = was if isinstance(was, str) else {"amp_sichern": "sichern", "amp_zurueck": "zurueck"}[was.__name__]
+    name = (
+        was
+        if isinstance(was, str)
+        else {"amp_sichern": "sichern", "amp_zurueck": "zurueck"}[was.__name__]
+    )
     art = "lesen" if name == "strom" and p.get("an") is None else ART[name]
     a = ANLAGE.finde(typ, ip)
     if not a:
         return G.ausfuehren(typ, ip, was, m, **p)
     mute = dict(a.vor_standby or a.mute_danach()) if name == "strom" and p.get("an") else None
     if name == "strom" and p.get("an") is False and not a.standby:
-        a.vor_mute = {q: a.soll.get(q, w) for q, w in a.ist.items() if q.startswith("mute") and w is not None}
+        a.vor_mute = {
+            q: a.soll.get(q, w) for q, w in a.ist.items() if q.startswith("mute") and w is not None
+        }
     try:
         with a.leihen(art):
             r = G.ausfuehren(typ, ip, was, m, **p)
             if name == "geraet" and p.get("name") is not None:
                 a.name = a.name_alt = r["name"]
             if name == "uebertragen":
-                a.eigen = [None, str((p.get("d") or {}).get("name") or "")]     # die CVR nennt weiter den alten Platz
+                a.eigen = [
+                    None,
+                    str((p.get("d") or {}).get("name") or ""),
+                ]  # die CVR nennt weiter den alten Platz
             elif ART[name] == "preset":
                 a.eigen = None
     except RuntimeError as f:
         raise G.Fehler(str(f))
     if name == "dokument" and getattr(a, "eigen", None) and a.eigen[1]:
-        r["name"] = a.eigen[1]                               # vom PC uebertragen: der Amp nennt weiter den alten Platz
-    if mute is not None:                                     # jetzt oeffnen, was vorher offen war; das Senden mit Ruecklesen macht die Beobachtung
+        r["name"] = a.eigen[1]  # vom PC uebertragen: der Amp nennt weiter den alten Platz
+    if (
+        mute is not None
+    ):  # jetzt oeffnen, was vorher offen war; das Senden mit Ruecklesen macht die Beobachtung
         with a.schloss:
             r["auf"] = sorted(int(q[5:]) + 1 for q, w in mute.items() if not w)
             for q, w in mute.items():
@@ -435,8 +503,27 @@ def am_amp(typ, ip, was, m, **p):
                     a.soll[q], a.versuche[q] = 0, 0
             a.vor_mute = None
     if art != "lesen":
-        ANLAGE.regie.notiz("%s: %s" % (a.anzeige(), {"strom": "eingeschaltet" + (", offen: " + ", ".join(map(str, r.get("auf") or [])) if r.get("auf") else ", alles stumm") if p.get("an") else "Standby", "sichern": "ganz gesichert, danach stumm", "laden": "Platz %s geladen" % p.get("platz"),
-                           "uebertragen": "Preset übertragen", "speichern": "Platz %s gespeichert" % p.get("platz"), "zurueck": "Sicherung zurückgespielt"}[name]))
+        ANLAGE.regie.notiz(
+            "%s: %s"
+            % (
+                a.anzeige(),
+                {
+                    "strom": "eingeschaltet"
+                    + (
+                        ", offen: " + ", ".join(map(str, r.get("auf") or []))
+                        if r.get("auf")
+                        else ", alles stumm"
+                    )
+                    if p.get("an")
+                    else "Standby",
+                    "sichern": "ganz gesichert, danach stumm",
+                    "laden": "Platz %s geladen" % p.get("platz"),
+                    "uebertragen": "Preset übertragen",
+                    "speichern": "Platz %s gespeichert" % p.get("platz"),
+                    "zurueck": "Sicherung zurückgespielt",
+                }[name],
+            )
+        )
     return r
 
 
@@ -461,18 +548,48 @@ def bedienen(weg, d):
             return "Die CVR schaltet über einen Auftrag"
         a.befehl = 5 if d.get("an") else 4
         return None
-    return {"/gruppe/eq": lambda: R.eq(d["gruppe"], d), "/gruppe/gain": lambda: R.gain(d["gruppe"], d["wert"]), "/gruppe/balance": lambda: R.balance(d["gruppe"], d["wert"]),
-            "/gruppe/eingang": lambda: R.eingang_ein(d["gruppe"]), "/gruppe/mute": lambda: R.mute(d["gruppe"], bool(d["an"])), "/gruppen": lambda: R.gruppen_setzen(d["gruppen"]), "/sperre": lambda: R.sperren(bool(d["an"])),
-            "/nachsenden": R.nachsenden, "/undo": R.undo, "/redo": lambda: R.undo(True), "/alles/stumm": lambda: R.alle_stumm(bool(d["an"])),
-            "/stand/speichern": lambda: R.stand_speichern(d["name"]), "/stand/laden": lambda: R.stand_laden(d["name"]), "/zurueck": R.alles_zurueck}[weg]()
+    return {
+        "/gruppe/eq": lambda: R.eq(d["gruppe"], d),
+        "/gruppe/gain": lambda: R.gain(d["gruppe"], d["wert"]),
+        "/gruppe/balance": lambda: R.balance(d["gruppe"], d["wert"]),
+        "/gruppe/eingang": lambda: R.eingang_ein(d["gruppe"]),
+        "/gruppe/mute": lambda: R.mute(d["gruppe"], bool(d["an"])),
+        "/gruppen": lambda: R.gruppen_setzen(d["gruppen"]),
+        "/sperre": lambda: R.sperren(bool(d["an"])),
+        "/nachsenden": R.nachsenden,
+        "/undo": R.undo,
+        "/redo": lambda: R.undo(True),
+        "/alles/stumm": lambda: R.alle_stumm(bool(d["an"])),
+        "/stand/speichern": lambda: R.stand_speichern(d["name"]),
+        "/stand/laden": lambda: R.stand_laden(d["name"]),
+        "/zurueck": R.alles_zurueck,
+    }[weg]()
 
 
-BEDIENEN = {"/setzen", "/power", "/anlage/weg", "/gruppe/eq", "/gruppe/gain", "/gruppe/balance", "/gruppe/mute", "/gruppe/eingang", "/gruppen", "/sperre", "/nachsenden", "/undo", "/redo", "/alles/stumm",
-            "/stand/speichern", "/stand/laden", "/zurueck"}
+BEDIENEN = {
+    "/setzen",
+    "/power",
+    "/anlage/weg",
+    "/gruppe/eq",
+    "/gruppe/gain",
+    "/gruppe/balance",
+    "/gruppe/mute",
+    "/gruppe/eingang",
+    "/gruppen",
+    "/sperre",
+    "/nachsenden",
+    "/undo",
+    "/redo",
+    "/alles/stumm",
+    "/stand/speichern",
+    "/stand/laden",
+    "/zurueck",
+}
 
 
 class Freigabe:
     """Zweite Tuer fuer Handys und andere Rechner, ein- und ausschaltbar im Betrieb."""
+
     DATEI = os.path.join(DATEN, "einstellungen.json")
 
     def __init__(self):
@@ -511,7 +628,11 @@ def eigene_adressen(port):
             r.append(ip)
     except OSError:
         pass
-    for ziel in ("10.255.255.255", "192.168.255.255", "169.254.255.255"):     # sendet nichts, zeigt nur den eigenen Anschluss (Linux)
+    for ziel in (
+        "10.255.255.255",
+        "192.168.255.255",
+        "169.254.255.255",
+    ):  # sendet nichts, zeigt nur den eigenen Anschluss (Linux)
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         try:
             s.connect((ziel, 1))
@@ -532,7 +653,7 @@ def live_doc():
     a = ANLAGE.finde("CVR", r["ip"])
     if a:
         r["name"], q = a.name if a.name != "?" else "", getattr(a, "eigen", None)
-        if q and q[1]:                                       # vom PC uebertragen: der Amp nennt weiter den alten Platz
+        if q and q[1]:  # vom PC uebertragen: der Amp nennt weiter den alten Platz
             r["doc"], r["anfang"] = {**r["doc"], "name": q[1]}, {**r["anfang"], "name": q[1]}
     return r
 
@@ -586,7 +707,7 @@ def tun(weg, d):
         t, ip = amp_ziel(d)
         ANLAGE.dazu(t, ip)
         ANLAGE.finde(t, ip).von_hand = True
-        ANLAGE.merken()                                      # sofort, nicht erst beim naechsten Suchlauf
+        ANLAGE.merken()  # sofort, nicht erst beim naechsten Suchlauf
         return {"ok": True}
     if weg == "/bib/einlesen":
         return bib_einlesen(base64.b64decode(d["daten"]))
@@ -605,8 +726,13 @@ def tun(weg, d):
                 alt = json.load(f)
             if not d.get("ersetzen"):
                 return {"vorhanden": n, "fassungen": sorted(alt.get("fassungen", {}))}
-        x, h = F.box_bauen(n, d["amp"], d["daten"], alt, d.get("messung"), d.get("notiz"), von_hand=True), ""
-        if d["amp"] == "CVR":                     # die CVR-Fassung fuehrt, der IPD wird daraus berechnet
+        x, h = (
+            F.box_bauen(
+                n, d["amp"], d["daten"], alt, d.get("messung"), d.get("notiz"), von_hand=True
+            ),
+            "",
+        )
+        if d["amp"] == "CVR":  # die CVR-Fassung fuehrt, der IPD wird daraus berechnet
             if x["fassungen"].get("IPD", {}).get("von_hand"):
                 h = "Die IPD-Fassung wurde von Hand geändert und bleibt, bitte vergleichen"
             else:
@@ -620,16 +746,25 @@ def tun(weg, d):
         p = pfad(n + ".json", MESS)
         if os.path.exists(p) and not d.get("ersetzen"):
             return {"vorhanden": n}
-        m = F.messung_bauen(n, d["teile"], d.get("amp", ""), d.get("abstand_cm") or 0, str(d.get("notiz", ""))[:500], d.get("zeitreferenz"))
+        m = F.messung_bauen(
+            n,
+            d["teile"],
+            d.get("amp", ""),
+            d.get("abstand_cm") or 0,
+            str(d.get("notiz", ""))[:500],
+            d.get("zeitreferenz"),
+        )
         schreiben(p, json.dumps(m, ensure_ascii=False).encode())
         return {"gespeichert": n, "punkte": len(m["punkte"])}
     if weg == "/messung/loeschen":
         p = pfad(dateiname(d["box"]) + ".json", MESS)
-        os.replace(p, p + ".alt")                 # nicht vernichten, nur ausblenden
+        os.replace(p, p + ".alt")  # nicht vernichten, nur ausblenden
         return {"ok": True}
     if weg in ("/speichern", "/bib/speichern"):
         if "teil" in d:
-            b = F.eigen_schreiben({"teil": d["teil"], "amp": d["amp"], "name": d["name"], "daten": d["daten"]})
+            b = F.eigen_schreiben(
+                {"teil": d["teil"], "amp": d["amp"], "name": d["name"], "daten": d["daten"]}
+            )
             F.eigen_lesen(b)
             e = "json"
         else:
@@ -644,7 +779,9 @@ def tun(weg, d):
         return {"gespeichert": "Eigene/" + n}
     if weg == "/neu":
         amp = d["amp"]
-        with open(os.path.join(HIER, "vorlage.sd" if amp == "CVR" else "vorlage.icpreset"), "rb") as f:
+        with open(
+            os.path.join(HIER, "vorlage.sd" if amp == "CVR" else "vorlage.icpreset"), "rb"
+        ) as f:
             x = F.cvr_lesen(f.read(), "Neu") if amp == "CVR" else F.ic_lesen(f.read(), "Neu")
         if amp == "CVR":
             x["kanaele"] = [F.neutral() for _ in range(4)]
@@ -660,18 +797,33 @@ def tun(weg, d):
         return {"kanal": k, "hinweise": h}
     if weg == "/pruefen":
         x = d["preset"]
-        [F.cvr_werte(k, i) for i, k in enumerate(x["kanaele"])] if x["amp"] == "CVR" else F.ipd_roh(x)
+        [F.cvr_werte(k, i) for i, k in enumerate(x["kanaele"])] if x["amp"] == "CVR" else F.ipd_roh(
+            x
+        )
         return {"ok": True}
     if weg.startswith("/live/"):
         return live_tun(weg, d)
     if weg.startswith("/amp/") and live() and live().ip == d.get("ip"):
         raise F.Fehler("Dieser Amp ist gerade live im Setup. Bitte erst Live beenden.")
     if weg == "/amps":
+
         def suche(m):
-            m("Suche Amps im Netz", .3)
+            m("Suche Amps im Netz", 0.3)
             ANLAGE.einzeln = 0
             ANLAGE.suchen()
-            return {"amps": [{"amp": a.typ, "ip": a.ip, "name": a.name if a.name != "?" else a.name_alt.replace("?", "")} for a in ANLAGE.amps if a.letzte] + ([{"fehler": ANLAGE.fehler}] if ANLAGE.fehler else [])}
+            return {
+                "amps": [
+                    {
+                        "amp": a.typ,
+                        "ip": a.ip,
+                        "name": a.name if a.name != "?" else a.name_alt.replace("?", ""),
+                    }
+                    for a in ANLAGE.amps
+                    if a.letzte
+                ]
+                + ([{"fehler": ANLAGE.fehler}] if ANLAGE.fehler else [])
+            }
+
         return AUFTRAG.start(suche)
     if weg.startswith("/amp/"):
         t, ip = amp_ziel(d)
@@ -682,31 +834,67 @@ def tun(weg, d):
             return AUFTRAG.start(lambda m: {"namen": am_amp(t, ip, "namen", m)})
         if was == "platz":
             n = int(d["platz"])
-            return AUFTRAG.start(lambda m: {"preset": am_amp(t, ip, "laden", m, platz=n, mute="stumm")})
+            return AUFTRAG.start(
+                lambda m: {"preset": am_amp(t, ip, "laden", m, platz=n, mute="stumm")}
+            )
         if was == "strom":
-            return AUFTRAG.start(lambda m: am_amp(t, ip, "strom", m, an=None if d.get("an") is None else bool(d["an"])))
+            return AUFTRAG.start(
+                lambda m: am_amp(
+                    t, ip, "strom", m, an=None if d.get("an") is None else bool(d["an"])
+                )
+            )
         if was == "geraet":
-            return AUFTRAG.start(lambda m: am_amp(t, ip, "geraet", m, name=d.get("name"), sperre=d.get("sperre")))
+            return AUFTRAG.start(
+                lambda m: am_amp(t, ip, "geraet", m, name=d.get("name"), sperre=d.get("sperre"))
+            )
         if was == "sichern":
             return AUFTRAG.start(lambda m: am_amp(t, ip, G.amp_sichern, m, ordner=AMPS))
         if was == "zurueck":
             with open(pfad(d["pfad"]), encoding="utf-8") as f:
                 inhalt = json.load(f)
             wahl = [int(q) for q in d["plaetze"]]
-            if inhalt.get("format") != F.AMPDATEI or not wahl or any(str(q) not in inhalt["plaetze"] for q in wahl):
+            if (
+                inhalt.get("format") != F.AMPDATEI
+                or not wahl
+                or any(str(q) not in inhalt["plaetze"] for q in wahl)
+            ):
                 raise F.Fehler("Bitte Plätze aus der Sicherung wählen")
-            return AUFTRAG.start(lambda m: am_amp(t, ip, G.amp_zurueck, m, inhalt=inhalt, plaetze=wahl))
+            return AUFTRAG.start(
+                lambda m: am_amp(t, ip, G.amp_zurueck, m, inhalt=inhalt, plaetze=wahl)
+            )
         x = d["preset"]
         if x["amp"] != t:
-            raise F.Fehler("Das ist ein %s-Preset, der Amp ist ein %s. Bitte vorher umrechnen." % (x["amp"], t))
+            raise F.Fehler(
+                "Das ist ein %s-Preset, der Amp ist ein %s. Bitte vorher umrechnen." % (x["amp"], t)
+            )
         tun("/pruefen", d)
         if was == "senden":
             if d.get("mute") not in ("vorher", "stumm", "preset"):
                 raise F.Fehler("Mute-Auswahl fehlt")
             return AUFTRAG.start(lambda m: am_amp(t, ip, "uebertragen", m, d=x, mute=d["mute"]))
         if was == "speichern":
-            return AUFTRAG.start(lambda m: am_amp(t, ip, "speichern", m, d=x, platz=int(d["platz"]), name=str(d["name"]), ueberschreiben=d.get("ueberschreiben")))
+            return AUFTRAG.start(
+                lambda m: am_amp(
+                    t,
+                    ip,
+                    "speichern",
+                    m,
+                    d=x,
+                    platz=int(d["platz"]),
+                    name=str(d["name"]),
+                    ueberschreiben=d.get("ueberschreiben"),
+                )
+            )
     raise F.Fehler("unbekannter Befehl")
+
+
+# Styles and scripts of the user interface. Fixed list, so no request can reach other files.
+UI_FILES = {
+    "/ui/console.css": "text/css",
+    "/ui/console.js": "text/javascript",
+    "/ui/setup.css": "text/css",
+    "/ui/setup.js": "text/javascript",
+}
 
 
 class Seite(http.server.BaseHTTPRequestHandler):
@@ -718,10 +906,19 @@ class Seite(http.server.BaseHTTPRequestHandler):
     def antwort(self, code, b, typ="application/json", marke=None):
         b = b if isinstance(b, bytes) else json.dumps(b, ensure_ascii=False).encode()
         self.send_response(code)
-        for k, v in (("Content-Type", typ + "; charset=utf-8"), ("Content-Length", str(len(b))), ("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff")):
+        for k, v in (
+            ("Content-Type", typ + "; charset=utf-8"),
+            ("Content-Length", str(len(b))),
+            ("Cache-Control", "no-store"),
+            ("X-Content-Type-Options", "nosniff"),
+        ):
             self.send_header(k, v)
         if marke is not None:
-            self.send_header("Set-Cookie", "technik=%s; HttpOnly; SameSite=Strict; Path=/; Max-Age=%d" % (marke, Zugang.DAUER if marke else 0))
+            self.send_header(
+                "Set-Cookie",
+                "technik=%s; HttpOnly; SameSite=Strict; Path=/; Max-Age=%d"
+                % (marke, Zugang.DAUER if marke else 0),
+            )
         self.end_headers()
         self.wfile.write(b)
 
@@ -734,8 +931,14 @@ class Seite(http.server.BaseHTTPRequestHandler):
         if w == "/wer":
             return self.antwort(200, {"programm": "Ampsteuerung", "version": VERSION})
         if w == "/zugang":
-            return self.antwort(200, {"passwort": ZUGANG.hash is not None, "frei": ZUGANG.frei(self.marke())})
-        if w not in ("/", "/setup", "/favicon.ico") and not ZUGANG.frei(self.marke()):
+            return self.antwort(
+                200, {"passwort": ZUGANG.hash is not None, "frei": ZUGANG.frei(self.marke())}
+            )
+        if (
+            w not in ("/", "/setup", "/favicon.ico")
+            and w not in UI_FILES
+            and not ZUGANG.frei(self.marke())
+        ):
             return self.antwort(401, {"fehler": "Gesperrt. Bitte als Techniker anmelden."})
         if w == "/":
             with open(os.path.join(HIER, "index.html"), "rb") as f:
@@ -743,6 +946,9 @@ class Seite(http.server.BaseHTTPRequestHandler):
         if w == "/setup":
             with open(os.path.join(HIER, "setup.html"), "rb") as f:
                 return self.antwort(200, f.read(), "text/html")
+        if w in UI_FILES:
+            with open(os.path.join(HIER, *w.split("/")), "rb") as f:
+                return self.antwort(200, f.read(), UI_FILES[w])
         if w == "/stand":
             return self.antwort(200, ANLAGE.stand())
         if w == "/verlauf":
@@ -750,7 +956,14 @@ class Seite(http.server.BaseHTTPRequestHandler):
             a = next((a for a in ANLAGE.amps if "%s %s" % (a.typ, a.ip) == q), None)
             return self.antwort(200, {"punkte": list(a.verlauf)} if a else {"punkte": []})
         if w == "/dateien":
-            return self.antwort(200, [{"name": n, "kb": round(os.path.getsize(os.path.join(DATEN, n)) / 1024)} for n in sorted(os.listdir(DATEN), reverse=True) if n.endswith(".csv")])
+            return self.antwort(
+                200,
+                [
+                    {"name": n, "kb": round(os.path.getsize(os.path.join(DATEN, n)) / 1024)}
+                    for n in sorted(os.listdir(DATEN), reverse=True)
+                    if n.endswith(".csv")
+                ],
+            )
         if w.startswith("/datei/"):
             n = os.path.basename(urllib.parse.unquote(w[7:]))
             p = os.path.join(DATEN, n)
@@ -759,7 +972,14 @@ class Seite(http.server.BaseHTTPRequestHandler):
             with open(p, "rb") as f:
                 return self.antwort(200, f.read(), "text/csv")
         if w == "/bib":
-            return self.antwort(200, {"version": VERSION, "dateien": liste(BIB), "sicherungen": liste(G.SICHER)[::-1][:60]})
+            return self.antwort(
+                200,
+                {
+                    "version": VERSION,
+                    "dateien": liste(BIB),
+                    "sicherungen": liste(G.SICHER)[::-1][:60],
+                },
+            )
         if w == "/bibliothek.zip":
             return self.antwort(200, bib_packen(), "application/zip")
         if w == "/live":
@@ -775,23 +995,29 @@ class Seite(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         n = int(self.headers.get("Content-Length") or 0)
         b = self.rfile.read(min(n, 4_000_000))
-        if self.headers.get("X-Amp") != "1" or n > 4_000_000:         # fremde Webseiten koennen diesen Kopf nicht senden
+        if (
+            self.headers.get("X-Amp") != "1" or n > 4_000_000
+        ):  # fremde Webseiten koennen diesen Kopf nicht senden
             self.close_connection = True
             return self.antwort(403, {"fehler": "nicht erlaubt"})
         try:
             if self.path == "/anmelden":
-                return self.antwort(200, {"ok": True}, marke=ZUGANG.anmelden(str(json.loads(b)["passwort"])))
+                return self.antwort(
+                    200, {"ok": True}, marke=ZUGANG.anmelden(str(json.loads(b)["passwort"]))
+                )
             if not ZUGANG.frei(self.marke()):
                 return self.antwort(401, {"fehler": "Gesperrt. Bitte als Techniker anmelden."})
             if self.path == "/abmelden":
                 ZUGANG.abmelden(self.marke())
                 return self.antwort(200, {"ok": True}, marke="")
             if self.path == "/passwort":
-                return self.antwort(200, {"ok": True}, marke=ZUGANG.setzen(str(json.loads(b)["neu"])))
+                return self.antwort(
+                    200, {"ok": True}, marke=ZUGANG.setzen(str(json.loads(b)["neu"]))
+                )
             if self.path == "/ende":
                 offen = ANLAGE.schluss(bool(json.loads(b).get("zurueck")))
                 self.antwort(200, {"ok": True, "offen": offen})
-                threading.Timer(.3, ENDE.set).start()
+                threading.Timer(0.3, ENDE.set).start()
                 return
             self.antwort(200, tun(self.path, json.loads(b)))
         except (F.Fehler, G.Fehler) as x:
@@ -819,13 +1045,15 @@ def main():
     ap.add_argument("--netz", action="store_true")
     ap.add_argument("--port", type=int, default=8770)
     ap.add_argument("--kein-browser", action="store_true")
-    ap.add_argument("--test", help=argparse.SUPPRESS)          # "ipdport,pcport,cvrport" fuer den Simulator
+    ap.add_argument("--test", help=argparse.SUPPRESS)  # "ipdport,pcport,cvrport" fuer den Simulator
     a = ap.parse_args()
     os.makedirs(DATEN, exist_ok=True)
-    if sys.stdout is None or sys.stderr is None:               # Start ohne Fenster: Meldungen in eine Datei
-        sys.stdout = sys.stderr = open(os.path.join(DATEN, "programm.log"), "a", encoding="utf-8", buffering=1)
+    if sys.stdout is None or sys.stderr is None:  # Start ohne Fenster: Meldungen in eine Datei
+        sys.stdout = sys.stderr = open(
+            os.path.join(DATEN, "programm.log"), "a", encoding="utf-8", buffering=1
+        )
     seite = "http://localhost:%d" % a.port
-    if laeuft_schon(a.port):                                   # zweiter Start: einfach die Oberflaeche zeigen
+    if laeuft_schon(a.port):  # zweiter Start: einfach die Oberflaeche zeigen
         print("Laeuft schon:", seite)
         if not a.kein_browser:
             webbrowser.open(seite)
@@ -833,7 +1061,7 @@ def main():
     if a.test:
         t = [int(x) for x in a.test.split(",")]
         G.PORTS.update(ipd=t[0], pc=t[1], cvr=t[2], ansage=False)
-        G.PAUSE.update(ipd=.05, cvr=.05)
+        G.PAUSE.update(ipd=0.05, cvr=0.05)
     for o in (os.path.join(BIB, "Eigene"), MESS):
         os.makedirs(o, exist_ok=True)
     try:
@@ -852,14 +1080,16 @@ def main():
         except F.Fehler as f:
             print(f)
     if not a.kein_browser:
-        threading.Timer(.5, webbrowser.open, (seite,)).start()
+        threading.Timer(0.5, webbrowser.open, (seite,)).start()
     for n in ("SIGINT", "SIGTERM", "SIGBREAK"):
-        if hasattr(signal, n) and threading.current_thread() is threading.main_thread():     # in der Android-App laeuft es in einem Nebenfaden
+        if (
+            hasattr(signal, n) and threading.current_thread() is threading.main_thread()
+        ):  # in der Android-App laeuft es in einem Nebenfaden
             signal.signal(getattr(signal, n), lambda *_: ENDE.set())
-    while not ENDE.wait(.5):
+    while not ENDE.wait(0.5):
         pass
     if not ANLAGE.halt.is_set():
-        ANLAGE.schluss(False)                                  # von aussen beendet: die Amps behalten ihren Stand
+        ANLAGE.schluss(False)  # von aussen beendet: die Amps behalten ihren Stand
     s.shutdown()
 
 
