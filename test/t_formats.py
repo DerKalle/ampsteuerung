@@ -3,22 +3,12 @@
 
 import copy
 import json
-import os
-import sys
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.environ.get("AMP_PROGRAMM") or os.path.join(HERE, "..", "programm"))
+from checks import check, finish
 
-from ampcontrol.formats import conversion, cvr, ipd, library  # noqa: E402
-from ampcontrol.formats.common import PresetError, read_template  # noqa: E402
-from ampcontrol.formats.files import open_file, save_file  # noqa: E402
-
-counts = {"ok": 0, "failed": 0}
-
-
-def check(name, is_ok, details=""):
-    counts["ok" if is_ok else "failed"] += 1
-    print("ok    " if is_ok else "FEHLER", name, "" if is_ok else str(details)[:400])
+from ampcontrol.formats import conversion, cvr, ipd, library
+from ampcontrol.formats.common import PresetError, read_template
+from ampcontrol.formats.files import open_file, save_file
 
 
 def raises(action, text):
@@ -134,13 +124,14 @@ def test_old_library_files():
     check("updating a box keeps its name", updated["name"] == "B18_80", updated)
 
 
-for test in (
-    test_templates,
-    test_round_trips,
-    test_limits,
-    test_conversion,
-    test_old_library_files,
-):
-    test()
-print("GESAMT", list(counts.values()))
-sys.exit(1 if counts["failed"] else 0)
+def main():
+    test_templates()
+    test_round_trips()
+    test_limits()
+    test_conversion()
+    test_old_library_files()
+    finish()
+
+
+if __name__ == "__main__":
+    main()

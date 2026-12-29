@@ -13,7 +13,7 @@
       version = builtins.head (builtins.match ".*\nVERSION = \"([0-9.]+)\".*"
         (builtins.readFile ./programm/ampsteuerung.py));
 
-      # Ports des Simulators wie in test/lauf.py: ipd, pc, cvr
+      # Ports des Simulators wie in test/program.py: ipd, pc, cvr
       simPorts = "54675,54454,54455";
 
       # Startskripte. `wurzel` ist ein Bash-Ausdruck fuer den Ordner mit programm/ und test/:
@@ -38,7 +38,7 @@
             export PYTHONDONTWRITEBYTECODE=1 AMP_PROGRAMM="$W/programm"
             T=$(mktemp -d -t ampdemo.XXXXXX)
             export AMPSTEUERUNG_DATEN="''${AMPSTEUERUNG_DATEN:-$T}"
-            python3 "$W/test/sim_start.py" ${simPorts} > "$T/sim.log" 2>&1 &
+            python3 "$W/test/start_simulators.py" ${simPorts} > "$T/sim.log" 2>&1 &
             SIM=$!
             trap 'kill "$SIM" 2>/dev/null; rm -rf "$T"' EXIT
             sleep 1
@@ -181,7 +181,7 @@
                 cd "$W/test"
                 if [ $# -eq 0 ]; then
                   # Oberflaechentests brauchen Playwright und /usr/bin/google-chrome
-                  mapfile -t ohne < <(grep -L playwright t_*.py)
+                  mapfile -t ohne < <(grep -L "^from browser" t_*.py)
                   set -- "''${ohne[@]}"
                 fi
                 fehler=0

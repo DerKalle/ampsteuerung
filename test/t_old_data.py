@@ -4,15 +4,21 @@
 import json
 import os
 import signal
-import subprocess
-import sys
 import tempfile
-import time
 
-import lauf
+from checks import PROGRAM_FOLDER, check, finish
+from program import (
+    CVR,
+    IPD,
+    amp,
+    groups,
+    post,
+    start_program,
+    start_simulators,
+    state,
+    wait_until,
+)
 
-CVR = "CVR 127.0.0.1"
-IPD = "IPD 127.0.0.3"
 FLAT = [{"hz": hz, "db": 0.0, "q": 1.4} for hz in (100, 400, 1600, 6400)]
 GROUPS = {"Main": [f"{CVR}/{i}" for i in range(4)], "Delay": [f"{IPD}/0", f"{IPD}/1"]}
 AMPS = [
@@ -58,42 +64,38 @@ def write_old_data(folder):
     write(folder, "bibliothek/Eigene/A.json", preset)
 
 
-def test(folder):
-    os.environ["AMPSTEUERUNG_DATEN"] = folder
-    program = lauf.prog(lauf.Q, fest=False)
-    try:
-        lauf.t("starts", lauf.warte(lambda: len(lauf.st()["amps"]) == 3, 15))
-        lauf.t("connects", lauf.warte(lambda: lauf.amp(CVR)["ist"] and lauf.amp(IPD)["ist"], 25))
-        state = lauf.st()
-        groups = {name: group["kanaele"] for name, group in state["regie"]["gruppen"].items()}
-        lauf.t("groups", groups == GROUPS, groups)
-        names = [amp["name"] for amp in state["amps"]]
-        lauf.t("a missing amplifier keeps its name", names[2] == "Fehlt", names)
-        lauf.t("saved states", state["regie"]["staende"] == ["Soundcheck"], state["regie"])
-        lines = lauf.post("/stand/vergleich", name="Soundcheck")["zeilen"]
-        lauf.t("compare", len(lines) == 2 and "nicht verbunden" in lines[1], lines)
-        lauf.t("load", lauf.post("/stand/laden", name="Soundcheck").get("ok"))
-        answer = lauf.post("/gruppe/gain", gruppe="Main", wert=-3)
-        lauf.t("a group without balance still works", answer.get("ok"), answer)
-        answer = lauf.post("/bib/laden", pfad="Eigene/A.json")
-        lauf.t("library", answer.get("teil") == "eq", answer)
-    finally:
-        program.send_signal(signal.SIGTERM)
-        program.wait(20)
+def test_old_data():
+    check("starts", wait_until(lambda: len(state()["amps"]) == 3))
+    check("connects", wait_until(lambda: amp(CVR)["ist"] and amp(IPD)["ist"], 25))
+    channels = {name: group["kanaele"] for name, group in groups().items()}
+    check("groups", channels == GROUPS, channels)
+    names = [entry["name"] for entry in state()["amps"]]
+    check("a missing amplifier keeps its name", names[2] == "Fehlt", names)
+    saved_states = state()["regie"]["staende"]
+    check("saved states", saved_states == ["Soundcheck"], saved_states)
+    lines = post("/stand/vergleich", name="Soundcheck")["zeilen"]
+    check("compare", len(lines) == 2 and "nicht verbunden" in lines[1], lines)
+    check("load", post("/stand/laden", name="Soundcheck").get("ok"))
+    answer = post("/gruppe/gain", gruppe="Main", wert=-3)
+    check("a group without balance still works", answer.get("ok"), answer)
+    answer = post("/bib/laden", pfad="Eigene/A.json")
+    check("library", answer.get("teil") == "eq", answer)
 
 
 def main():
-    simulator = subprocess.Popen(
-        [sys.executable, os.path.join(lauf.T, "sim_start.py"), lauf.P], stdout=subprocess.DEVNULL
-    )
-    time.sleep(1)
-    try:
-        with tempfile.TemporaryDirectory() as folder:
-            write_old_data(folder)
-            test(folder)
-    finally:
-        simulator.kill()
-    print("GESAMT", lauf.gut)
+    simulators = start_simulators()
+    with tempfile.TemporaryDirectory() as folder:
+        write_old_data(folder)
+        os.environ["AMPSTEUERUNG_DATEN"] = folder
+        program = start_program(PROGRAM_FOLDER, knows_addresses=False)
+        try:
+            test_old_data()
+        finally:
+            program.send_signal(signal.SIGTERM)
+            program.wait(20)
+            simulators.kill()
+    finish()
 
 
-main()
+if __name__ == "__main__":
+    main()

@@ -28,10 +28,11 @@ and readability come before speed and cleverness. These rules apply to humans an
 |---|---|
 | `programm` | the program, Python standard library only (3.8 or newer) |
 | `programm/ampcontrol/formats` | preset files, checks and conversion between the amplifiers |
+| `programm/ampcontrol/protocol` | packets, connections, device jobs, observation, recording |
 | `programm/ampcontrol/control` | groups, undo, saved states |
 | `programm/ampcontrol/server` | web server, jobs, preset library, access |
 | `programm/ui` | styles and scripts of the user interface, no framework, no build step |
-| `test` | tests with simulated amplifiers |
+| `test` | tests with simulated amplifiers, `t_protocol.py` with a virtual clock |
 | `web` | public demo and download page, built by `web/build.py`; never edit `web/neu` by hand |
 | `pakete`, `android`, `flake.nix` | packaging |
 
@@ -59,13 +60,9 @@ npm ci && npm run lint                  # JavaScript, CSS, HTML
 for t in test/t_*.py; do python3 "$t" || break; done
 ```
 
+- The tests of the user interface need Playwright and Chrome, `t_demo.py` also `python3 web/build.py`.
+- Do not switch off checks for single files or lines without a comment that says why.
 - Keep refactoring and behaviour changes in separate commits.
 - A bug fix comes with a test that fails without it.
 - Never commit private presets, passwords, keys, e-mail, MAC or real IP addresses.
 - Changes to the amplifier protocol are tested on a real amplifier before a release.
-
-## State of the refactoring
-
-The rules are newer than most of the code. New and touched code must follow them; the rest is being
-converted step by step, starting with the user interface. `pyproject.toml` and `eslint.config.js` list
-the checks that are still switched off. Remove exceptions there, never add new ones.

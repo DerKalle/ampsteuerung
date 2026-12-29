@@ -1,175 +1,168 @@
 # Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
-# The public demo page. Build it first: python3 web/build.py
+"""The public demo page. Build it first: python3 web/build.py"""
+
+import functools
+import http.server
 import os
-import subprocess
-import time
+import threading
 
-from playwright.sync_api import sync_playwright
+from browser import fill, open_browser, setup_scripts
+from checks import check, finish
 
-s = subprocess.Popen(
-    ["python3", "-m", "http.server", "8899"],
-    cwd=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "web", "neu"),
-    stdout=subprocess.DEVNULL,
-    stderr=subprocess.DEVNULL,
-)
-time.sleep(1)
-gut = [0, 0]
-
-
-def t(n, ok, x=""):
-    gut[0 if ok else 1] += 1
-    print("ok    " if ok else "FEHLER", n, "" if ok else x)
+FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "web", "neu")
+AMP_PAGE = "#amp/CVR 10.10.0.21"
+READ_FIRST_MUTE = "fetch('/stand').then((r) => r.json()).then((s) => s.amps[0].ist['mute/0'])"
+READ_GROUP_BAND = "fetch('/stand').then((r) => r.json()).then((s) => s.regie.gruppen.Main.A[1].db)"
+READ_INPUT_BANDS = """
+  setupPage.editor.preset.kanaele[0].ein.eq
+    .filter((band) => band.an)
+    .map((band) => [band.hz, band.db])
+"""
 
 
-try:
-    with sync_playwright() as p:
-        B = p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
-        er = []
-        dl = []
-        g = B.new_page(viewport={"width": 1300, "height": 900})
-        g.on("pageerror", lambda e: er.append(str(e)))
-        g.on("dialog", lambda d: (dl.append(d.message), d.accept()))
-        g.goto("http://localhost:8899/index.html")
-        g.wait_for_selector(".amp .channel-row")
-        g.wait_for_timeout(800)
-        g.goto("http://localhost:8899/index.html#amp/CVR 10.10.0.21")
-        g.wait_for_timeout(700)
-        g.click("text=Im Setup bearbeiten")
-        f = g.frame_locator("#setup")
-        f.locator('#dialog button:has-text("Stand in Ruhe")').click()
-        g.wait_for_timeout(900)
-        F = [x for x in g.frames if "setup.html" in x.url][0]
-        t(
-            "Gruppen-EQ Main gestrichelt im Setup",
-            f.locator(".with-input-eq").count() == 1
-            and [315, -3]
-            in F.evaluate(
-                "setupPage.editor.preset.kanaele[0].ein.eq.filter(b=>b.an).map(b=>[b.hz,b.db])"
-            ),
-        )
-        F.evaluate("setupPage.selectChannel(1); setupPage.redraw()")
-        t(
-            "auch am Sub, aus zwei Eingaengen",
-            f.locator(".with-input-eq").count() == 1
-            and "Eingänge 1+2" in f.locator("#chart").inner_html(),
-        )
-        g.screenshot(path="/tmp/d0.png")
-        g.goto("http://localhost:8899/index.html#uebersicht")
-        g.reload()
-        g.wait_for_timeout(500)
-        g.goto("http://localhost:8899/index.html#amp/CVR 10.10.0.21")
-        g.wait_for_timeout(700)
-        g.locator("#lock-toggle").click()
-        g.locator('#page-amp button:has-text("In den Standby")').click()
-        g.locator("#dialog .primary").click()
-        g.wait_for_timeout(900)
-        g.locator('#page-amp button:has-text("Einschalten")').click()
-        x = g.inner_text("#dialog")
-        t("Standby nennt Kanaele", "Danach offen: 1" in x, x)
-        g.locator("#dialog .primary").click()
-        g.wait_for_timeout(900)
-        t(
-            "wieder offen",
-            g.evaluate("fetch('/stand').then(r=>r.json()).then(s=>s.amps[0].ist['mute/0'])") == 0,
-        )
-        g.click("text=Im Setup bearbeiten")
-        f = g.frame_locator("#setup")
-        f.locator('#dialog button:has-text("Live an der Anlage")').click()
-        f.locator("#live").wait_for()
-        g.wait_for_timeout(1000)
-        F = [x for x in g.frames if "setup.html" in x.url][0]
-        t(
-            "Live: Preset",
-            "Top12 + Sub18" in f.locator("#live-title").inner_text(),
-            f.locator("#live-title").inner_text(),
-        )
-        t("Messwerte", "Ausgang" in f.locator("#live-channels").inner_text())
-        q = f.locator("#field-trim")
-        q.fill("-9")
-        q.press("Tab")
-        g.wait_for_timeout(900)
-        t(
-            "Aenderungen gezaehlt (gleiche Kanaele gehen mit)",
-            f.locator("#changes").inner_text() == "2 Änderungen",
-            f.locator("#changes").inner_text(),
-        )
-        q = f.locator("#field-trim")
-        q.fill("0")
-        q.press("Tab")
-        g.wait_for_timeout(900)
-        t("Nachfrage", len(dl) == 1 and "9 dB lauter" in dl[0], dl)
-        f.locator("#show-input").click()
-        g.wait_for_timeout(300)
-        F.evaluate(
-            """() => {
-              const { changeValue, editor, redraw, selectChannel } = setupPage;
-              const band = { an: true, typ: "Glocke", hz: 1000, db: -5, q: 1 };
-              changeValue("ein.aus", false);
-              changeValue("ein.eq.0", band);
-              editor.side = "output";
-              selectChannel(0);
-              redraw();
-            }"""
-        )
-        g.wait_for_timeout(800)
-        t("Eingangs-EQ gestrichelt", f.locator(".with-input-eq").count() == 1)
-        F.evaluate(
-            """() => {
-              const { changeValue, editor, redraw } = setupPage;
-              const bands = editor.preset.kanaele[0].ein.eq;
-              changeValue(`ein.eq.${bands.findIndex((band) => band.hz === 315)}.db`, -7);
-              redraw();
-            }"""
-        )
-        g.wait_for_timeout(900)
-        t(
-            "Aenderung im Setup erscheint in der Gruppe",
-            g.evaluate("fetch('/stand').then(r=>r.json()).then(s=>s.regie.gruppen.Main.A[1].db)")
-            == -7,
-            g.evaluate(
-                "fetch('/stand').then(r=>r.json()).then(s=>JSON.stringify(s.regie.gruppen.Main.A))"
-            ),
-        )
-        g.screenshot(path="/tmp/d1.png")
-        f.locator("#live-end").click()
-        F.evaluate("setupPage.markSaved()")
-        f.locator("#find-amps").click()
-        g.wait_for_timeout(700)
-        f.locator('#amps button:has-text("Preset laden")').first.click()
-        f.locator('#dialog button:has-text("Monitor 12")').click()
-        f.locator("#load-slot").click()
-        g.wait_for_timeout(900)
-        t(
-            "Preset geladen",
-            F.evaluate("setupPage.editor.preset.name") == "Monitor 12",
-            F.evaluate("setupPage.editor.preset.name"),
-        )
-        f.locator("#assemble").first.click()
-        sel = f.locator("#dialog select")
-        t(
-            "Boxen da",
-            "Sub18_95" in f.locator("#dialog").inner_text()
-            or "Sub18_95" in sel.nth(1).inner_text(),
-        )
-        sel.nth(1).select_option("Top12_95")
-        sel.nth(3).select_option("Sub18_95")
-        f.locator("#dialog button.primary").click()
-        g.wait_for_timeout(900)
-        t(
-            "zusammengestellt",
-            F.evaluate("setupPage.editor.preset.kanaele[1].name") == "Sub18_95",
-            F.evaluate("setupPage.editor.preset.name"),
-        )
-        f.locator("#send").click()
-        f.locator('#dialog button:has-text("Übertragen")').click()
-        g.wait_for_timeout(900)
-        t(
-            "uebertragen, ohne zweites Fenster",
-            "angekommen" in f.locator("#message").inner_text()
-            and not f.locator("#dialog").is_visible(),
-            f.locator("#message").inner_text(),
-        )
-        t("keine Skriptfehler", not er, er)
-finally:
-    s.kill()
-    print("GESAMT", gut)
+class _QuietHandler(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *_):
+        """The requests are not interesting."""
+
+
+def start_server():
+    handler = functools.partial(_QuietHandler, directory=FOLDER)
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return f"http://localhost:{server.server_address[1]}/index.html"
+
+
+def open_setup(page, mode):
+    page.click("text=Im Setup bearbeiten")
+    setup = page.frame_locator("#setup")
+    setup.locator(f'#dialog button:has-text("{mode}")').click()
+    page.wait_for_timeout(1000)
+    return setup
+
+
+def test_group_eq_in_setup(page):
+    setup = open_setup(page, "Stand in Ruhe")
+    scripts = setup_scripts(page)
+    bands = scripts.evaluate(READ_INPUT_BANDS)
+    dashed_line = setup.locator(".with-input-eq")
+    check("EQ of the group", dashed_line.count() == 1 and [315, -3] in bands, bands)
+    scripts.evaluate("setupPage.selectChannel(1); setupPage.redraw()")
+    names_inputs = "Eingänge 1+2" in setup.locator("#chart").inner_html()
+    check("also at the sub, from two inputs", dashed_line.count() == 1 and names_inputs)
+
+
+def test_standby(page):
+    page.locator("#lock-toggle").click()
+    page.locator('#page-amp button:has-text("In den Standby")').click()
+    page.locator("#dialog .primary").click()
+    page.wait_for_timeout(900)
+    page.locator('#page-amp button:has-text("Einschalten")').click()
+    text = page.inner_text("#dialog")
+    check("standby names the channels that will open", "Danach offen: 1" in text, text)
+    page.locator("#dialog .primary").click()
+    page.wait_for_timeout(900)
+    check("open again", page.evaluate(READ_FIRST_MUTE) == 0)
+
+
+def test_live(page, setup, questions):
+    title = setup.locator("#live-title").inner_text()
+    check("live shows the preset", "Top12 + Sub18" in title, title)
+    check("and readings", "Ausgang" in setup.locator("#live-channels").inner_text())
+    fill(setup.locator("#field-trim"), "-9")
+    page.wait_for_timeout(900)
+    changes = setup.locator("#changes").inner_text()
+    check("channels with the same name change together", changes == "2 Änderungen", changes)
+    fill(setup.locator("#field-trim"), "0")
+    page.wait_for_timeout(900)
+    asked = len(questions) == 1 and "9 dB lauter" in questions[0]
+    check("asks before it gets louder", asked, questions)
+
+
+def test_live_input_eq(page, setup):
+    scripts = setup_scripts(page)
+    setup.locator("#show-input").click()
+    page.wait_for_timeout(300)
+    scripts.evaluate(
+        """() => {
+          const { changeValue, editor, redraw, selectChannel } = setupPage;
+          const band = { an: true, typ: "Glocke", hz: 1000, db: -5, q: 1 };
+          changeValue("ein.aus", false);
+          changeValue("ein.eq.0", band);
+          editor.side = "output";
+          selectChannel(0);
+          redraw();
+        }"""
+    )
+    page.wait_for_timeout(800)
+    check("input EQ as dashed line", setup.locator(".with-input-eq").count() == 1)
+    scripts.evaluate(
+        """() => {
+          const { changeValue, editor, redraw } = setupPage;
+          const bands = editor.preset.kanaele[0].ein.eq;
+          changeValue(`ein.eq.${bands.findIndex((band) => band.hz === 315)}.db`, -7);
+          redraw();
+        }"""
+    )
+    page.wait_for_timeout(900)
+    level = page.evaluate(READ_GROUP_BAND)
+    check("a change in the setup appears in the group", level == -7, level)
+    setup.locator("#live-end").click()
+
+
+def test_presets(page, setup):
+    scripts = setup_scripts(page)
+    scripts.evaluate("setupPage.markSaved()")
+    setup.locator("#find-amps").click()
+    page.wait_for_timeout(700)
+    setup.locator('#amps button:has-text("Preset laden")').first.click()
+    setup.locator('#dialog button:has-text("Monitor 12")').click()
+    setup.locator("#load-slot").click()
+    page.wait_for_timeout(900)
+    name = scripts.evaluate("setupPage.editor.preset.name")
+    check("preset loaded", name == "Monitor 12", name)
+    setup.locator("#assemble").first.click()
+    choices = setup.locator("#dialog select")
+    choices.nth(1).select_option("Top12_95")
+    choices.nth(3).select_option("Sub18_95")
+    setup.locator("#dialog button.primary").click()
+    page.wait_for_timeout(900)
+    name = scripts.evaluate("setupPage.editor.preset.kanaele[1].name")
+    check("preset assembled from speakers", name == "Sub18_95", name)
+    setup.locator("#send").click()
+    setup.locator('#dialog button:has-text("Übertragen")').click()
+    page.wait_for_timeout(900)
+    message = setup.locator("#message").inner_text()
+    has_dialog = setup.locator("#dialog").is_visible()
+    check("sent, without a second dialog", "angekommen" in message and not has_dialog, message)
+
+
+def main():
+    url = start_server()
+    with open_browser() as browser:
+        page = browser.open_page(width=1300, height=900)
+        questions = []
+
+        def accept(dialog):
+            questions.append(dialog.message)
+            dialog.accept()
+
+        page.on("dialog", accept)
+        page.goto(url)
+        page.wait_for_selector(".amp .channel-row")
+        page.goto(url + AMP_PAGE)
+        page.wait_for_timeout(700)
+        test_group_eq_in_setup(page)
+        page.goto(url)
+        page.reload()
+        page.goto(url + AMP_PAGE)
+        page.wait_for_timeout(700)
+        test_standby(page)
+        setup = open_setup(page, "Live an der Anlage")
+        test_live(page, setup, questions)
+        test_live_input_eq(page, setup)
+        test_presets(page, setup)
+    finish()
+
+
+if __name__ == "__main__":
+    main()
