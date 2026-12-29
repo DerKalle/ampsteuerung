@@ -1,0 +1,52 @@
+# Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
+"""Decodes the answers of the CVR that are not settings."""
+
+import struct
+
+_MIN_IDENTITY_SIZE = 71
+_NAME = slice(32, 64)
+MIN_READINGS_SIZE = 92
+_STATES = {
+    0: "normal",
+    1: "Standby",
+    2: "Fehler",
+    3: "offen",
+    4: "Ueberlast",
+    5: "Clip",
+    6: "DC-Schutz",
+    7: "Netzteilfehler",
+    8: "-",
+}
+
+
+def decode_name(data):
+    """The software of the manufacturer writes names in a Chinese encoding."""
+    data = data.split(b"\0")[0]
+    try:
+        return data.decode("gb2312").strip()
+    except UnicodeDecodeError:
+        return data.decode("latin-1").strip()
+
+
+def decode_identity(content):
+    """Name of the amplifier, None if the answer is incomplete."""
+    return decode_name(content[_NAME]) if len(content) >= _MIN_IDENTITY_SIZE else None
+
+
+def decode_readings(content):
+    """Temperatures, volts, amperes and states of the four channels, as sent to the page."""
+
+    def floats(offset, count, digits=2):
+        values = struct.unpack_from(f"<{count}f", content, offset)
+        return [round(value, digits) for value in values]
+
+    return {
+        "temperatur_c": floats(0, 4),
+        "netzteil_c": floats(16, 1)[0],
+        "ausgang_v": floats(20, 4),
+        "ausgang_a": floats(36, 4, 4),
+        "zustand": [_STATES.get(state, state) for state in content[52:56]],
+        "eingang_v": floats(56, 4, 4),
+        "begrenzung_db": floats(72, 4),
+        "eingang_clip": ["Clip" if is_ok == 0 else "ok" for is_ok in content[88:92]],
+    }

@@ -1,0 +1,99 @@
+# Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
+"""States of the whole rig that the user saves under a name, for example "Soundcheck"."""
+
+import json
+import os
+import re
+import time
+
+from ..errors import UserError
+from .groups import amp_id
+
+
+def without_modified_mark(name):
+    """The CVR writes "(M)" in front of the preset name once something was changed."""
+    name = str(name)
+    return name[3:] if name.startswith("(M)") else name
+
+
+def _is_same_preset(amp, saved):
+    return (
+        without_modified_mark(amp.preset) == without_modified_mark(saved["preset"])
+        and amp.band_map_for_file() == saved["physisch"]
+    )
+
+
+class SavedStates:
+    def __init__(self, folder):
+        self._folder = folder
+
+    def names(self):
+        try:
+            files = os.listdir(self._folder)
+        except OSError:  # Nothing was saved yet
+            return []
+        return sorted(name[: -len(".json")] for name in files if name.endswith(".json"))
+
+    def _path(self, name):
+        return os.path.join(self._folder, name + ".json")
+
+    def save(self, name, groups, amps):
+        """Returns the name as it was stored."""
+        name = re.sub(r"[^A-Za-z0-9ÄÖÜäöüß ._-]", "_", str(name)).strip(" .")[:40]
+        if not name:
+            raise UserError("Name fehlt")
+        if os.path.exists(self._path(name)):
+            raise UserError("Diesen Namen gibt es schon")
+        state = {
+            "zeit": time.strftime("%Y-%m-%d %H:%M"),
+            "gruppen": groups,
+            "amps": {
+                amp_id(amp): {
+                    "preset": amp.preset,
+                    "werte": dict(amp.current),
+                    "physisch": amp.band_map_for_file(),
+                }
+                for amp in amps.values()
+            },
+        }
+        os.makedirs(self._folder, exist_ok=True)
+        with open(self._path(name), "w", encoding="utf-8") as file:
+            json.dump(state, file, ensure_ascii=False, indent=1)
+        return name
+
+    def load(self, name):
+        if name not in self.names():
+            raise ValueError("Stand nicht gefunden")
+        with open(self._path(name), encoding="utf-8") as file:
+            return json.load(file)
+
+    def compare(self, name, amps):
+        """Return (German lines for the user, {(amp id, value name): saved value}, groups)."""
+        state = self.load(name)
+        lines = []
+        values = {}
+        for id_, saved in state["amps"].items():
+            amp = amps.get(id_)
+            if not amp:
+                lines.append(f"{id_} ist nicht verbunden")
+            elif not _is_same_preset(amp, saved):
+                lines.append(
+                    f"{amp.display_name()}: Preset war {saved['preset']}, jetzt {amp.preset}. "
+                    "Wird ausgelassen"
+                )
+            else:
+                amp_lines, amp_values = _compare_values(amp, saved["werte"])
+                lines += amp_lines
+                values.update({(id_, key): value for key, value in amp_values.items()})
+        return lines, values, state["gruppen"]
+
+
+def _compare_values(amp, saved):
+    lines = []
+    values = {}
+    for name, value in saved.items():
+        if name in amp.current and not amp.is_same(name, amp.current[name], value):
+            current = round(amp.current[name], 2)
+            lines.append(f"{amp.display_name()} {name}: {current:g} → {round(value, 2):g}")
+            values[name] = value
+    return lines, values

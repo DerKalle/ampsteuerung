@@ -1,4 +1,42 @@
-<dialog id="fd" aria-labelledby="fh"><div class="row"><h2 id="fh">Feedback zum Entwurf 0.18</h2><span class="sp"></span><button id="fx">Schließen</button></div>
-<form id="ff" style="margin-top:12px"><div class="f"><label>Dein Name<input id="fn" maxlength="40" autocomplete="name"></label><label>Art<select id="fa"><option>Wunsch</option><option>Fehlt</option><option>Stört</option><option>Gefällt</option></select></label><label>Wichtigkeit<select id="fw"><option>Wäre schön</option><option>Wichtig</option><option>Ohne geht’s nicht</option></select></label></div>
-<label><span>Dein Punkt zur Ansicht „<span id="fv"></span>“</span><textarea id="ft" maxlength="1000" placeholder="Zum Beispiel: Limiter-Anzeige schon in der Live-Ansicht"></textarea></label><input id="fz" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px"><button class="pri" id="fgo">Abschicken</button><p id="fm" class="s" role="status"></p></form>
-<div id="fl"></div></dialog>
+<dialog id="feedback-dialog" aria-labelledby="feedback-title">
+  <div class="row">
+    <h2 id="feedback-title">Feedback zum Entwurf 0.18</h2>
+    <span class="spacer"></span><button id="feedback-close">Schließen</button>
+  </div>
+  <form id="feedback-form" style="margin-top: 12px">
+    <div class="wide">
+      <label>Dein Name<input id="feedback-name" maxlength="40" autocomplete="name" /></label
+      ><label
+        >Art<select id="feedback-kind">
+          <option>Wunsch</option>
+          <option>Fehlt</option>
+          <option>Stört</option>
+          <option>Gefällt</option>
+        </select></label
+      ><label
+        >Wichtigkeit<select id="feedback-priority">
+          <option>Wäre schön</option>
+          <option>Wichtig</option>
+          <option>Ohne geht’s nicht</option>
+        </select></label
+      >
+    </div>
+    <label
+      ><span>Dein Punkt zur Ansicht „<span id="feedback-page"></span>“</span
+      ><textarea
+        id="feedback-text"
+        maxlength="1000"
+        placeholder="Zum Beispiel: Limiter-Anzeige schon in der Live-Ansicht"
+      ></textarea></label
+    ><input
+      id="feedback-website"
+      name="website"
+      tabindex="-1"
+      autocomplete="off"
+      aria-hidden="true"
+      style="position: absolute; left: -9999px"
+    /><button class="primary" id="feedback-send">Abschicken</button>
+    <p id="feedback-status" class="small" role="status"></p>
+  </form>
+  <div id="feedback-sent"></div>
+</dialog>

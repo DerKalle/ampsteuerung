@@ -1,0 +1,4 @@
+web/neu/
+*.md
+flake.lock
+web/demo/templates.json

@@ -12,21 +12,25 @@
 #
 # You should have received a copy of the GNU Affero General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
+"""Called by ProgramService.java."""
+
 import sys
 
 
-def lauf(ordner):
-    sys.path.insert(0, ordner)
+def run(folder):
+    """Returns the fault that ended the program, or ''."""
+    sys.path.insert(0, folder)
     sys.argv = ["ampsteuerung.py", "--kein-browser"]
     import ampsteuerung
+
     try:
         ampsteuerung.main()
-        return ""
-    except SystemExit as x:
-        return str(x.code or "")
+    except SystemExit as error:
+        return str(error.code or "")
+    return ""
 
 
-def halt():
-    m = sys.modules.get("ampsteuerung")
-    if m:
-        m.ENDE.set()
+def stop():
+    program = sys.modules.get("ampsteuerung")
+    if program:
+        program.stop()

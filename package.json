@@ -1,0 +1,15 @@
+{
+  "name": "ampsteuerung-dev",
+  "private": true,
+  "description": "Development tools only. The program itself needs nothing but Python.",
+  "scripts": {
+    "format": "prettier --write programm web",
+    "lint": "prettier --check programm web && eslint programm web"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.0.0",
+    "eslint": "^9.0.0",
+    "globals": "^16.0.0",
+    "prettier": "^3.0.0"
+  }
+}

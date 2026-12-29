@@ -1,0 +1,436 @@
+# Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
+"""An amplifier that is watched all the time: what it reports, and what is wanted from it.
+
+Values have names like "gain/0", "mute/1" (channel) or "eqdb/0/3" (input, band of the group EQ).
+The page knows them, too. The observers send every wanted value until it was read back.
+"""
+
+import contextlib
+import threading
+import time
+
+from ..control.groups import EQ_BANDS
+from .statistics import Statistics
+
+UNKNOWN = "?"
+POWER_ON_PHASE_S = 10
+"""So long after power-on the IPD does not take mutes reliably (measured: about 7 s)."""
+MAYBE_OPEN_S = 30
+"""So long after power-on an output of the IPD can be open in spite of its mute (measured)."""
+
+_MAX_ATTEMPTS = 8
+_MAX_LATENCIES = 50
+_OUTSIDE_CHANGE_SHOWN_S = 20
+_TOLERANCES = {"eqhz": 0.6, "eqq": 0.051}
+_DEFAULT_TOLERANCE = 0.006  # The IPD counts levels in steps of 0.01 dB
+
+# What a job of the setup leaves behind, see borrow()
+CHANGES_NOTHING = "lesen"
+CHANGES_MUTES = "mute"
+CHANGES_PRESET = "preset"
+
+
+def value_kind(name):
+    return name.split("/")[0]
+
+
+def channel_number(name):
+    """Number of the channel as printed on the amplifier."""
+    return int(name.split("/")[1]) + 1
+
+
+def open_channels(mutes):
+    """mutes: {"mute/0": 0 or 1}"""
+    return sorted(channel_number(name) for name, is_muted in mutes.items() if not is_muted)
+
+
+class ObservedAmp:
+    amp_type = UNKNOWN
+    channel_count = 0
+    RANGES = {}
+    """Kind of value -> (lowest, highest, digits)."""
+    wants_values_in_standby = True
+
+    def __init__(self, ip):
+        self.ip = ip
+        self.name = self.preset = UNKNOWN
+        self.known_name = UNKNOWN  # Stays while the amplifier is missing
+        self.lock = threading.RLock()
+        self.controller = None
+        self.is_ended = False
+
+        # {name: value}
+        self.current = {}
+        self.wanted = {}
+        self.initial = {}  # Before the program changed them
+        self.confirmed = {}  # Wanted values that had arrived
+
+        self._attempts = {}
+        self._faults = {}
+        self._latencies = []
+
+        self.readings = {"ein": [], "aus": [], "red": [], "temp": []}
+        self.statistics = Statistics(self.channel_count, reports_volts=self.amp_type == "CVR")
+        self.is_sub = [False] * self.channel_count
+        self.last_seen = 0.0
+        self.fault = "verbinde ..."
+        self._rate = 0.0
+
+        # Group EQ
+        self.band_map = {}  # {input: free bands used for the group EQ}
+        self.band_hints = []
+        self.input_eq_hint = ""
+        self.needs_group_eq = False  # A new preset was loaded, so the group EQ is gone
+        self.is_eq_changed_outside = False
+
+        # Changes made at the amplifier
+        self.outside_change = None  # (German text, time)
+        self.is_live_in_setup = False
+        self._muted_before_preset = set()
+
+        # Jobs of the setup
+        self.is_borrowed = False
+        self.released = threading.Event()
+
+        # Standby
+        self.is_standby = None
+        self.power_on_time = None
+        self.standby_ready_time = None  # While standby is being prepared
+        self.standby_fault = ""
+        self.mutes_before_standby = {}  # Switched by the observer
+        self.mutes_before_job = None  # Switched by a job of the setup
+        self.has_stored_mutes = False
+
+    # ---------- Descriptions ----------
+
+    @property
+    def id(self):
+        return f"{self.amp_type} {self.ip}"
+
+    @property
+    def is_ready(self):
+        """Settings were read, so the reported preset name is up to date."""
+        raise NotImplementedError
+
+    @property
+    def is_preparing_standby(self):
+        return self.standby_ready_time is not None
+
+    def display_name(self):
+        if self.name.startswith(self.amp_type):
+            return self.name
+        return f"{self.amp_type} {self.ip if self.name == UNKNOWN else self.name}"
+
+    def band_map_for_file(self):
+        return {str(place): list(bands) for place, bands in self.band_map.items()}
+
+    def seconds_since_power_on(self):
+        """None if it was not switched on lately."""
+        if self.power_on_time is None:
+            return None
+        return time.perf_counter() - self.power_on_time
+
+    # ---------- Values ----------
+
+    def is_same(self, name, a, b):
+        """a: current value or None."""
+        tolerance = _TOLERANCES.get(value_kind(name), _DEFAULT_TOLERANCE)
+        return a is not None and abs(a - b) < tolerance
+
+    def _is_reached(self, name):
+        return self.is_same(name, self.current.get(name), self.wanted[name])
+
+    def wanted_or_current(self, name, default=None):
+        return self.wanted.get(name, self.current.get(name, default))
+
+    def set_wanted(self, name, value):
+        """Returns a German fault text or None."""
+        value_range = self.RANGES.get(value_kind(name))
+        if value_range is None or name not in self.current:
+            return "unbekannter Wert " + name
+        value = float(value)
+        if value != value:
+            return "keine Zahl"
+        low, high, digits = value_range
+        if value != self.initial.get(name):  # The initial value goes back without rounding
+            value = round(min(high, max(low, value)), digits)
+        with self.lock:
+            self.initial.setdefault(name, self.current[name])
+            self.wanted[name] = value
+            self.mutes_before_standby.pop(name, None)
+            if self.mutes_before_job:
+                self.mutes_before_job.pop(name, None)
+            self.confirmed.pop(name, None)
+            self._attempts[name] = 0
+            self._faults[name] = ""
+        return None
+
+    def send_again(self, name, value):
+        """Want a value and forget that it was confirmed or failed before."""
+        self.wanted[name] = value
+        self._attempts[name] = 0
+        self.confirmed.pop(name, None)
+
+    def _is_held_back(self, name):
+        """In standby the IPD shows an older state, and no amplifier needs mutes."""
+        return bool(self.is_standby) and (
+            not self.wants_values_in_standby or name.startswith("mute")
+        )
+
+    def pending_names(self):
+        """Wanted values that have not arrived yet."""
+        with self.lock:
+            for name, value in self.wanted.items():
+                if self._is_reached(name):
+                    # Also if it was so before: a later difference was made by somebody else
+                    self.confirmed[name] = value
+            return [
+                name
+                for name in self.wanted
+                if not self._is_reached(name)
+                and self._attempts.get(name, 0) < _MAX_ATTEMPTS
+                and not self._is_held_back(name)
+            ]
+
+    def store_result(self, name, has_arrived, latency_ms):
+        with self.lock:
+            if has_arrived:
+                self._faults[name] = ""
+                self._attempts[name] = 0
+                self.confirmed[name] = self.wanted.get(name)
+                self._latencies = [*self._latencies, latency_ms][-_MAX_LATENCIES:]
+            else:
+                self._attempts[name] = self._attempts.get(name, 0) + 1
+                self._faults[name] = f"nicht bestaetigt ({self._attempts[name]}. Versuch)"
+
+    def reset(self):
+        """Want everything as it was before the program changed it."""
+        with self.lock:
+            self.mutes_before_standby = {}
+            for name, value in self.initial.items():
+                self.send_again(name, value)
+
+    # ---------- Changes made at the amplifier ----------
+
+    def was_changed_outside(self, name):
+        """Our value had arrived and is different now."""
+        keeps_own_values = self.controller and self.controller.keeps_own_values
+        return (
+            not keeps_own_values
+            and self.current.get(name) is not None
+            and self.confirmed.get(name) == self.wanted.get(name)
+        )
+
+    def adopt_outside_change(self, name):
+        if self.controller:
+            old_value, new_value = self.wanted.get(name), self.current.get(name)
+            self.controller.adopt_change(self, name, old_value, new_value)
+
+    # ---------- Presets ----------
+
+    def set_free_bands(self, free_bands):
+        """free_bands: {input: [bands]}. The group EQ uses the first four of each input."""
+        with self.lock:
+            self.band_map = {place: bands[:EQ_BANDS] for place, bands in free_bands.items()}
+            self.band_hints = [
+                f"Eingang {place + 1}: nur {len(bands)} freie EQ-Bänder, Gruppen-EQ unvollständig"
+                for place, bands in free_bands.items()
+                if len(bands) < EQ_BANDS
+            ]
+
+    def was_only_renamed(self, current):
+        """If our EQ values are still in their bands, the preset was saved, not loaded."""
+        used_places = {
+            name.split("/", 1)[1]
+            for name, value in self.wanted.items()
+            if name.startswith("eqdb") and value
+        }
+        return bool(used_places) and all(
+            self.is_same(name, current.get(name), value)
+            for name, value in self.wanted.items()
+            if name.startswith("eq") and name.split("/", 1)[1] in used_places
+        )
+
+    def forget_values(self):
+        """Another preset was loaded: nothing known before is valid any more."""
+        with self.lock:
+            names = {*self.wanted, *self.current}
+            self._muted_before_preset = {
+                name
+                for name in names
+                if name.startswith("mute") and self.wanted_or_current(name) == 1
+            }
+            had_group_eq = any(name.startswith("eq") for name in self.wanted)
+            self.needs_group_eq = self.needs_group_eq or had_group_eq
+            for values in (self.wanted, self.initial, self._faults, self._attempts, self.confirmed):
+                values.clear()
+            self.current = {}
+            self.mutes_before_standby = {}
+            self.is_eq_changed_outside = False
+        if self.controller:
+            self.controller.preset_changed(self)
+
+    # ---------- Jobs of the setup ----------
+
+    @contextlib.contextmanager
+    def borrow(self, effect):
+        """The amplifier belongs to a job of the setup. effect: one of CHANGES_..."""
+        if self.is_borrowed:
+            raise RuntimeError("Mit diesem Amp läuft schon ein Auftrag")
+        if self.is_preparing_standby:
+            raise RuntimeError("Der Amp geht gerade in den Standby, bitte kurz warten")
+        self.released.clear()
+        self.is_borrowed = True
+        try:
+            if self.last_seen and not self.released.wait(20):
+                raise RuntimeError("Der Amp ist noch beschäftigt, bitte noch einmal versuchen")
+            yield
+        finally:
+            if effect != CHANGES_NOTHING:
+                self._forget_mutes()
+            if effect == CHANGES_PRESET:
+                self.mutes_before_job = None
+                self.forget_values()
+                self._muted_before_preset = set()
+                self.band_map = {}
+                self._forget_preset()
+            self._require_reading()
+            self.is_borrowed = False
+
+    def _forget_mutes(self):
+        """Old wishes about mutes must never come back by themselves."""
+        with self.lock:
+            for values in (
+                self.wanted,
+                self.initial,
+                self.confirmed,
+                self._attempts,
+                self._faults,
+            ):
+                for name in [name for name in values if name.startswith("mute")]:
+                    del values[name]
+            self.is_standby = None
+            self.power_on_time = None
+            self.mutes_before_standby = {}
+            self.standby_fault = ""
+
+    def _forget_preset(self):
+        """Hook for the IPD."""
+
+    def _require_reading(self):
+        """Read all settings again before anything else."""
+        raise NotImplementedError
+
+    # ---------- Standby ----------
+
+    def mutes_after_power_on(self):
+        """{name: mute} as before standby, or as the amplifier reports them now."""
+        mutes = {
+            name: self.wanted.get(name, value)
+            for name, value in self.current.items()
+            if name.startswith("mute") and value is not None
+        }
+        if self.mutes_before_job and mutes and all(mutes.values()):
+            return {**mutes, **self.mutes_before_job}
+        return mutes
+
+    def mutes_to_restore(self):
+        return self.mutes_before_standby or self.mutes_after_power_on()
+
+    # ---------- Readings ----------
+
+    def store_readings(self):
+        """Call after `readings` were updated."""
+        now = time.perf_counter()
+        elapsed = 0.0
+        if self.last_seen:
+            interval = now - self.last_seen
+            self._rate = 0.9 * self._rate + 0.1 / max(interval, 1e-4)
+            elapsed = min(1.0, interval)
+        self.last_seen = now
+        self.fault = ""
+        self.statistics.add(self.readings, elapsed)
+
+    # ---------- State for the page ----------
+
+    def _describe_pending(self):
+        pending = {}
+        for name in self.wanted:
+            if self._is_reached(name):
+                continue
+            pending[name] = self._faults.get(name) or "wird gesendet"
+            if self._is_held_back(name):
+                pending[name] = "Standby: wird nach dem Einschalten gesetzt"
+        return pending
+
+    def _describe_fault(self):
+        seconds = self.seconds_since_power_on()
+        if self.fault and seconds is not None and seconds < POWER_ON_PHASE_S:
+            return "IPD startet noch"
+        return self.fault or self.standby_fault
+
+    def _describe_outside_change(self):
+        if not self.outside_change:
+            return ""
+        text, change_time = self.outside_change
+        return text if time.perf_counter() - change_time < _OUTSIDE_CHANGE_SHOWN_S else ""
+
+    def _describe_standby(self):
+        now = time.perf_counter()
+        seconds_to_standby = None
+        if self.is_preparing_standby:
+            seconds_to_standby = max(0, round(self.standby_ready_time - now))
+        seconds_maybe_open = 0
+        if self.power_on_time is not None:
+            seconds_maybe_open = max(0, round(MAYBE_OPEN_S - (now - self.power_on_time)))
+        reopened = {
+            name: 0
+            for name in self._muted_before_preset
+            if self.current.get(name) == 0 and name not in self.wanted
+        }
+        return {
+            "standby": self.is_standby,
+            "dicht": self.has_stored_mutes,
+            "vorb": seconds_to_standby,
+            "oeffnet": open_channels(self.mutes_to_restore()) if self.is_standby else [],
+            "wieder_offen": open_channels(reopened),
+            "offen_s": seconds_maybe_open,
+        }
+
+    def _describe_connection(self):
+        latencies = sorted(self._latencies)
+        age = None
+        if self.last_seen:
+            age = round((time.perf_counter() - self.last_seen) * 1000)
+        return {
+            "alter_ms": age,
+            "rate": round(self._rate, 1),
+            "ms": latencies[len(latencies) // 2] if latencies else None,
+            "ms_max": latencies[-1] if latencies else None,
+        }
+
+    def describe(self):
+        """One entry of "amps" in the answer to /stand. The field names belong to the page."""
+        with self.lock:
+            return {
+                "ip": self.ip,
+                "typ": self.amp_type,
+                "name": self.name,
+                "preset": self.preset,
+                "kanaele": self.channel_count,
+                "id": self.id,
+                "sub": self.is_sub,
+                "leih": self.is_borrowed,
+                "ist": dict(self.current),
+                "soll": dict(self.wanted),
+                "warten": self._describe_pending(),
+                "mess": self.readings,
+                "fehler": self._describe_fault(),
+                "hinweis": list(self.band_hints),
+                "eq_aus": self.input_eq_hint,
+                "eq_neu": self.needs_group_eq,
+                "eq_fremd": self.is_eq_changed_outside,
+                "fremd": self._describe_outside_change(),
+                **self._describe_standby(),
+                **self._describe_connection(),
+            }

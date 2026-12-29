@@ -1,58 +1,285 @@
 # Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
-from lauf import *
-a,b,Z=start()
-try:
-    C1,C2,I1,I2='CVR 127.0.0.1','CVR 127.0.0.2','IPD 127.0.0.3','IPD 127.0.0.4'
-    t('vier Amps da',warte(lambda:len(st()['amps'])==4 and fertig(),25),[(x['id'],x['fehler'],len(x['ist'])) for x in st()['amps']])
-    t('Namen',warte(lambda:[x['name'] for x in st()['amps']]==['CVR Rack links','CVR Rack rechts','IPD Delay','IPD Monitore']),[x['name'] for x in st()['amps']])
-    s=st();print('  Rate',[(x['id'],x['rate']) for x in s['amps']],'sub',[x['sub'] for x in s['amps']])
-    t('alle in Gruppe Alle',len(s['regie']['gruppen']['Alle']['kanaele'])==12)
-    g0=dict(amp(C1)['ist']);t('Gruppenpegel',post('/gruppe/gain',gruppe='Alle',wert=-3).get('ok') and warte(fertig) and abs(amp(C1)['ist']['gain/0']-g0['gain/0']+3)<.01)
-    r=post('/gruppe/balance',gruppe='Alle',wert=-4);warte(fertig);x=amp(C1);sub=x['sub'];t('Top/Sub -4: nur Subs leiser',r.get('ok') and all(abs(x['ist']['gain/%d'%k]-g0['gain/%d'%k]+3+(4 if sub[k] else 0))<.01 for k in range(4)),(r,sub,x['ist'],g0))
-    time.sleep(1.6);r=post('/gruppe/balance',gruppe='Alle',wert=5);warte(fertig);x=amp(C1);t('Top/Sub +5: nur Tops leiser',all(abs(x['ist']['gain/%d'%k]-g0['gain/%d'%k]+3+(0 if sub[k] else 5))<.01 for k in range(4)),x['ist'])
-    post('/undo');t('Undo',warte(lambda:abs(amp(C1)['ist']['gain/0']-g0['gain/0']+3+(4 if sub[0] else 0))<.01 and fertig()) and st()['regie']['gruppen']['Alle']['balance']==-4)
-    post('/gruppe/balance',gruppe='Alle',wert=0);post('/gruppe/gain',gruppe='Alle',wert=0);warte(fertig);t('wieder Ausgang',all(abs(amp(C1)['ist'][p]-g0[p])<.01 for p in g0 if p.startswith('gain')))
-    m0=[{p:w for p,w in x['ist'].items() if p.startswith('mute')} for x in st()['amps']];post('/setzen',amp=C1,p='mute/3',wert=1);warte(fertig)
-    post('/alles/stumm',an=True);t('alles stumm',warte(lambda:fertig() and all(x['ist']['mute/%d'%k]==1 for x in st()['amps'] for k in range(x['kanaele']))));post('/alles/stumm',an=False);t('zurueck, vorher Stummes bleibt stumm',warte(fertig) and amp(C1)['ist']['mute/3']==1 and amp(C1)['ist']['mute/0']==m0[0]['mute/0']);post('/setzen',amp=C1,p='mute/3',wert=0);warte(fertig)
-    post('/alles/stumm',an=True);warte(fertig);post('/undo');warte(fertig);t('Undo nimmt Alles stumm ganz zurueck',not st()['regie']['alles_stumm'] and amp(C1)['ist']['mute/0']==0)
-    post('/alles/stumm',an=True);warte(fertig);post('/setzen',amp=C1,p='mute/0',wert=0);warte(fertig);post('/setzen',amp=C1,p='mute/0',wert=1);warte(fertig);post('/alles/stumm',an=False);warte(fertig);t('von Hand stumm bleibt stumm',amp(C1)['ist']['mute/0']==1 and amp(C1)['ist']['mute/1']==0,amp(C1)['ist']);post('/setzen',amp=C1,p='mute/0',wert=0);warte(fertig)
-    post('/gruppe/eq',gruppe='Alle',band=0,hz=250,db=-6,q=2);t('Gruppen-EQ',warte(fertig) and amp(C2)['ist']['eqdb/0/0']==-6,amp(C2)['ist'])
-    # Setup-Auftraege bei laufender Beobachtung
-    n=[0,0];import threading;halt=threading.Event();luecke=[0]
-    def zaehl():
-        while not halt.is_set():
-            luecke[0]=max(luecke[0],amp(C2)['alter_ms'] or 0);time.sleep(.03)
-    th=threading.Thread(target=zaehl);th.start()
-    r=auftrag('/amp/lesen',amp='CVR',ip='127.0.0.1');p=r.get('ergebnis',{}).get('preset');t('CVR lesen',p and p['amp']=='CVR',r)
-    r=auftrag('/amp/lesen',amp='IPD',ip='127.0.0.3');q=r.get('ergebnis',{}).get('preset');t('IPD lesen bei laufender Beobachtung',q and q['amp']=='IPD',r);t('IPD danach wieder beobachtet',warte(fertig))
-    r=auftrag('/amp/namen',amp='CVR',ip='127.0.0.1');t('Plaetze CVR',len(r.get('ergebnis',{}).get('namen',[]))==40,r);r=auftrag('/amp/namen',amp='IPD',ip='127.0.0.3');t('Plaetze IPD',len(r.get('ergebnis',{}).get('namen',[]))==100,r)
-    t('Lesen laesst Gruppen-EQ in Ruhe',warte(fertig) and not any(x['eq_neu'] for x in st()['amps']) and amp(I1)['ist'].get('eqdb/0/0')==-6,amp(I1))
-    p['kanaele'][0]['delay']=3.21;r=auftrag('/amp/senden',amp='CVR',ip='127.0.0.1',preset=p,mute='stumm');t('Preset uebertragen',not r.get('fehler') and r['ergebnis']['geschrieben']>0,r)
-    t('Name nach Uebertragen',warte(lambda:'vom PC' in amp(C1)['preset']),amp(C1)['preset']);t('danach stumm und bleibt stumm',warte(fertig) and [amp(C1)['ist']['mute/%d'%k] for k in range(4)]==[1]*4,amp(C1)['ist']);time.sleep(2);t('.. auch nach 2 s',[amp(C1)['ist']['mute/%d'%k] for k in range(4)]==[1]*4)
-    q['kanaele'][0]['delay']=2;r=auftrag('/amp/senden',amp='IPD',ip='127.0.0.3',preset=q,mute='stumm');t('IPD uebertragen',not r.get('fehler'),r);t('IPD: Name nach Uebertragen',warte(lambda:'vom PC' in amp(I1)['preset']),amp(I1)['preset']);t('IPD bleibt stumm',warte(fertig) and [amp(I1)['ist']['mute/%d'%k] for k in range(2)]==[1,1],amp(I1))
-    r=auftrag('/amp/speichern',amp='CVR',ip='127.0.0.1',preset=p,platz=7,name='Neu7');t('Platz speichern',not r.get('fehler'),r)
-    for typ,ip,i in(('CVR','127.0.0.1',C1),('IPD','127.0.0.3',I1)):
-        r=auftrag('/amp/strom',amp=typ,ip=ip,an=False);t(typ+' Standby',not r.get('fehler') and warte(lambda:amp(i)['standby']),r);r=auftrag('/amp/strom',amp=typ,ip=ip,an=True);t(typ+' ein, stumm',not r.get('fehler') and warte(lambda:not amp(i)['standby'] and amp(i)['ist'].get('mute/0')==1),(r,amp(i)))
-        time.sleep(3);t(typ+' oeffnet nicht von selbst',amp(i)['ist'].get('mute/0')==1 and amp(i)['ist'].get('mute/1')==1)
-    r=auftrag('/amp/geraet',amp='IPD',ip='127.0.0.4',name='Moni 2');t('Name aendern',not r.get('fehler') and warte(lambda:amp(I2)['name']=='Moni 2'),(r,amp(I2)['name']))
-    r=auftrag('/amp/sichern',amp='CVR',ip='127.0.0.1');t('ganz sichern',not r.get('fehler') and not r['ergebnis']['fehler'],r)
-    halt.set();th.join();t('andere CVR lief dabei weiter (groesste Luecke %d ms)'%luecke[0],luecke[0]<900)
-    # Live im Setup
-    r=post('/live/start',ip='127.0.0.2');d=r.get('doc');t('Setup live',d,r);d['kanaele'][1]['eq'][0].update(an=True,typ='Glocke',hz=1000,db=-3,q=1);r2=post('/live/setzen',preset=d,nr=r['nr']);t('Setup live schreibt',r2.get('nr'),r2);t('Beobachtung laeuft mit',amp(C2)['alter_ms']<500)
-    r=auftrag('/amp/lesen',amp='CVR',ip='127.0.0.2');t('Auftrag an Live-Amp abgelehnt','live' in r.get('fehler',''),r);r=auftrag('/amp/lesen',amp='CVR',ip='127.0.0.1');t('an anderem Amp erlaubt',not r.get('fehler'),r);post('/live/ende')
-    t('entfernen verweigert','da' in post('/anlage/weg',amp=C2).get('fehler',''));t('falscher Wert',post('/setzen',amp=C2,p='eqdb/0/0',wert=1).get('fehler'));t('Datei nur csv',urllib.request.urlopen(U+'/dateien').status==200)
-    try:urllib.request.urlopen(U+'/datei/..%2Fanlage.json');t('Pfad gesperrt',0)
-    except urllib.error.HTTPError as e:t('Pfad gesperrt',e.code==404)
-    c=prog(Z);t('zweiter Start endet sofort',c.wait(8)==0)
-    time.sleep(6);v=get('/verlauf?amp=CVR%20127.0.0.2')['punkte'];t('Verlauf',len(v)>5 and v[-1]['dauer'],v[-1:])
-    # Sim weg
-    r=post('/passwort',neu='test1234');t('gesperrt ohne Anmeldung','fehler' in post('/setzen',amp=C2,p='mute/0',wert=1))
-    os.remove(Z+'/daten/zugang.json')
-    b.terminate();t('Ende von aussen',b.wait(15)==0)
-    b=prog(Z,False);t('merkt sich die Anlage',warte(lambda:len(st()['amps'])==4 and fertig(),25));post('/gruppe/gain',gruppe='Alle',wert=-5);warte(fertig);g=amp(C2)['ist']['gain/0']
-    r=post('/ende',zurueck=True);t('Ende mit Zurueckstellen',r.get('ok') and not r['offen'] and b.wait(15)==0,r)
-    b=prog(Z,False);warte(lambda:fertig() and len(st()['amps'])==4,25);t('zurueckgestellt',abs(amp(C2)['ist']['gain/0']-g-5)<.01);a.kill();a.wait();t('Ausfall gemeldet',warte(lambda:all(x['fehler'] for x in st()['amps']),25),[x['fehler'] for x in st()['amps']])
-    time.sleep(6);t('fehlenden entfernen',post('/anlage/weg',amp=C2).get('ok') and len(st()['amps'])==3);t0=time.time();post('/ende');t('Ende trotz fehlender Amps %.1f s'%(time.time()-t0),b.wait(20)==0)
-    print(os.listdir(Z+'/daten'));print(open([Z+'/daten/'+f for f in os.listdir(Z+'/daten') if 'messwerte' in f][0]).read()[:500])
-finally:
-    a.kill();b.kill();print(open('/tmp/zsim.log').read()[-300:]);print(open('/tmp/zprog.log').read()[-1500:]);print('GESAMT',gut)
+"""The whole program without a browser: groups, jobs, live connection, restart, missing amps."""
+
+import contextlib
+import os
+import threading
+import time
+import urllib.error
+import urllib.request
+
+from checks import check, finish
+from program import (
+    CVR,
+    CVR_2,
+    IPD,
+    IPD_2,
+    URL,
+    address,
+    amp,
+    amps,
+    get,
+    groups,
+    is_settled,
+    post,
+    run_job,
+    running_program,
+    send,
+    state,
+    value,
+    values,
+    wait_until,
+)
+
+ALL = "Alle"
+"""Name of the group with all channels that exists at the first start."""
+
+
+# ---------- Groups ----------
+
+
+def test_overview():
+    wanted = ["CVR Rack links", "CVR Rack rechts", "IPD Delay", "IPD Monitore"]
+    are_known = wait_until(lambda: [entry["name"] for entry in amps()] == wanted)
+    check("names", are_known, [entry["name"] for entry in amps()])
+    check("every channel is in the first group", len(groups()[ALL]["kanaele"]) == 12)
+
+
+def gains_are(amp_id, wanted):
+    current = values(amp_id, "gain")
+    return all(abs(gain - other) < 0.01 for gain, other in zip(current, wanted))
+
+
+def test_group_levels():
+    start = values(CVR, "gain")
+    is_sub = amp(CVR)["sub"]
+
+    def expected(*, tops, subs):
+        return [gain + (subs if sub else tops) for gain, sub in zip(start, is_sub)]
+
+    send("/gruppe/gain", gruppe=ALL, wert=-3)
+    check("level of a group", gains_are(CVR, expected(tops=-3, subs=-3)), values(CVR, "gain"))
+    send("/gruppe/balance", gruppe=ALL, wert=-4)
+    subs_lowered = expected(tops=-3, subs=-7)
+    check("balance -4: only subs", gains_are(CVR, subs_lowered), values(CVR, "gain"))
+    time.sleep(1.6)  # Fast changes of the same value are one step for undo
+    send("/gruppe/balance", gruppe=ALL, wert=5)
+    tops_lowered = expected(tops=-8, subs=-3)
+    check("balance +5: only tops", gains_are(CVR, tops_lowered), values(CVR, "gain"))
+    post("/undo")
+    is_undone = wait_until(lambda: gains_are(CVR, subs_lowered) and is_settled())
+    check("undo", is_undone and groups()[ALL]["balance"] == -4)
+    send("/gruppe/balance", gruppe=ALL, wert=0)
+    send("/gruppe/gain", gruppe=ALL, wert=0)
+    check("back at the start", gains_are(CVR, start), values(CVR, "gain"))
+
+
+def set_mute(amp_id, channel, is_muted):
+    send("/setzen", amp=amp_id, p=f"mute/{channel}", wert=int(is_muted))
+
+
+def are_all_muted():
+    return all(all(values(entry["id"], "mute")) for entry in amps())
+
+
+def test_mute_all():
+    set_mute(CVR, 3, True)
+    post("/alles/stumm", an=True)
+    check("all muted", wait_until(lambda: is_settled() and are_all_muted()))
+    send("/alles/stumm", an=False)
+    check("what was muted before stays muted", values(CVR, "mute") == [0, 0, 0, 1])
+    set_mute(CVR, 3, False)
+    send("/alles/stumm", an=True)
+    send("/undo")
+    is_undone = not state()["regie"]["alles_stumm"] and value(CVR, "mute/0") == 0
+    check("undo takes it back completely", is_undone)
+    send("/alles/stumm", an=True)
+    set_mute(CVR, 0, False)
+    set_mute(CVR, 0, True)
+    send("/alles/stumm", an=False)
+    check("muted by hand meanwhile stays muted", values(CVR, "mute") == [1, 0, 0, 0])
+    set_mute(CVR, 0, False)
+
+
+def test_group_eq():
+    send("/gruppe/eq", gruppe=ALL, band=0, hz=250, db=-6, q=2)
+    check("EQ of a group", value(CVR_2, "eqdb/0/0") == -6, amp(CVR_2)["ist"])
+
+
+# ---------- Jobs of the setup ----------
+
+
+@contextlib.contextmanager
+def longest_gap(amp_id):
+    """Measures how old the readings of this amplifier get meanwhile, in ms."""
+    end = threading.Event()
+    gaps = [0]
+
+    def watch():
+        while not end.is_set():
+            gaps.append(amp(amp_id)["alter_ms"] or 0)
+            time.sleep(0.03)
+
+    thread = threading.Thread(target=watch)
+    thread.start()
+    yield lambda: max(gaps)
+    end.set()
+    thread.join()
+
+
+def read_preset(amp_id):
+    job = run_job("/amp/lesen", amp_id)
+    preset = job.get("ergebnis", {}).get("preset", {})
+    check(f"{amp_id}: read", preset.get("amp") == address(amp_id)["amp"], job)
+    return preset
+
+
+def test_reading():
+    for amp_id, slot_count in ((CVR, 40), (IPD, 100)):
+        read_preset(amp_id)
+        check(f"{amp_id}: observed again", wait_until(is_settled))
+        job = run_job("/amp/namen", amp_id)
+        names = job.get("ergebnis", {}).get("namen", [])
+        check(f"{amp_id}: names of all slots", len(names) == slot_count, job)
+    wait_until(is_settled)
+    has_group_eq = not any(entry["eq_neu"] for entry in amps()) and value(IPD, "eqdb/0/0") == -6
+    check("reading does not touch the EQ of the group", has_group_eq, amp(IPD))
+
+
+def test_sending(amp_id):
+    preset = read_preset(amp_id)
+    preset["kanaele"][0]["delay"] = 2
+    job = run_job("/amp/senden", amp_id, preset=preset, mute="stumm")
+    was_sent = not job.get("fehler") and job["ergebnis"]["geschrieben"] > 0
+    check(f"{amp_id}: preset sent", was_sent, job)
+    shows_name = wait_until(lambda: "vom PC" in amp(amp_id)["preset"])
+    check(f"{amp_id}: shows its name", shows_name, amp(amp_id)["preset"])
+    wait_until(is_settled)
+    check(f"{amp_id}: muted afterwards", all(values(amp_id, "mute")), values(amp_id, "mute"))
+    time.sleep(2)
+    check(f"{amp_id}: and stays muted", all(values(amp_id, "mute")), values(amp_id, "mute"))
+    return preset
+
+
+def test_power(amp_id):
+    job = run_job("/amp/strom", amp_id, an=False)
+    check(f"{amp_id}: standby", wait_until(lambda: amp(amp_id)["standby"]), job)
+    job = run_job("/amp/strom", amp_id, an=True)
+    is_on = wait_until(lambda: not amp(amp_id)["standby"] and value(amp_id, "mute/0") == 1)
+    check(f"{amp_id}: on and muted as before", is_on, (job, amp(amp_id)))
+    time.sleep(3)
+    check(f"{amp_id}: does not open by itself", all(values(amp_id, "mute")))
+
+
+def test_jobs():
+    with longest_gap(CVR_2) as gap:
+        test_reading()
+        preset = test_sending(CVR)
+        test_sending(IPD)
+        job = run_job("/amp/speichern", CVR, preset=preset, platz=7, name="Neu7")
+        check("slot saved", not job.get("fehler"), job)
+        test_power(CVR)
+        test_power(IPD)
+        job = run_job("/amp/geraet", IPD_2, name="Moni 2")
+        check("new name", wait_until(lambda: amp(IPD_2)["name"] == "Moni 2"), job)
+        job = run_job("/amp/sichern", CVR)
+        check("whole amplifier backed up", not job.get("fehler"), job)
+        check("the other CVR was observed all the time", gap() < 900, gap())
+
+
+def test_live_connection():
+    answer = post("/live/start", ip="127.0.0.2")
+    preset = answer.get("doc")
+    check("live connection", preset, answer)
+    band = {"an": True, "typ": "Glocke", "hz": 1000, "db": -3, "q": 1}
+    preset["kanaele"][1]["eq"][0].update(band)
+    written = post("/live/setzen", preset=preset, nr=answer["nr"])
+    check("change arrives", written.get("nr"), written)
+    check("still observed", amp(CVR_2)["alter_ms"] < 500)
+    job = run_job("/amp/lesen", CVR_2)
+    check("no job at this amplifier meanwhile", "live" in job.get("fehler", ""), job)
+    job = run_job("/amp/lesen", CVR)
+    check("but at another one", not job.get("fehler"), job)
+    post("/live/ende")
+
+
+# ---------- Files, access, end ----------
+
+
+def test_refused_requests():
+    check("a present amplifier stays", "da" in post("/anlage/weg", amp=CVR_2).get("fehler", ""))
+    check("no other values", post("/setzen", amp=CVR_2, p="eqdb/0/0", wert=1).get("fehler"))
+    try:
+        with urllib.request.urlopen(URL + "/datei/..%2Fanlage.json") as answer:
+            status = answer.status
+    except urllib.error.HTTPError as error:
+        status = error.code
+        error.close()
+    check("no files outside the folder", status == 404, status)
+
+
+def test_history():
+    time.sleep(6)
+    points = get("/verlauf?amp=CVR%20127.0.0.2")["punkte"]
+    check("history for the charts", len(points) > 5 and points[-1]["dauer"], points[-1:])
+
+
+def test_restart(program):
+    second = program.start_another()
+    check("a second start ends at once", second.wait(8) == 0)
+    post("/passwort", neu="test1234")
+    refused = "fehler" in post("/setzen", amp=CVR_2, p="mute/0", wert=1)
+    check("refused without the password", refused)
+    os.remove(os.path.join(program.data_folder, "zugang.json"))
+    program.process.terminate()
+    check("ended from outside", program.wait_for_end())
+    program.start(knows_addresses=False)
+    knows_amps = wait_until(lambda: len(amps()) == 4 and is_settled(), 25)
+    check("remembers the amplifiers", knows_amps)
+
+
+def test_end_with_reset(program):
+    start = value(CVR_2, "gain/0")
+    send("/gruppe/gain", gruppe=ALL, wert=-5)
+    check("lowered", value(CVR_2, "gain/0") == start - 5)
+    answer = post("/ende", zurueck=True)
+    check("end", answer.get("ok") and not answer["offen"] and program.wait_for_end(), answer)
+    program.start(knows_addresses=False)
+    wait_until(lambda: is_settled() and len(amps()) == 4, 25)
+    check("everything as before", value(CVR_2, "gain/0") == start, value(CVR_2, "gain/0"))
+
+
+def test_missing_amps(program):
+    program.simulators.kill()
+    program.simulators.wait()
+    are_reported = wait_until(lambda: all(entry["fehler"] for entry in amps()), 25)
+    check("missing amplifiers are reported", are_reported, amps())
+    time.sleep(6)
+    names = [entry["name"] for entry in amps()]
+    check("they keep their names", names[0] == "CVR Rack links", names)
+    answer = post("/anlage/weg", amp=CVR_2)
+    check("a missing one can be removed", answer.get("ok") and len(amps()) == 3, answer)
+    post("/ende")
+    check("the program ends in spite of them", program.wait_for_end(20))
+    files = os.listdir(program.data_folder)
+    check("the readings were recorded", any(name.startswith("messwerte") for name in files), files)
+
+
+def main():
+    with running_program() as program:
+        test_overview()
+        test_group_levels()
+        test_mute_all()
+        test_group_eq()
+        test_jobs()
+        test_live_connection()
+        test_refused_requests()
+        test_history()
+        test_restart(program)
+        test_end_with_reset(program)
+        test_missing_amps(program)
+    finish()
+
+
+if __name__ == "__main__":
+    main()

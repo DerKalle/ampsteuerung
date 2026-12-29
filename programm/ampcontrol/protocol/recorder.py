@@ -1,0 +1,104 @@
+# Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
+"""Writes the readings of all amplifiers into a CSV file, and unusual events into the log."""
+
+import os
+import time
+
+_MISSING_MS = 1500
+_LIMITER_DB = 3
+_LIMITER_SECONDS = 3
+_HEADER = (
+    "Zeit;Amp;Eingang max (CVR V, IPD dB);Eingang Mittel V;Ausgang max;"
+    "Ausgang effektiv je Sekunde V;Limiter max dB;Strom max A;V x A max;V x A Mittel;"
+    "Dauer 30 s V;Temperatur;Standby;Fehler\n"
+)
+
+
+def _join(values):
+    return " ".join(str(value).replace(".", ",") for value in values or [])
+
+
+def _format(values):
+    texts = (f"{value:.3f}".rstrip("0").rstrip(".") for value in values)
+    return " ".join(texts).replace(".", ",")
+
+
+def _create_row(amp, second, state):
+    is_cvr = amp.amp_type == "CVR"  # The IPD reports decibels, they have no mean
+    columns = [
+        time.strftime("%H:%M:%S"),
+        amp.display_name(),
+        _format(second.highest("ein")),
+        _format(second.mean("ein")) if is_cvr else "",
+        _format(second.highest("aus")),
+        _format(second.rms("aus")) if is_cvr else "",
+        _format(second.highest("red")),
+        _format(second.highest("strom")),
+        _format(second.highest("va")),
+        _format(second.mean("va")),
+        _format(second.highest("dauer")),
+        _join(state["mess"].get("temp")),
+        "1" if state["standby"] else "0",
+        (state["fehler"] or "").replace(";", ","),
+    ]
+    return ";".join(columns) + "\n"
+
+
+class _Watcher:
+    """Notices when an amplifier disappears, protects itself or limits for a longer time."""
+
+    def __init__(self, amp, controller, is_missing):
+        self._amp = amp
+        self._controller = controller
+        self._was_missing = is_missing
+        self._was_protecting = False
+        self._limiting_seconds = {}
+
+    def _log(self, text):
+        self._controller.log(f"{self._amp.display_name()}{text}")
+
+    def update(self, readings, is_missing):
+        if is_missing != self._was_missing:
+            self._log(": " + ("keine Daten mehr" if is_missing else "wieder da"))
+        is_protecting = bool(readings.get("schutz"))
+        if is_protecting != self._was_protecting:
+            self._log(": Schutzschaltung " + ("AKTIV" if is_protecting else "wieder aus"))
+        self._was_missing = is_missing
+        self._was_protecting = is_protecting
+        for channel, reduction in enumerate(readings.get("red") or []):
+            is_limiting = abs(reduction) >= _LIMITER_DB and not is_missing
+            seconds = self._limiting_seconds.get(channel, 0) + 1 if is_limiting else 0
+            self._limiting_seconds[channel] = seconds
+            if seconds == _LIMITER_SECONDS:
+                self._log(f" Kanal {channel + 1}: Limiter seit 3 s über 3 dB")
+
+
+def _record_amp(amp, controller, watchers, file):
+    state = amp.describe()
+    age = state["alter_ms"]
+    is_missing = age is None or age > _MISSING_MS
+    second = amp.statistics.take_second()
+    amp.statistics.update_history(second, state["mess"].get("temp"), is_missing=is_missing)
+    if age is None:  # Was never there
+        return
+    file.write(_create_row(amp, second, state))
+    if amp not in watchers:
+        watchers[amp] = _Watcher(amp, controller, is_missing)
+    watchers[amp].update(state["mess"], is_missing)
+
+
+def record(get_amps, controller, folder, stop_event):
+    """One row for each amplifier and second. Starts with the first amplifier."""
+    while not get_amps():
+        if stop_event.wait(1.0):
+            return
+    path = os.path.join(folder, time.strftime("messwerte_%y%m%d_%H%M%S.csv"))
+    watchers = {}
+    with open(path, "w", encoding="utf-8") as file:
+        file.write(_HEADER)
+        while not stop_event.wait(1.0):
+            controller.write_log()
+            for amp in get_amps():
+                if not amp.is_borrowed:
+                    _record_amp(amp, controller, watchers, file)
+            file.flush()

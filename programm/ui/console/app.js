@@ -1,0 +1,118 @@
+// Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
+// State shared by all pages, and the connection to the program.
+
+import { $, recall, remember } from '../shared/dom.js';
+
+// Set by the public demo page (web/), empty in the real program.
+export const SITE = window.AMP_SITE || {};
+
+export const isTouchDevice = matchMedia('(pointer:coarse)').matches;
+export const phoneLayout = matchMedia('(max-width:820px)');
+
+const DEFAULT_LOAD_OHMS = 8;
+const JOB_POLL_MS = 250;
+const SUCCESS_MESSAGE_MS = 3500;
+const ERROR_MESSAGE_MS = 9000;
+
+export const app = {
+  /** Last answer of /stand. The German field names in it are the wire format. */
+  state: null,
+  // Touch devices always start locked, a pocket must not operate the amplifiers
+  unlocked: !isTouchDevice && recall('frei') === '1',
+  showWatts: recall('einheit') !== 'V',
+  loads: readLoads(),
+  terminated: false,
+  /** Set by main.js. Redraws the visible page from `state`. */
+  render: () => {},
+  /** Set by access.js. Shows the password prompt if the program is locked. */
+  checkAccess: () => {},
+};
+
+function readLoads() {
+  try {
+    return JSON.parse(recall('ohm') || '{}');
+  } catch {
+    return {}; // Damaged setting: fall back to the default load
+  }
+}
+
+export const loadOf = (channelName) => app.loads[channelName || '?'] || DEFAULT_LOAD_OHMS;
+
+export function setLoad(channelName, ohms) {
+  app.loads[channelName] = Math.round(ohms * 100) / 100;
+  remember('ohm', JSON.stringify(app.loads));
+}
+
+export function setUnlocked(unlocked) {
+  app.unlocked = unlocked;
+  remember('frei', unlocked ? 1 : 0);
+  if (app.state) {
+    app.render();
+  }
+}
+
+export const groups = () => app.state.regie.gruppen;
+export const findAmp = (id) => app.state.amps.find((amp) => amp.id === id);
+export const ampName = (amp) => amp.name || amp.ip;
+export const isCvr = (amp) => amp.typ === 'CVR';
+export const channelKey = (amp, index) => amp.id + '/' + index;
+
+let messageTimer;
+
+export function showMessage(text, success = false, duration = 0) {
+  clearTimeout(messageTimer);
+  const box = $('#message');
+  box.textContent = text;
+  box.hidden = !text;
+  box.classList.toggle('success', success);
+  if (text) {
+    const fallback = success ? SUCCESS_MESSAGE_MS : ERROR_MESSAGE_MS;
+    messageTimer = setTimeout(() => (box.hidden = true), duration || fallback);
+  }
+}
+
+/** Sends a command. Shows the error and returns null if it failed. */
+export async function post(path, data = {}) {
+  try {
+    const response = await fetch(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Amp': '1' },
+      body: JSON.stringify(data),
+    });
+    const answer = await response.json();
+    if (response.status === 401) {
+      app.checkAccess();
+    }
+    if (answer.fehler) {
+      showMessage(answer.fehler);
+      return null;
+    }
+    return answer;
+  } catch {
+    showMessage('Das Programm antwortet nicht');
+    return null;
+  }
+}
+
+/** Starts a job that takes several seconds and waits for its result. */
+export async function runJob(path, data) {
+  const started = await post(path, data);
+  if (!started) {
+    return null;
+  }
+  for (;;) {
+    await new Promise((resolve) => setTimeout(resolve, JOB_POLL_MS));
+    const job = await (await fetch('/auftrag')).json();
+    if (job.nr !== started.nr) {
+      return null;
+    }
+    if (job.fertig) {
+      if (job.fehler) {
+        showMessage(job.fehler);
+        return null;
+      }
+      return job.ergebnis;
+    }
+    showMessage(job.text + ' …', true);
+  }
+}

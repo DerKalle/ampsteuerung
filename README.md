@@ -70,7 +70,7 @@ Zum Entwickeln öffnet `nix develop` eine Shell mit Python und diesen Befehlen:
 bash pakete/packen.sh
 ```
 
-Das baut Linux und Mac sofort, Windows und Android mit den Werkzeugen, die oben im Skript stehen. `web/bauen.py` baut danach die Online-Ansicht und die Downloadseite.
+Das baut Linux und Mac sofort, Windows und Android mit den Werkzeugen, die oben im Skript stehen. `web/build.py` baut danach die Online-Ansicht und die Downloadseite.
 
 ## Aufbau
 
