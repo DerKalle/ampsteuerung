@@ -1,0 +1,11 @@
+__pycache__/
+ausgabe/
+result
+.gradle/
+build/
+local.properties
+android/app/src/main/assets/
+*.jks
+schluessel*
+programm/daten/
+programm/bibliothek/
