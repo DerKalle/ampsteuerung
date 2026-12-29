@@ -15,7 +15,7 @@ from pathlib import Path
 WEB = Path(__file__).resolve().parent
 PROGRAM = WEB.parent / "programm"
 OUTPUT = WEB / "neu"
-PACKAGES = Path(os.environ.get("AUS", WEB.parent / "ausgabe"))
+PACKAGES = Path(os.environ.get("OUTPUT_FOLDER", WEB.parent / "ausgabe"))
 
 FOOTER = """
 <p class="small" style="margin: 24px 0 8px">
