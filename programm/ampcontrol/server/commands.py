@@ -18,15 +18,20 @@ class Commands:
         self._app = app
         self._rig = app.rig
         self._jobs = app.jobs
-        controller = app.rig.controller
-        live = app.live
-        # Commands without a useful answer
-        self._simple = {
+        self._simple = self._list_simple_commands()
+        self._answering = self._list_answering_commands()
+        self._amp_jobs = self._list_amp_jobs()
+
+    def _list_simple_commands(self):
+        """Commands without a useful answer."""
+        network = self._app.network
+        controller = self._rig.controller
+        return {
             "/setzen": self._set_value,
             "/power": self._switch_ipd,
             "/anlage/weg": self._remove_amp,
             "/anlage/ip": self._add_amp,
-            "/netz": lambda r: app.network.switch(bool(r["an"])),
+            "/netz": lambda r: network.switch(bool(r["an"])),
             "/gruppe/eq": lambda r: controller.change_group_eq(r["gruppe"], r),
             "/gruppe/gain": lambda r: controller.set_group_gain(r["gruppe"], r["wert"]),
             "/gruppe/balance": lambda r: controller.set_group_balance(r["gruppe"], r["wert"]),
@@ -43,7 +48,11 @@ class Commands:
             "/stand/laden": lambda r: controller.load_state(r["name"]),
             "/pruefen": lambda r: library.check_preset(r["preset"]),
         }
-        self._answering = {
+
+    def _list_answering_commands(self):
+        controller = self._rig.controller
+        live = self._app.live
+        return {
             "/stand/vergleich": lambda r: {"zeilen": controller.compare_state(r["name"])},
             "/anlage/suchen": self._search,
             "/bib/einlesen": library.import_zip,
@@ -62,7 +71,9 @@ class Commands:
             "/live/ende": live.end,
             "/amps": self._start_search,
         }
-        self._amp_jobs = {
+
+    def _list_amp_jobs(self):
+        return {
             "/amp/lesen": self._read,
             "/amp/namen": self._read_names,
             "/amp/platz": self._load_slot,
