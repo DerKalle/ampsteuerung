@@ -44,7 +44,7 @@ async function send(live, preset) {
     }
     const text = error.message.slice(LOUDER_ERROR.length);
     if (!confirm(text + '\n\nTrotzdem übernehmen?')) {
-      throw Error('Nicht übernommen, ich zeige den Stand im Amp');
+      throw Error('Nicht übernommen, ich zeige den Stand in der Endstufe');
     }
     return request(true);
   }
@@ -104,7 +104,7 @@ async function adoptAmpState(live) {
   live.sentState = JSON.stringify(answer.doc.kanaele);
   if (answer.preset !== live.presetName) {
     showLive(answer);
-    showMessage('Am Amp wurde ein anderes Preset geladen', true);
+    showMessage('An der Endstufe wurde ein anderes Preset geladen', true);
     return;
   }
   if (hasUnsentChanges) {
@@ -120,7 +120,7 @@ async function followChange(live) {
   try {
     await adoptAmpState(live);
     if (editor.live === live) {
-      showMessage('Am Amp geändert, Anzeige übernommen', true);
+      showMessage('An der Endstufe geändert, Anzeige übernommen', true);
     }
   } finally {
     live.isBusy = false;
@@ -141,7 +141,7 @@ async function pollOnce(live) {
   }
   if (!state.aktiv) {
     forgetConnection();
-    showMessage('Live wurde beendet. Der Amp behält seinen Stand.');
+    showMessage('Live wurde beendet. Die Endstufe behält ihren Stand.');
     return false;
   }
   if (state.nr !== live.revision && !live.isBusy && !editor.drag) {
@@ -202,7 +202,10 @@ export async function startLive(amp) {
   closeDialog();
   parkUnsavedPreset();
   showLive(answer);
-  showMessage('Live: Änderungen gehen sofort in den Amp. Der Stand davor ist gesichert.', true);
+  showMessage(
+    'Live: Änderungen gehen sofort in die Endstufe. Der Stand davor ist gesichert.',
+    true,
+  );
 }
 
 export function openLiveDialog(amp) {
@@ -211,7 +214,7 @@ export function openLiveDialog(amp) {
     build(
       'p',
       {},
-      'Der Editor zeigt den Stand im Amp. Änderungen an EQ, Delay, Trim und Mute gehen ohne ' +
+      'Der Editor zeigt den Stand in der Endstufe. Änderungen an EQ, Delay, Trim und Mute gehen ohne ' +
         'Stummschalten sofort hinein.',
     ),
     note(
@@ -225,7 +228,7 @@ export function openLiveDialog(amp) {
 
 $('#live-end').onclick = () => {
   endConnection();
-  showMessage('Live beendet. Der Amp behält seinen jetzigen Stand.', true);
+  showMessage('Live beendet. Die Endstufe behält ihren jetzigen Stand.', true);
 };
 
 $('#live-revert').onclick = () => {

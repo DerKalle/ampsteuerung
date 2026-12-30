@@ -18,7 +18,7 @@ const POWER_HELP =
   'Beim Ausschalten werden alle Ausgänge stumm. Nach dem Einschalten gilt wieder der Stand ' +
   'von vorher.';
 const IPD_POWER_HELP =
-  ' Der IPD braucht dafür bis zu 15 Sekunden und knackt beim Einschalten zweimal hörbar.';
+  ' Die IPD braucht dafür bis zu 15 Sekunden und knackt beim Einschalten zweimal hörbar.';
 
 const section = (title, ...content) =>
   build(
@@ -68,7 +68,7 @@ function powerSection(amp, { an: isOn }, change) {
 function lockSection({ sperre: isLocked }, change) {
   const title = 'Bedienung am Gerät';
   if (isLocked === null) {
-    return section(title, helpText('Den IPD bitte vorerst am Gerät selbst sperren.', 'margin:0'));
+    return section(title, helpText('Die IPD bitte vorerst am Gerät selbst sperren.', 'margin:0'));
   }
   const text = isLocked ? 'Gesperrt' : 'Frei';
   const label = isLocked ? 'Freigeben' : 'Sperren';

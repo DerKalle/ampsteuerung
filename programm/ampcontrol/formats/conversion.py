@@ -87,7 +87,7 @@ def _convert_shelf(band, target):
     if abs(band["db"]) <= _IPD_MAX_BAND_DB:
         return [result], []
     result["db"] = math.copysign(_IPD_MAX_BAND_DB, band["db"])
-    return [result], [f"{type_} {hz:g} Hz: der IPD kann nur 12 dB"]
+    return [result], [f"{type_} {hz:g} Hz: die IPD kann nur 12 dB"]
 
 
 def _convert_all_pass(band, target):
@@ -102,7 +102,7 @@ def _convert_peaking(band, target):
         return [dict(band)], []
     if abs(db) > 2 * _IPD_MAX_BAND_DB:
         limited = {**band, "db": math.copysign(2 * _IPD_MAX_BAND_DB, db)}
-        note = f"{hz:g} Hz: {db:.1f} dB gehen auf dem IPD nicht, auf 24 dB begrenzt"
+        note = f"{hz:g} Hz: {db:.1f} dB gehen auf der IPD nicht, auf 24 dB begrenzt"
         return _split_band(limited)[0], [note]
     if abs(db) > _IPD_MAX_BAND_DB:
         bands, error = _split_band(band)
@@ -196,7 +196,7 @@ def _to_ipd_limiter(limiter, lowest_hz):
     attack = min(3000, round(100000 / lowest_hz))
     notes = []
     if peak > _IPD_MAX_PEAK_DBV:
-        notes.append(f"Peak {limiter['peak_v']:.0f} V: der IPD kann höchstens 98 V")
+        notes.append(f"Peak {limiter['peak_v']:.0f} V: die IPD kann höchstens 98 V")
     return {
         "limit_dbv": round(min(_IPD_MAX_PEAK_DBV, peak), 2),
         "limit_release": float(clamp(round(_RELEASE_PRODUCT / limiter["peak_decay"]), 10, 100)),
@@ -254,7 +254,7 @@ def _convert_level(channel, target):
     wanted = total - ipd.FIXED_GAIN
     gain = round(clamp(wanted, -48, 12), 1)
     is_limited = abs(wanted - gain) > 0.05
-    return {"gain": gain}, [f"Gain {wanted:+.1f} dB geht auf dem IPD nicht"] if is_limited else []
+    return {"gain": gain}, [f"Gain {wanted:+.1f} dB geht auf der IPD nicht"] if is_limited else []
 
 
 def _remove_bypass(channel):
@@ -263,7 +263,7 @@ def _remove_bypass(channel):
         return []
     channel["aus"] = False
     channel["eq"] = [{**band, "an": False} for band in channel["eq"]]
-    return ["Der EQ war umgangen; der IPD kennt das nicht, die Bänder sind jetzt aus"]
+    return ["Der EQ war umgangen; die IPD kennt das nicht, die Bänder sind jetzt aus"]
 
 
 def _limit_delay(channel):

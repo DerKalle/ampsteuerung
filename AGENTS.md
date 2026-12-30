@@ -8,6 +8,8 @@ and readability come before speed and cleverness. These rules apply to humans an
 - **Code is English:** names, comments, docstrings, test names, commit messages.
 - **The user interface is German**, short, and understandable without prior knowledge. The same goes
   for `README.md`, `LIESMICH.txt` and `AENDERUNGEN.md`.
+- Amplifiers are feminine in German texts: *die Endstufe, die CVR, die IPD*. Write *Endstufe* in
+  sentences; *Amps* is fine as a short plural.
 - Existing German names in protocol data, stored files and HTTP routes are part of a format. Do not
   rename them without a migration (see *Compatibility*).
 

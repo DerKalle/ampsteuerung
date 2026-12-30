@@ -19,7 +19,7 @@ class JobRunner:
 
     def require_idle(self):
         if self.is_busy:
-            raise UserError("Es läuft noch ein Auftrag am Amp")
+            raise UserError("Es läuft noch ein Auftrag an der Endstufe")
 
     def start(self, work):
         """Run work(report) in a thread. `report` takes a German text and the progress 0 to 1."""

@@ -119,7 +119,7 @@ class Controller:
         faults = []
         for (id_, name), value in values.items():
             amp = self.amps.get(id_)
-            fault = amp.set_wanted(name, value) if amp else "Amp fehlt"
+            fault = amp.set_wanted(name, value) if amp else "Endstufe fehlt"
             if fault:
                 faults.append(f"{id_}: {fault}")
         return faults

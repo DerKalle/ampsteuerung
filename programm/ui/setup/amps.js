@@ -70,7 +70,9 @@ $('#find-amps').onclick = guarded(async () => {
     amps.errors = found.filter((amp) => amp.fehler).map((amp) => amp.fehler);
     amps.onChange();
     if (!amps.list.length) {
-      $('#amps').append('Kein Amp gefunden. Gleiches Netz? Andere Amp-Programme geschlossen?');
+      $('#amps').append(
+        'Keine Endstufe gefunden. Gleiches Netz? Andere Amp-Programme geschlossen?',
+      );
     }
   } finally {
     button.disabled = false;

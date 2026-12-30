@@ -27,7 +27,7 @@ _COMPARE_INTERVAL_S = 2
 _IDLE_LIMIT_S = 120
 """If no page asks for so long, the connection is given up."""
 
-_CHANGED_MEANWHILE = "Am Amp wurde inzwischen etwas geändert, ich zeige den neuen Stand"
+_CHANGED_MEANWHILE = "An der Endstufe wurde inzwischen etwas geändert, ich zeige den neuen Stand"
 
 
 def _describe_increase(channel, increase, frequency):
@@ -195,7 +195,7 @@ class LiveConnection:
                 self._revision += 1
                 return
         self._adopt_changes(data)
-        raise UserError("Die CVR hat nicht alles angenommen, ich zeige den Stand im Amp")
+        raise UserError("Die CVR hat nicht alles angenommen, ich zeige den Stand in der Endstufe")
 
     # ---------- Answers for the page ----------
 

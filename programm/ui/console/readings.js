@@ -280,7 +280,7 @@ function pendingTexts(amp) {
 
 function collectNotices(amp) {
   if (amp.leih) {
-    return ['Setup arbeitet gerade mit diesem Amp'];
+    return ['Setup arbeitet gerade mit dieser Endstufe'];
   }
   if (!amp.online) {
     return [];

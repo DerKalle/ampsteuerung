@@ -60,7 +60,7 @@ onRefresh(() => {
 
 $('#changes').onclick = () => {
   const since = editor.live
-    ? 'Seit dem Start von Live. Sie sind schon im Amp, aber auf keinem Presetplatz gespeichert.'
+    ? 'Seit dem Start von Live. Sie sind schon in der Endstufe, aber auf keinem Presetplatz gespeichert.'
     : 'Seit dem Laden';
   showDialog(
     `Änderungen an „${editor.preset.name}“`,

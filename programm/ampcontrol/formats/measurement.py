@@ -114,7 +114,7 @@ def create_measurement(box, parts, *, amp="", distance_cm=0.0, note="", has_time
     Several parts are near field measurements of cone and ports.
     """
     if amp not in LATENCY_MS:
-        raise PresetError("Amp der Messung unbekannt")
+        raise PresetError("Endstufe der Messung unbekannt")
     distance_ms = check_range("Abstand", distance_cm, -500, 5000) / _CENTIMETRES_PER_MS
     read_parts = [_read_part(part, LATENCY_MS[amp] + distance_ms) for part in parts]
     points = _sum_near_field(read_parts) if len(read_parts) > 1 else read_parts[0][0]

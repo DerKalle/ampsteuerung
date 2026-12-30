@@ -856,7 +856,7 @@ function readLiveDocument() {
 function startLive({ ip }) {
   const amp = findAmpByIp(ip);
   if (amp.standby) {
-    throw Error('Der Amp ist im Standby');
+    throw Error('Die Endstufe ist im Standby');
   }
   const original = copy(readSettings(amp));
   connection = { amp, revision: 1, sent: JSON.stringify(original), original };
@@ -989,8 +989,8 @@ const { copy, findAmpByIp, isCvr, log, rig } = module7;
 const { createPreset, readSettings, writeSettings } = module8;
 
 const ONLY_WITH_REAL_AMP =
-  'Das geht nur mit einem echten Amp. Hier auf der Webseite siehst du Beispieldaten.';
-const LIVE_IS_ACTIVE = 'Dieser Amp ist gerade live im Setup. Bitte erst Live beenden.';
+  'Das geht nur mit einer echten Endstufe. Hier auf der Webseite siehst du Beispieldaten.';
+const LIVE_IS_ACTIVE = 'Diese Endstufe ist gerade live im Setup. Bitte erst Live beenden.';
 
 const SLOT_COUNT = { CVR: 40, IPD: 100 };
 const SLOT_NAMES = {
@@ -1345,7 +1345,7 @@ const { updateReadings } = module6;
 const { copy, findAmp, isCvr, readState, rig, undoCount } = module7;
 const { createPreset, readBypassedBands, TEMPLATES } = module8;
 
-const VERSION = '3.4';
+const VERSION = '3.5';
 /** Requests to the real web server. */
 const REAL_REQUESTS = /^(feedback\.php|index\.html|https?:)/;
 const DIFFERENT_STATE = 'Pegel, Mute oder EQ weichen vom gemerkten Stand ab';

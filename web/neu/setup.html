@@ -5,7 +5,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Preset-Editor</title>
-    <meta name="robots" content="noindex,nofollow"><script src="demo.js?v=3.4-77cd9f"></script>
+    <meta name="robots" content="noindex,nofollow"><script src="demo.js?v=3.5-a8e76f"></script>
     <style>
 /* Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later */
 :root {
@@ -431,7 +431,7 @@ progress {
         ><button id="redo" title="Strg+Y">Wiederholen</button
         ><button id="compare" aria-pressed="false">Alt zeigen</button
         ><button id="save">Speichern …</button
-        ><button id="send" class="primary">In den Amp …</button></span
+        ><button id="send" class="primary">In die Endstufe …</button></span
       >
     </header>
     <div id="workspace">
@@ -471,7 +471,7 @@ progress {
             <h2>Amps</h2>
             <button id="find-amps" class="push-right">Suchen</button>
           </div>
-          <div id="amps" class="small">Noch kein Amp verbunden.</div>
+          <div id="amps" class="small">Noch keine Endstufe verbunden.</div>
         </div>
       </aside>
       <main>
@@ -484,9 +484,9 @@ progress {
           </div>
           <div id="live-channels"></div>
           <div class="small" style="margin-top: 8px">
-            Änderungen an EQ, Delay, Trim und Mute gehen sofort in den Amp. „Alt zeigen“ schaltet
-            hörbar auf den Stand vom Anfang um. Delay nur in Pausen ändern, es kann knacken. Vorher
-            „Änderungen auch in“ prüfen: gleiche Kanäle sind angehakt.
+            Änderungen an EQ, Delay, Trim und Mute gehen sofort in die Endstufe. „Alt zeigen“
+            schaltet hörbar auf den Stand vom Anfang um. Delay nur in Pausen ändern, es kann
+            knacken. Vorher „Änderungen auch in“ prüfen: gleiche Kanäle sind angehakt.
           </div>
         </div>
         <div id="tabs" role="tablist"></div>
@@ -2077,7 +2077,9 @@ $('#find-amps').onclick = guarded(async () => {
     amps.errors = found.filter((amp) => amp.fehler).map((amp) => amp.fehler);
     amps.onChange();
     if (!amps.list.length) {
-      $('#amps').append('Kein Amp gefunden. Gleiches Netz? Andere Amp-Programme geschlossen?');
+      $('#amps').append(
+        'Keine Endstufe gefunden. Gleiches Netz? Andere Amp-Programme geschlossen?',
+      );
     }
   } finally {
     button.disabled = false;
@@ -2107,7 +2109,7 @@ const POWER_HELP =
   'Beim Ausschalten werden alle Ausgänge stumm. Nach dem Einschalten gilt wieder der Stand ' +
   'von vorher.';
 const IPD_POWER_HELP =
-  ' Der IPD braucht dafür bis zu 15 Sekunden und knackt beim Einschalten zweimal hörbar.';
+  ' Die IPD braucht dafür bis zu 15 Sekunden und knackt beim Einschalten zweimal hörbar.';
 
 const section = (title, ...content) =>
   build(
@@ -2157,7 +2159,7 @@ function powerSection(amp, { an: isOn }, change) {
 function lockSection({ sperre: isLocked }, change) {
   const title = 'Bedienung am Gerät';
   if (isLocked === null) {
-    return section(title, helpText('Den IPD bitte vorerst am Gerät selbst sperren.', 'margin:0'));
+    return section(title, helpText('Die IPD bitte vorerst am Gerät selbst sperren.', 'margin:0'));
   }
   const text = isLocked ? 'Gesperrt' : 'Frei';
   const label = isLocked ? 'Freigeben' : 'Sperren';
@@ -2279,18 +2281,18 @@ async function backUp(amp, progress) {
   if (!result.fehler.length) {
     closeDialog();
     showMessage(
-      `${result.anzahl} Plätze gesichert, steht links in der Bibliothek. Der Amp ist stumm.`,
+      `${result.anzahl} Plätze gesichert, steht links in der Bibliothek. Die Endstufe ist stumm.`,
       true,
     );
     return;
   }
   showDialog(
-    'Amp gesichert',
+    'Presets gesichert',
     build('p', {}, `${result.anzahl} Plätze in Ampsicherungen/${result.datei}`),
     warning('Nicht gesichert: ' + result.fehler.join('; ')),
     note(
       'Die Datei steht links in der Bibliothek. Einzelne Presets lassen sich daraus öffnen ' +
-        'oder zurückspielen. Der Amp ist stumm.',
+        'oder zurückspielen. Die Endstufe ist stumm.',
     ),
   );
 }
@@ -2298,10 +2300,10 @@ async function backUp(amp, progress) {
 function openBackupDialog(amp) {
   const progress = progressBar();
   showDialog(
-    `${amp.amp} ${amp.ip} ganz sichern`,
+    `${amp.amp} ${amp.ip}: alle Presets sichern`,
     warning(
-      'Der Amp lädt dafür jeden belegten Platz und kann dabei kurz offen sein. Bitte ' +
-        'Lautsprecher abziehen oder Signal wegnehmen. Danach ist er stumm.',
+      'Die Endstufe lädt dafür jeden belegten Platz und kann dabei kurz offen sein. Bitte ' +
+        'Lautsprecher abziehen oder Signal wegnehmen. Danach ist sie stumm.',
     ),
     note(DURATION[amp.amp]),
     progress.node,
@@ -2320,14 +2322,14 @@ async function restore(request, progress) {
   const summary = `${result.gut.length} Plätze geschrieben und geprüft.`;
   if (!result.fehler.length) {
     closeDialog();
-    showMessage(summary + ' Der Amp ist stumm.', true);
+    showMessage(summary + ' Die Endstufe ist stumm.', true);
     return;
   }
   showDialog(
     'Zurückgespielt',
     build('p', {}, summary),
     warning(result.fehler.join('; ')),
-    note('Der Amp ist stumm.'),
+    note('Die Endstufe ist stumm.'),
   );
 }
 
@@ -2600,7 +2602,7 @@ async function send(live, preset) {
     }
     const text = error.message.slice(LOUDER_ERROR.length);
     if (!confirm(text + '\n\nTrotzdem übernehmen?')) {
-      throw Error('Nicht übernommen, ich zeige den Stand im Amp');
+      throw Error('Nicht übernommen, ich zeige den Stand in der Endstufe');
     }
     return request(true);
   }
@@ -2660,7 +2662,7 @@ async function adoptAmpState(live) {
   live.sentState = JSON.stringify(answer.doc.kanaele);
   if (answer.preset !== live.presetName) {
     showLive(answer);
-    showMessage('Am Amp wurde ein anderes Preset geladen', true);
+    showMessage('An der Endstufe wurde ein anderes Preset geladen', true);
     return;
   }
   if (hasUnsentChanges) {
@@ -2676,7 +2678,7 @@ async function followChange(live) {
   try {
     await adoptAmpState(live);
     if (editor.live === live) {
-      showMessage('Am Amp geändert, Anzeige übernommen', true);
+      showMessage('An der Endstufe geändert, Anzeige übernommen', true);
     }
   } finally {
     live.isBusy = false;
@@ -2697,7 +2699,7 @@ async function pollOnce(live) {
   }
   if (!state.aktiv) {
     forgetConnection();
-    showMessage('Live wurde beendet. Der Amp behält seinen Stand.');
+    showMessage('Live wurde beendet. Die Endstufe behält ihren Stand.');
     return false;
   }
   if (state.nr !== live.revision && !live.isBusy && !editor.drag) {
@@ -2758,7 +2760,10 @@ async function startLive(amp) {
   closeDialog();
   parkUnsavedPreset();
   showLive(answer);
-  showMessage('Live: Änderungen gehen sofort in den Amp. Der Stand davor ist gesichert.', true);
+  showMessage(
+    'Live: Änderungen gehen sofort in die Endstufe. Der Stand davor ist gesichert.',
+    true,
+  );
 }
 
 function openLiveDialog(amp) {
@@ -2767,7 +2772,7 @@ function openLiveDialog(amp) {
     build(
       'p',
       {},
-      'Der Editor zeigt den Stand im Amp. Änderungen an EQ, Delay, Trim und Mute gehen ohne ' +
+      'Der Editor zeigt den Stand in der Endstufe. Änderungen an EQ, Delay, Trim und Mute gehen ohne ' +
         'Stummschalten sofort hinein.',
     ),
     note(
@@ -2781,7 +2786,7 @@ function openLiveDialog(amp) {
 
 $('#live-end').onclick = () => {
   endConnection();
-  showMessage('Live beendet. Der Amp behält seinen jetzigen Stand.', true);
+  showMessage('Live beendet. Die Endstufe behält ihren jetzigen Stand.', true);
 };
 
 $('#live-revert').onclick = () => {
@@ -2816,8 +2821,8 @@ const {
 } = module5;
 
 const LOAD_WARNING =
-  'Der Amp schaltet auf das gewählte Preset um. Dabei kann er kurz offen sein: bitte ' +
-  'Lautsprecher abziehen oder das Signal wegnehmen. Danach ist er stumm. Was im Amp verändert ' +
+  'Die Endstufe schaltet auf das gewählte Preset um. Dabei kann sie kurz offen sein: bitte ' +
+  'Lautsprecher abziehen oder das Signal wegnehmen. Danach ist sie stumm. Was in der Endstufe verändert ' +
   'und nicht gespeichert ist, geht verloren.';
 
 async function readAmp(amp) {
@@ -2848,7 +2853,7 @@ async function loadSlot(amp, slot, name, progress) {
   preset.name = name;
   openPreset(preset);
   selectAmp(amp.ip);
-  showMessage(`„${name}“ geladen, der Amp ist stumm`, true);
+  showMessage(`„${name}“ geladen, die Endstufe ist stumm`, true);
 }
 
 function slotButtons(names, loadedName, onChoose) {
@@ -2907,7 +2912,7 @@ function showSlots(amp, names, reported) {
     progress.node,
     hasPresets
       ? slotButtons(names, loadedName, choose)
-      : build('p', {}, 'In diesem Amp ist kein Preset gespeichert.'),
+      : build('p', {}, 'In dieser Endstufe ist kein Preset gespeichert.'),
     hasPresets && [
       'Preset auswählen',
       () => loadSlot(amp, chosen.slot, chosen.name, progress),
@@ -2974,7 +2979,7 @@ function ampEntry(amp) {
       { class: 'row', style: 'margin-top:5px' },
       amp.amp === 'CVR' ? action('Live …', openLiveDialog, 'primary') : null,
       action('Preset laden …', openSlotDialog),
-      action('Ganz sichern …', openBackupDialog),
+      action('Alle Presets sichern …', openBackupDialog),
       action('Einstellungen …', openSettingsDialog),
     ),
   );
@@ -3004,7 +3009,7 @@ function editAmp(amp) {
     amp.name || amp.ip,
     explanation(
       'Live: ',
-      'EQ, Delay, Trim und Mute gehen sofort in den Amp. Gain, Weichen und Limiter sind gesperrt.',
+      'EQ, Delay, Trim und Mute gehen sofort in die Endstufe. Gain, Weichen und Limiter sind gesperrt.',
     ),
     explanation('In Ruhe: ', 'Du änderst eine Kopie und überträgst sie am Schluss.'),
     [
@@ -3191,7 +3196,7 @@ function openToIpdDialog(source) {
   showDialog(
     'Für IPD umrechnen',
     note(
-      'Der IPD hat zwei Kanäle. Welche CVR-Kanäle sollen hinein? ' +
+      'Die IPD hat zwei Kanäle. Welche CVR-Kanäle sollen hinein? ' +
         'Die Eingangswahl kommt mit, Eingangs-EQ und Eingangs-Limiter nicht.',
     ),
     fieldGrid(...selects.map((select, i) => labelled('Kanal ' + channelLabel(i, 'IPD'), select))),
@@ -5370,7 +5375,7 @@ onRefresh(() => {
 
 $('#changes').onclick = () => {
   const since = editor.live
-    ? 'Seit dem Start von Live. Sie sind schon im Amp, aber auf keinem Presetplatz gespeichert.'
+    ? 'Seit dem Start von Live. Sie sind schon in der Endstufe, aber auf keinem Presetplatz gespeichert.'
     : 'Seit dem Laden';
   showDialog(
     `Änderungen an „${editor.preset.name}“`,
@@ -5762,7 +5767,7 @@ return { updateMeasurements };
 })();
 const module44 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
-// Dialog "In den Amp": sends the preset, optionally to a preset slot.
+// Dialog "In die Endstufe": sends the preset, optionally to a preset slot.
 
 const { $ } = module1;
 const { ampChoices, amps } = module16;
@@ -5790,13 +5795,13 @@ const {
 
 const MAX_SLOT_NAME_LENGTH = { CVR: 24, IPD: 16 };
 const SEND_WARNING =
-  'Während der Übertragung sind alle Ausgänge stumm. Der bisherige Stand des Amps wird vorher ' +
+  'Während der Übertragung sind alle Ausgänge stumm. Der bisherige Stand der Endstufe wird vorher ' +
   'gesichert.';
 const SAVE_WARNING =
-  'Beim Speichern lädt der Amp Presets und kann dabei kurz offen sein. Bitte Lautsprecher ' +
+  'Beim Speichern lädt die Endstufe Presets und kann dabei kurz offen sein. Bitte Lautsprecher ' +
   'abziehen oder das Signal wegnehmen. Danach sind alle Ausgänge stumm.';
 const MUTE_CHOICES = [
-  ['vorher', 'Mute wie vorher am Amp'],
+  ['vorher', 'Mute wie vorher an der Endstufe'],
   ['stumm', 'Stumm lassen'],
   ['preset', 'Wie im Preset'],
 ];
@@ -5829,7 +5834,10 @@ function showSuccess(result, slotText) {
   const mutedText = open && muted ? ', stumm: ' + muted : '';
   const outputs = open ? 'Offen: ' + open + mutedText : 'Alle Ausgänge stumm';
   closeDialog();
-  showMessage(`Im Amp angekommen${slotText}, ${result.geprueft} Werte geprüft. ${outputs}`, true);
+  showMessage(
+    `In der Endstufe angekommen${slotText}, ${result.geprueft} Werte geprüft. ${outputs}`,
+    true,
+  );
 }
 
 function showWarnings(result) {
@@ -5839,7 +5847,7 @@ function showWarnings(result) {
     .map((open, i) => `${channelLabel(i, amp)} ${open ? 'offen' : 'stumm'}`)
     .join(', ');
   showDialog(
-    'Im Amp angekommen',
+    'In der Endstufe angekommen',
     build(
       'p',
       {},
@@ -5938,8 +5946,8 @@ class TransferDialog {
     this.progress.hide();
     const differences = findDifferences(answer.preset, this.expectedResult(answer.preset));
     const summary = differences.length
-      ? `${differences.length} Werte ändern sich (Amp → Preset)`
-      : 'Im Amp steht schon genau dieses Preset';
+      ? `${differences.length} Werte ändern sich (Endstufe → Preset)`
+      : 'In der Endstufe steht schon genau dieses Preset';
     this.differences.replaceChildren(build('b', {}, summary), differenceList(differences));
   }
 
@@ -5979,13 +5987,13 @@ class TransferDialog {
 
   open() {
     const destinations = [
-      ['now', 'Nur übertragen (gilt, bis am Amp ein anderes Preset geladen wird)'],
-      ['slot', 'Auf einem Presetplatz im Amp speichern'],
+      ['now', 'Nur übertragen (gilt, bis an der Endstufe ein anderes Preset geladen wird)'],
+      ['slot', 'Auf einem Presetplatz in der Endstufe speichern'],
     ];
     const choose = guarded((destination) => this.chooseDestination(destination));
     this.slotFields = fieldGrid(
       labelled('Platz', this.slot),
-      labelled('Name im Amp', this.slotName),
+      labelled('Name in der Endstufe', this.slotName),
     );
     this.slotFields.hidden = true;
     this.muteChoice = build(
@@ -5995,7 +6003,7 @@ class TransferDialog {
       ...radioGroup('mute', MUTE_CHOICES, (value) => (this.mute = value)),
     );
     showDialog(
-      `„${editor.preset.name}“ in den Amp`,
+      `„${editor.preset.name}“ in die Endstufe`,
       labelled('Amp', this.target),
       build('div', {}, ...radioGroup('destination', destinations, choose)),
       this.slotFields,

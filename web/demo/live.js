@@ -46,7 +46,7 @@ export function readLiveDocument() {
 export function startLive({ ip }) {
   const amp = findAmpByIp(ip);
   if (amp.standby) {
-    throw Error('Der Amp ist im Standby');
+    throw Error('Die Endstufe ist im Standby');
   }
   const original = copy(readSettings(amp));
   connection = { amp, revision: 1, sent: JSON.stringify(original), original };

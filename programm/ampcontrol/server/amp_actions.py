@@ -50,7 +50,7 @@ _ACTIONS = {
 def parse_address(request):
     amp_type, ip = request.get("amp"), str(request.get("ip", ""))
     if amp_type not in _DEVICES or not re.fullmatch(r"\d{1,3}(\.\d{1,3}){3}", ip):
-        raise UserError("Bitte einen Amp wählen")
+        raise UserError("Bitte eine Endstufe wählen")
     return amp_type, ip
 
 

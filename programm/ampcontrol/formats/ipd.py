@@ -217,7 +217,7 @@ def _crossover_values(side, place):
     values = {}
     for block, crossover in ((Block.HIGH_PASS, side["hp"]), (Block.LOW_PASS, side["lp"])):
         if crossover["typ"] not in _CROSSOVER_CODES:
-            raise PresetError(f"Weiche {crossover['typ']} gibt es auf dem IPD nicht")
+            raise PresetError(f"Weiche {crossover['typ']} gibt es auf der IPD nicht")
         values[(block, Member.HZ, place, 0)] = crossover["hz"]
         values[(block, Member.TYPE, place, 0)] = _CROSSOVER_CODES[crossover["typ"]]
         values[(block, Member.ENABLED, place, 0)] = int(crossover["an"])
@@ -226,7 +226,7 @@ def _crossover_values(side, place):
 
 def _band_values(band, place, number):
     if band["typ"] not in _EQ_CODES:
-        raise PresetError(f"Filtertyp {band['typ']} gibt es auf dem IPD nicht")
+        raise PresetError(f"Filtertyp {band['typ']} gibt es auf der IPD nicht")
     return {
         (Block.EQ, Member.DB, place, number): band["db"],
         (Block.EQ, Member.HZ, place, number): band["hz"],
@@ -238,7 +238,7 @@ def _band_values(band, place, number):
 
 def _side_values(side, place):
     if len(side["eq"]) != EQ_BANDS:
-        raise PresetError("Der IPD hat 10 EQ-Bänder")
+        raise PresetError("Die IPD hat 10 EQ-Bänder")
     values = _crossover_values(side, place)
     for number, band in enumerate(side["eq"]):
         values.update(_band_values(band, place, number))
@@ -265,7 +265,7 @@ def _side_values(side, place):
 def preset_values(preset):
     """Preset -> {address: number or text} for all addresses that can be written."""
     if len(preset["kanaele"]) != CHANNELS:
-        raise PresetError("Der IPD hat 2 Kanäle")
+        raise PresetError("Die IPD hat 2 Kanäle")
     values = {}
     for index, channel in enumerate(preset["kanaele"]):
         values.update(_side_values(channel, OUTPUT + index))

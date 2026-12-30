@@ -33,18 +33,18 @@ async function backUp(amp, progress) {
   if (!result.fehler.length) {
     closeDialog();
     showMessage(
-      `${result.anzahl} Plätze gesichert, steht links in der Bibliothek. Der Amp ist stumm.`,
+      `${result.anzahl} Plätze gesichert, steht links in der Bibliothek. Die Endstufe ist stumm.`,
       true,
     );
     return;
   }
   showDialog(
-    'Amp gesichert',
+    'Presets gesichert',
     build('p', {}, `${result.anzahl} Plätze in Ampsicherungen/${result.datei}`),
     warning('Nicht gesichert: ' + result.fehler.join('; ')),
     note(
       'Die Datei steht links in der Bibliothek. Einzelne Presets lassen sich daraus öffnen ' +
-        'oder zurückspielen. Der Amp ist stumm.',
+        'oder zurückspielen. Die Endstufe ist stumm.',
     ),
   );
 }
@@ -52,10 +52,10 @@ async function backUp(amp, progress) {
 export function openBackupDialog(amp) {
   const progress = progressBar();
   showDialog(
-    `${amp.amp} ${amp.ip} ganz sichern`,
+    `${amp.amp} ${amp.ip}: alle Presets sichern`,
     warning(
-      'Der Amp lädt dafür jeden belegten Platz und kann dabei kurz offen sein. Bitte ' +
-        'Lautsprecher abziehen oder Signal wegnehmen. Danach ist er stumm.',
+      'Die Endstufe lädt dafür jeden belegten Platz und kann dabei kurz offen sein. Bitte ' +
+        'Lautsprecher abziehen oder Signal wegnehmen. Danach ist sie stumm.',
     ),
     note(DURATION[amp.amp]),
     progress.node,
@@ -74,14 +74,14 @@ async function restore(request, progress) {
   const summary = `${result.gut.length} Plätze geschrieben und geprüft.`;
   if (!result.fehler.length) {
     closeDialog();
-    showMessage(summary + ' Der Amp ist stumm.', true);
+    showMessage(summary + ' Die Endstufe ist stumm.', true);
     return;
   }
   showDialog(
     'Zurückgespielt',
     build('p', {}, summary),
     warning(result.fehler.join('; ')),
-    note('Der Amp ist stumm.'),
+    note('Die Endstufe ist stumm.'),
   );
 }
 
