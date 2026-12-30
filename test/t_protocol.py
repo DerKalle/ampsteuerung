@@ -484,6 +484,9 @@ def test_borrowed_amp():
             check("only one job at a time", twice)
             CvrDevice(CVR_IP).switch_power(turn_on=False)
             CvrDevice(CVR_IP).switch_power(turn_on=True)
+        amp.last_seen = network.now
+        too_early = raises(lambda: controller.set_value(CVR_ID, "mute/0", 0), "noch gelesen")
+        check("opening right after a job is refused and explained", too_early)
         run_cvrs(network, [amp], 10)
         check("old wishes never open an output", not any(cvr_outputs(simulator)))
 

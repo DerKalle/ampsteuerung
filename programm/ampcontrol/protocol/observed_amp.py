@@ -168,6 +168,8 @@ class ObservedAmp:
         """Returns a German fault text or None."""
         value_range = self.RANGES.get(value_kind(name))
         if value_range is None or not (name in self.current or self._is_early_mute(name, value)):
+            if not self.current:
+                return "Die Werte werden noch gelesen, bitte gleich noch einmal"
             return "unbekannter Wert " + name
         value = float(value)
         if value != value:
