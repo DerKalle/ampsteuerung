@@ -42,8 +42,6 @@ class Commands:
             "/sperre": lambda r: controller.set_keeps_own_values(bool(r["an"])),
             "/nachsenden": lambda r: controller.send_eq_again(),
             "/undo": lambda r: controller.undo(),
-            "/redo": lambda r: controller.redo(),
-            "/zurueck": lambda r: controller.reset_all(),
             "/stand/speichern": lambda r: controller.save_state(r["name"]),
             "/stand/laden": lambda r: controller.load_state(r["name"]),
             "/pruefen": lambda r: library.check_preset(r["preset"]),

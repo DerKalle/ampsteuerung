@@ -94,7 +94,7 @@ class Controller:
     def preset_changed(self, amp):
         """The amplifier loaded another preset. Old values are void, nothing is sent by itself."""
         with self.lock:
-            for step in self.history.undo_steps + self.history.redo_steps:
+            for step in self.history.steps:
                 for group in step.groups.values():
                     forget_base_levels(group, amp)
             for group in self.groups.values():
@@ -153,12 +153,11 @@ class Controller:
         """Level or mute of one channel. name: "gain/0", "mute/0" ..."""
         with self.lock:
             amp = self.amps[id_]
-            undo_steps, redo_steps = self.history.snapshot()
+            earlier_steps = self.history.snapshot()
             is_new = self._record([(id_, name)], f"{id_} {name}", can_merge=True)
             fault = amp.set_wanted(name, value)
             if fault:
-                self.history.undo_steps = undo_steps
-                self.history.redo_steps = redo_steps
+                self.history.steps = earlier_steps
                 raise UserError(fault)
             self._forget_opened([(id_, name)])
             if name.startswith("gain"):
@@ -460,24 +459,13 @@ class Controller:
 
     def undo(self):
         with self.lock:
-            if not self.history.undo_steps:
+            if not self.history.steps:
                 raise UserError("nichts zum Zurücknehmen")
-            step = self.history.undo_steps.pop()
-            faults = self._restore_step(step, self.history.redo_steps, "Zurückgenommen")
+            step = self.history.steps.pop()
+            faults = self._restore_step(step)
         _raise_faults(faults)
 
-    def redo(self):
-        with self.lock:
-            if not self.history.redo_steps:
-                raise UserError("nichts zum Wiederholen")
-            step = self.history.redo_steps.pop()
-            faults = self._restore_step(step, self.history.undo_steps, "Wiederholt")
-        _raise_faults(faults)
-
-    def _restore_step(self, step, opposite_steps, title):
-        opposite = self._create_step(step.label)
-        opposite.values = self._wanted_values(step.values)
-        opposite_steps.append(opposite)
+    def _restore_step(self, step):
         self._opened_before_mute_all = step.opened_before_mute_all
         self.groups = step.groups
         faults = self._send(
@@ -488,7 +476,7 @@ class Controller:
             }
         )
         self._save_groups()
-        self.log(f"{title}: {step.label}")
+        self.log(f"Zurückgenommen: {step.label}")
         return faults
 
     # ---------- Groups ----------
@@ -518,16 +506,6 @@ class Controller:
             self.log("Gruppen: " + ", ".join(sizes))
         _raise_faults(faults)
 
-    def reset_all(self):
-        """Everything as it was when the program started."""
-        with self.lock:
-            keys = [(id_, name) for id_, amp in self.amps.items() for name in amp.initial]
-            self._record(keys, "Alles zurückstellen")
-            for amp in self.amps.values():
-                amp.reset()
-            self.groups = {n: new_group(group["kanaele"]) for n, group in self.groups.items()}
-            self.log("Alles auf den Stand vom Programmstart")
-
     # ---------- Saved states ----------
 
     def save_state(self, name):
@@ -556,8 +534,7 @@ class Controller:
             return {
                 "gruppen": copy.deepcopy(self.groups),
                 "log": self.journal.recent(),
-                "zurueck": len(self.history.undo_steps),
-                "vor": len(self.history.redo_steps),
+                "zurueck": len(self.history.steps),
                 "staende": self.saved_states.names(),
                 "sperre": self.keeps_own_values,
                 "alles_stumm": self._opened_before_mute_all is not None,

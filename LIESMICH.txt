@@ -21,6 +21,8 @@ Beenden: unter "Programm". Dort waehlst du, ob die Amps ihren Stand behalten ode
 Nur Fenster zu: Programm und Aufzeichnung laufen weiter.
 
 Eigene Daten liegen in programm/daten, Presets in programm/bibliothek. Eine neuere Version ueberschreibt beides nicht.
+Mac: beim Aktualisieren nicht den ganzen Ordner ersetzen, sonst sind eigene Daten weg. Den neuen Ordner danebenlegen und
+programm/daten und programm/bibliothek aus dem alten hineinkopieren.
 Anderer Ort: Umgebungsvariable AMPSTEUERUNG_DATEN auf einen Ordner setzen.
 "Ganz sichern" und Speichern auf Plaetze laden Presets im Amp, er kann dabei kurz offen sein: Lautsprecher vorher abziehen.
 Geht nicht: alles loeschen, Firmware, Netzwerk- und Amp-Passwoerter, FIR.

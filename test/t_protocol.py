@@ -19,12 +19,15 @@ from simulators import CvrSimulator, IpdSimulator
 from virtual_network import VirtualNetwork
 
 from ampcontrol.control.controller import Controller
+from ampcontrol.control.saved_states import SavedStates
 from ampcontrol.errors import UserError
+from ampcontrol.formats import cvr
 from ampcontrol.formats.files import open_file
 from ampcontrol.protocol.backups import AutomaticBackups, back_up_amp, restore_amp
 from ampcontrol.protocol.cvr.connection import CvrConnection
 from ampcontrol.protocol.cvr.device import CvrDevice
 from ampcontrol.protocol.cvr.observer import ObservedCvr, observe_cvrs
+from ampcontrol.protocol.cvr.loudness import largest_increase
 from ampcontrol.protocol.cvr.packets import build_load_slot, build_query, build_save_slot
 from ampcontrol.protocol.environment import environment
 from ampcontrol.protocol.ipd.device import IpdDevice
@@ -452,7 +455,8 @@ def test_restart_with_group_eq():
         controller.change_group_eq("Alle", {"band": 0, "db": -5})
         settle(controller, amps)
         controller, amps = start()
-        controller.reset_all()
+        for amp in amps:
+            amp.reset()
         settle(controller, amps)
         is_original = bytes(cvr.settings) == settings[0] and dict(ipd.settings) == settings[1]
         check("everything as before the first start", is_original)
@@ -463,6 +467,32 @@ def test_restart_with_group_eq():
         is_offered = amps[0].needs_group_eq and not amps[1].needs_group_eq
         check("an amplifier with another state is not touched", bytes(cvr.settings) == settings[0])
         check("but the EQ is offered", is_offered, [amp.needs_group_eq for amp in amps])
+
+
+def test_low_shelves():
+    before = [cvr.channel_values(cvr.neutral_channel()) for _ in range(cvr.CHANNELS)]
+    for type_ in ("Low Shelf", "GenLow", "BWLowShelf", "BesLowShelf"):
+        channel = cvr.neutral_channel()
+        channel["eq"][0].update(an=True, typ=type_, hz=200, db=6, q=0.7)
+        after = [cvr.channel_values(channel), *before[1:]]
+        increase, frequency = largest_increase(before, after, 0)
+        check(f"{type_}: louder at the bottom", increase > 5 and frequency < 100, frequency)
+
+
+def test_saved_states():
+    with tempfile.TemporaryDirectory() as folder:
+        amp = ObservedCvr(CVR_IP)
+        amp.preset = "Test"
+        amp.current = {"gain/0": -3.0, "gain/1": None}
+        states = SavedStates(folder)
+        states.save("Eins", {}, {CVR_ID: amp})
+        first = states.names()
+        states.save("Zwei", {}, {CVR_ID: amp})
+        is_shown = first == ["Eins"] and states.names() == ["Eins", "Zwei"]
+        check("saved states appear at once", is_shown, states.names())
+        amp.current = {"gain/0": -3.0, "gain/1": -5.0}
+        lines, _, _ = states.compare("Eins", {CVR_ID: amp})
+        check("a value unknown when saving is left out", lines == [], lines)
 
 
 def test_borrowed_amp():
@@ -656,6 +686,8 @@ def main():
             test_ipd_values,
             test_ipd_standby,
             test_restart_with_group_eq,
+            test_low_shelves,
+            test_saved_states,
             test_borrowed_amp,
             test_mute_all_before_standby,
             test_muted_after_failed_save,

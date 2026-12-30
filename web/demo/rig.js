@@ -182,11 +182,9 @@ export const inputsOf = (amp, index) =>
 // ---------- States and undo ----------
 
 const undoStates = [];
-const redoStates = [];
 let lastChange = { key: '', time: 0 };
 
 export const undoCount = () => undoStates.length;
-export const redoCount = () => redoStates.length;
 
 export const readState = () =>
   JSON.stringify({
@@ -213,7 +211,6 @@ export function recordUndoStep(key = '') {
     undoStates.splice(0, undoStates.length - MAX_UNDO_STEPS);
   }
   lastChange = { key, time };
-  redoStates.length = 0;
 }
 
 /** Throws if there is nothing to undo. */
@@ -221,7 +218,6 @@ export function undo() {
   if (!undoStates.length) {
     throw Error('nichts zum Zurücknehmen');
   }
-  redoStates.push(readState());
   restoreState(undoStates.pop());
   lastChange.key = '';
   log('Zurückgenommen');

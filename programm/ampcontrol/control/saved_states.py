@@ -27,12 +27,22 @@ def _is_same_preset(amp, saved):
 class SavedStates:
     def __init__(self, folder):
         self._folder = folder
+        self._names = []
+        self._read_time = None
 
     def names(self):
+        """Asked several times per second, so the folder is only read after a change."""
         try:
-            files = os.listdir(self._folder)
+            change_time = os.stat(self._folder).st_mtime_ns
+            if change_time != self._read_time:
+                self._names = self._read_names()
+                self._read_time = change_time
         except OSError:  # Nothing was saved yet
             return []
+        return self._names
+
+    def _read_names(self):
+        files = os.listdir(self._folder)
         return sorted(name[: -len(".json")] for name in files if name.endswith(".json"))
 
     def _path(self, name):
@@ -58,6 +68,7 @@ class SavedStates:
             },
         }
         write_json(self._path(name), state, indent=1)
+        self._read_time = None  # Two changes can have the same time stamp
         return name
 
     def load(self, name):
@@ -92,7 +103,7 @@ def _compare_values(amp, saved):
     values = {}
     for name, value in saved.items():
         current = amp.current.get(name)  # None: not known right now, for example after power-on
-        if current is not None and not amp.is_same(name, current, value):
+        if None not in (current, value) and not amp.is_same(name, current, value):
             current = round(current, 2)
             lines.append(f"{amp.display_name()} {name}: {current:g} → {round(value, 2):g}")
             values[name] = value

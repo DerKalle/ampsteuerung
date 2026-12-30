@@ -108,6 +108,10 @@ def test_group_eq():
 
 # ---------- Jobs of the setup ----------
 
+_LONGEST_GAP_MS = 2500 if os.environ.get("CI") else 900
+"""The shared computers of GitHub stall for a second now and then. After 3 s an amplifier counts
+as missing."""
+
 
 @contextlib.contextmanager
 def longest_gap(amp_id):
@@ -184,7 +188,7 @@ def test_jobs():
         check("new name", wait_until(lambda: amp(IPD_2)["name"] == "Moni 2"), job)
         job = run_job("/amp/sichern", CVR)
         check("whole amplifier backed up", not job.get("fehler"), job)
-        check("the other CVR was observed all the time", gap() < 900, gap())
+        check("the other CVR was observed all the time", gap() < _LONGEST_GAP_MS, gap())
 
 
 def test_live_connection():
