@@ -111,6 +111,18 @@ export function affectedChannels(path) {
   return [...indices].map((i) => editor.preset.kanaele[i]);
 }
 
+/** Linked channels can differ here, so a new value goes only to those that had the same. */
+const LEVEL_FIELDS = ['gain', 'trim', 'volume', 'offen'];
+
+function changedChannels(path) {
+  const channels = affectedChannels(path);
+  if (!LEVEL_FIELDS.includes(path)) {
+    return channels;
+  }
+  const before = getPath(currentChannel(), path);
+  return channels.filter((channel) => isSame(getPath(channel, path), before));
+}
+
 export function changeValue(path, value, isContinuous = false) {
   const now = Date.now();
   const isSameStep =
@@ -120,7 +132,7 @@ export function changeValue(path, value, isContinuous = false) {
   }
   editor.lastPath = path;
   lastChangeTime = now;
-  for (const channel of affectedChannels(path)) {
+  for (const channel of changedChannels(path)) {
     setPath(channel, path, copy(value));
   }
 }
@@ -145,7 +157,12 @@ export const canRedo = () => redoStack.length > 0;
 function step(from, to) {
   if (from.length && !editor.showOriginal) {
     to.push(JSON.stringify(editor.preset));
+    const { kanaele: before } = editor.preset;
     editor.preset = JSON.parse(from.pop());
+    if (editor.live) {
+      // Somebody can have muted an output meanwhile, and undo must not open it
+      editor.preset.kanaele.forEach((channel, i) => (channel.offen = before[i].offen));
+    }
     redraw();
   }
 }

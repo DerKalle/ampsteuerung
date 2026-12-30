@@ -1,7 +1,6 @@
 # Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 """Jobs of the setup page at one IPD."""
 
-import contextlib
 import struct
 import time
 
@@ -116,7 +115,8 @@ class IpdDevice(Device):
 
     def _send(self, address, value):
         packet = write_packet(address, value)
-        # A button must never be pressed twice, so there is no second attempt for it
+        # The link repeats refused packets. After a lost connection nobody knows whether a button
+        # was pressed, so only other values are sent again
         repetitions = 0 if address in BUTTONS else 3
         for _ in range(repetitions):
             try:
@@ -265,9 +265,8 @@ class IpdDevice(Device):
         name = self._read_name(slot)
         mutes = self._read(OUTPUT_MUTES)
         # A locked preset does not let us mute, but loading another one is possible
-        with contextlib.suppress(UserError):
-            if mute != "preset":
-                self._mute()
+        if mute != "preset":
+            self._write_mutes_unless_locked(_ALL_MUTED)
         self.report(f"Platz {slot} laden", 0.3)
         self._select_slot(slot)
         self._press(LOAD_SLOT)
@@ -276,10 +275,16 @@ class IpdDevice(Device):
             raise UserError(f"Nach dem Laden heißt das Preset „{loaded_name}“ statt „{name}“")
         preset = self.read_preset()
         # If the loaded preset is locked, the mutes stay as stored in the slot
-        with contextlib.suppress(UserError):
-            if mute != "preset":
-                self._write(self._mutes_after_loading(mutes, mute), "Mute")
+        if mute != "preset":
+            self._write_mutes_unless_locked(self._mutes_after_loading(mutes, mute))
         return preset
+
+    def _write_mutes_unless_locked(self, mutes):
+        try:
+            self._write(mutes, "Mute")
+        except UserError:
+            if self._read_fresh(RIGHTS)[-1] & _MAY_CHANGE:
+                raise  # Something else is wrong, the user has to know
 
     def _mutes_after_loading(self, mutes, mute):
         """mutes: {address: bytes} from before."""

@@ -22,7 +22,7 @@ export const createPreset = async (amp) => (await post('/neu', { amp })).preset;
 async function convertChannel(source, from, target, to) {
   const answer = await post('/wandeln', { kanal: source, von: from, nach: to });
   Object.assign(target, answer.kanal);
-  target.offen = source.offen;
+  target.offen = source.offen && source.ein?.offen !== false;
   const mix = convertMix(source, from, to);
   writeMix(target, to, mix);
   const notes = mix.note ? [...answer.hinweise, mix.note] : answer.hinweise;

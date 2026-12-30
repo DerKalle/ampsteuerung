@@ -137,9 +137,15 @@ function clearComparison() {
 function renderSnapshots() {
   const names = app.state.regie.staende;
   const list = $('#snapshot-list');
-  rebuildIfChanged(list, names.join(), () =>
-    list.replaceChildren(...names.map((name) => new Option(name, name))),
-  );
+  const selected = list.value;
+  rebuildIfChanged(list, names.join('\n'), () => {
+    list.replaceChildren(...names.map((name) => new Option(name, name)));
+    if (names.includes(selected)) {
+      list.value = selected;
+    } else {
+      clearComparison();
+    }
+  });
   list.hidden = $('#compare-snapshot').hidden = !names.length;
 }
 
@@ -153,8 +159,9 @@ $('#save-snapshot').onclick = async () => {
 $('#snapshot-list').onchange = clearComparison;
 
 $('#compare-snapshot').onclick = async () => {
-  const result = await post('/stand/vergleich', { name: $('#snapshot-list').value });
-  if (result) {
+  const name = $('#snapshot-list').value;
+  const result = await post('/stand/vergleich', { name });
+  if (result && name === $('#snapshot-list').value) {
     const lines = result.zeilen.length ? result.zeilen : ['Kein Unterschied zu jetzt'];
     $('#snapshot-diff').replaceChildren(...lines.map((line) => element('li', '', line)));
     $('#load-snapshot').hidden = !result.zeilen.length;

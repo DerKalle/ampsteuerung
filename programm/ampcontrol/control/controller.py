@@ -13,8 +13,9 @@ import threading
 import time
 
 from ..errors import UserError
+from ..limits import GROUP_EQ_BANDS
+from ..storage import write_json
 from .groups import (
-    EQ_BANDS,
     Rig,
     amp_id,
     channel_id,
@@ -32,6 +33,7 @@ from .saved_states import SavedStates
 _DEFAULT_GROUP = "Alle"
 _GAIN_RANGE = (-60, 20)
 _BALANCE_RANGE = (-12, 12)
+_ROUNDING_DB = 0.05
 _BAND_RANGES = {"hz": (20, 20000, 0), "db": (-12, 12, 1), "q": (0.4, 25, 1)}
 """Lowest and highest value, digits."""
 
@@ -256,7 +258,7 @@ class Controller:
             self._set_group_level(name, group["gain"], balance, "Top/Sub", balance)
 
     def _group_levels(self, group, target):
-        """Return (values, base levels, names of amplifiers at their limit)."""
+        """Return (values, base levels, names of amplifiers that cannot get so loud)."""
         values = {}
         base_levels = dict(group["basis"])
         limited = set()
@@ -269,8 +271,8 @@ class Controller:
             base = current - self.amps.level_offset(group, channel)
             base = base_levels.setdefault(channel, base)
             level = base + self.amps.level_offset(target, channel)
-            low, high, _ = amp.RANGES["gain"]
-            if not low <= level <= high:
+            # Below the lowest level nothing is lost: the base level brings the balance back
+            if level > amp.highest_level(name) + _ROUNDING_DB:
                 limited.add(amp.display_name())
             values[(amp_id(amp), name)] = level
         return values, base_levels, limited
@@ -294,7 +296,7 @@ class Controller:
 
     def _change_band(self, group, request):
         index = int(request["band"])
-        if not 0 <= index < EQ_BANDS:
+        if not 0 <= index < GROUP_EQ_BANDS:
             raise ValueError("Band gibt es nicht")
         band = group[group["seite"]][index]
         for key, (low, high, digits) in _BAND_RANGES.items():
@@ -471,8 +473,7 @@ class Controller:
 
     def _save_groups(self):
         channels = {name: group["kanaele"] for name, group in self.groups.items()}
-        with open(self._groups_path, "w", encoding="utf-8") as file:
-            json.dump(channels, file, ensure_ascii=False, indent=1)
+        write_json(self._groups_path, channels, indent=1)
 
     def set_groups(self, selection):
         """selection: {group name: [channel ids]}"""

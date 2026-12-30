@@ -230,7 +230,7 @@ class CvrDevice(Device):
     def read_slot_names(self):
         """40 names, '' for empty slots."""
         size = SLOTS * SLOT_NAME_FIELD_SIZE
-        for _ in range(3):
+        for _ in range(_ATTEMPTS):  # The long answer comes in many parts, any can get lost
             self._connection.send(self.ip, packets.build_slot_list_query())
             end = time.time() + 2
             answer = self._connection.receive_answer(self.ip, Function.SLOTS, end, size)

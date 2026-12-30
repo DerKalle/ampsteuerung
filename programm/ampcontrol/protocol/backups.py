@@ -1,7 +1,6 @@
 # Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 """Backups: automatic ones before every change, and whole amplifiers with all slots."""
 
-import json
 import os
 import re
 import struct
@@ -9,6 +8,7 @@ import time
 
 from ..errors import UserError
 from ..formats.library import BACKUP_FORMAT, write_own_format
+from ..storage import write_file, write_json
 
 _MAX_FAILURES_IN_A_ROW = 3
 _FAILURES = (UserError, OSError, ValueError, struct.error, KeyError)
@@ -22,12 +22,10 @@ class AutomaticBackups:
 
 def store_preset(ip, preset, reason):
     """Keep what was in the amplifier. Returns the file name."""
-    os.makedirs(AutomaticBackups.folder, exist_ok=True)
     timestamp = time.strftime("%y%m%d_%H%M%S")
     clean_reason = re.sub(r"[^\w-]", "_", reason)[:40]
     name = f"{timestamp}_{preset['amp']}_{ip.replace('.', '-')}_{clean_reason}.json"
-    with open(os.path.join(AutomaticBackups.folder, name), "wb") as file:
-        file.write(write_own_format(preset))
+    write_file(os.path.join(AutomaticBackups.folder, name), write_own_format(preset))
     return name
 
 
@@ -71,7 +69,7 @@ def back_up_amp(device, *, folder):
         if active_slot:  # Otherwise the amplifier would show the slot that was read last
             device.load_slot(active_slot, mute="stumm")
         device.send_preset(previous, mute="stumm")
-    except UserError as error:
+    except _FAILURES as error:
         faults.append(f"Vorheriger Stand: {error}")
     content = {
         "format": BACKUP_FORMAT,
@@ -82,9 +80,7 @@ def back_up_amp(device, *, folder):
     }
     timestamp = time.strftime("%y%m%d_%H%M%S")
     name = f"{device.amp_type}_{device.ip.replace('.', '-')}_{timestamp}.json"
-    os.makedirs(folder, exist_ok=True)
-    with open(os.path.join(folder, name), "w", encoding="utf-8") as file:
-        json.dump(content, file, ensure_ascii=False)
+    write_json(os.path.join(folder, name), content)
     return {"datei": name, "anzahl": len(presets), "fehler": faults}
 
 

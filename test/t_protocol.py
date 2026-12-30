@@ -7,6 +7,8 @@ packet is checked: only what is needed may ever be sent to an amplifier.
 
 import contextlib
 import copy
+import json
+import os
 import struct
 import tempfile
 from unittest import mock
@@ -18,7 +20,8 @@ from virtual_network import VirtualNetwork
 
 from ampcontrol.control.controller import Controller
 from ampcontrol.errors import UserError
-from ampcontrol.protocol.backups import AutomaticBackups
+from ampcontrol.formats.files import open_file
+from ampcontrol.protocol.backups import AutomaticBackups, back_up_amp, restore_amp
 from ampcontrol.protocol.cvr.connection import CvrConnection
 from ampcontrol.protocol.cvr.device import CvrDevice
 from ampcontrol.protocol.cvr.observer import ObservedCvr, observe_cvrs
@@ -167,21 +170,74 @@ def test_forbidden_packets():
 # ---------- Jobs ----------
 
 
+def read_backup(name):
+    with open(os.path.join(AutomaticBackups.folder, name), "rb") as file:
+        return open_file(name, file.read())["preset"]
+
+
+def check_mutes_while_writing(device, preset, output_is_open):
+    """A half written preset must never be heard."""
+    device.send_preset(preset, mute="preset")
+    opened = []
+
+    def watch(text, _progress=0):
+        if text.startswith("Schreiben"):
+            opened.append(any(output_is_open()))
+
+    other = copy.deepcopy(preset)
+    for channel in other["kanaele"]:
+        channel["delay"] += 1
+    device.report = watch
+    device.send_preset(other, mute="vorher")
+    device.report = lambda *_: None
+    check("muted while writing", opened and not any(opened), opened)
+    check("open again afterwards", all(output_is_open()))
+
+
+def test_whole_amp():
+    """Without packet loss: a lost command to save is reported, not repeated."""
+    cvr, ipd = CvrSimulator(cvr_settings(), 0), IpdSimulator(ipd_settings(), 0)
+    with scene("back up and restore a whole amplifier", {CVR_IP: cvr}, {IPD_IP: ipd}):
+        for device in (CvrDevice(CVR_IP), IpdDevice(IPD_IP)):
+            preset = edited(device.read_preset())
+            device.save_slot(preset, 9, "Ten")
+            check_whole_amp(device, preset)
+            device.close()
+
+
+def check_whole_amp(device, preset):
+    name = back_up_amp(device, folder=AutomaticBackups.folder)["datei"]
+    with open(os.path.join(AutomaticBackups.folder, name), encoding="utf-8") as file:
+        backup = json.load(file)
+    other = copy.deepcopy(preset)
+    other["kanaele"][0]["delay"] = 9.0
+    device.save_slot(other, 9, "X", replaced_name="Ten")
+    result = restore_amp(device, backup=backup, slots=[9])
+    check("slot restored", result == {"gut": [9], "fehler": []}, result)
+    is_back = device.read_slot_names()[8] == "Ten"
+    loaded = comparable(device.load_slot(9, mute="stumm"))
+    check("with its name and content", is_back and loaded == comparable(preset))
+
+
 def check_jobs(device_type, ip, simulator, output_is_open):
     """output_is_open() -> for each output whether it is open in the simulator."""
     device = device_type(ip)
     preset = edited(device.read_preset())
     for channel in preset["kanaele"]:
         channel["offen"] = True
+    before = comparable(device.read_preset())
     result = device.send_preset(preset, mute="stumm")
     check("sent and read back", result["geschrieben"] > 0, result)
+    check("the state before is stored", comparable(read_backup(result["sicherung"])) == before)
     check("muted afterwards", not any(output_is_open()), output_is_open())
     device.save_slot(preset, 9, "Nine")
     check("saved", device.read_slot_names()[8] == "Nine")
     check("muted after saving", not any(output_is_open()), output_is_open())
     occupied = raises(lambda: device.save_slot(preset, 9, "Ten"), "belegt")
     check("an occupied slot is not overwritten", occupied)
-    device.save_slot(preset, 9, "Ten", replaced_name="Nine")
+    result = device.save_slot(preset, 9, "Ten", replaced_name="Nine")
+    stored = read_backup(result["alt"])
+    check("the replaced slot is stored", comparable(stored) == comparable(preset))
     check("but if the user agreed", device.read_slot_names()[8] == "Ten")
     loaded = device.load_slot(9, mute="stumm")
     check("loaded like saved", comparable(loaded) == comparable(preset))
@@ -191,6 +247,7 @@ def check_jobs(device_type, ip, simulator, output_is_open):
     check("standby", device.switch_power(turn_on=False) == {"an": False} and simulator.is_standby)
     check("on again", device.switch_power(turn_on=True) == {"an": True})
     check("and muted", not any(output_is_open()), output_is_open())
+    check_mutes_while_writing(device, preset, output_is_open)
     device.change_device(name="Rack 3")
     check("new name", device.change_device()["name"] == "Rack 3")
     device.close()
@@ -258,6 +315,9 @@ def test_cvr_values():
         run_cvrs(network, [amp], 5)
         check("a change by hand is not overwritten", read_volume(simulator) == -12.5)
         check("but shown", amp.wanted["gain/0"] == -12.5 and amp.describe()["fremd"])
+        controller.set_value(CVR_ID, "gain/1", 9)
+        run_cvrs(network, [amp], 5)
+        check("never above 0 dB", read_volume(simulator, 1) == 0, read_volume(simulator, 1))
         controller.set_keeps_own_values(True)
         struct.pack_into("<f", simulator.settings, CVR_VOLUME, 0.0)
         run_cvrs(network, [amp], 5)
@@ -279,6 +339,28 @@ def test_other_preset():
         run_cvrs(network, [amp], 10)
         check("nothing is sent by itself", bytes(simulator.settings) == loaded)
         check("the group EQ is offered again", amp.needs_group_eq and not amp.wanted, amp.wanted)
+
+
+def test_group_level_at_the_limits():
+    simulator = CvrSimulator(cvr_settings(), 0)
+    struct.pack_into("<f", simulator.settings, CVR_VOLUME, 6.0)
+    struct.pack_into("<f", simulator.settings, CVR_VOLUME + CVR_BLOCK_SIZE, -30.0)
+    with scene("CVR: group level at the limits", {CVR_IP: simulator}) as network:
+        amp = ObservedCvr(CVR_IP)
+        controller = with_controller(amp)
+        run_cvrs(network, [amp], 3)
+
+        def level_after(gain):
+            controller.set_group_gain("Alle", gain)
+            run_cvrs(network, [amp], 3)
+            return [round(read_volume(simulator, channel), 1) for channel in (0, 1)]
+
+        check("a preset above 0 dB does not drop", level_after(-1) == [5, -31])
+        check("and gets back", level_after(0) == [6, -30])
+        check("but not louder", raises(lambda: level_after(1), "am Anschlag"))
+        check("lowest level", level_after(-55) == [-49, -80])
+        check("one step up is possible", level_after(-54) == [-48, -80])
+        check("the balance comes back", level_after(0) == [6, -30])
 
 
 def test_missing_cvr_keeps_its_name():
@@ -512,10 +594,12 @@ def main():
             test_forbidden_packets,
             test_cvr_jobs,
             test_ipd_jobs,
+            test_whole_amp,
             test_locked_ipd,
             test_missing_amps,
             test_cvr_values,
             test_other_preset,
+            test_group_level_at_the_limits,
             test_missing_cvr_keeps_its_name,
             test_ipd_values,
             test_ipd_standby,

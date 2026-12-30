@@ -1,6 +1,8 @@
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Connection to the program. All functions throw an Error with a German text for the user.
 
+import { askPatiently } from '../shared/requests.js';
+
 const JOB_POLL_MS = 150;
 
 export const connection = {
@@ -29,14 +31,23 @@ export async function post(path, data = {}) {
   return answer;
 }
 
-export const get = async (path) => (await fetch(path)).json();
+export async function get(path) {
+  const response = await fetch(path);
+  if (response.status === 401) {
+    connection.onLocked();
+    throw Error('Gesperrt. Bitte als Techniker anmelden.');
+  }
+  return response.json();
+}
 
 /** Starts a job that takes several seconds and waits for its result. */
 export async function runJob(path, data, onProgress = () => {}) {
   const started = await post(path, data);
   for (;;) {
     await new Promise((resolve) => setTimeout(resolve, JOB_POLL_MS));
-    const job = await get('/auftrag');
+    const job = await askPatiently('/auftrag').catch(() => {
+      throw Error('Das Programm antwortet nicht. Der Auftrag läuft vielleicht noch.');
+    });
     if (job.nr !== started.nr) {
       throw Error('Auftrag wurde ersetzt');
     }

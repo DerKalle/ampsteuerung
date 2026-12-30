@@ -10,7 +10,6 @@ because the amplifiers have only one set of bands for the group EQ.
 
 import copy
 
-EQ_BANDS = 4
 _FLAT_BAND = {"hz": 1000, "db": 0.0, "q": 1.4}
 _FLAT_FREQUENCIES = (100, 400, 1600, 6400)
 _EQ_FIELDS = ("A", "B", "seite", "ein", "eq_benutzt")

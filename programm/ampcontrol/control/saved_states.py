@@ -7,6 +7,7 @@ import re
 import time
 
 from ..errors import UserError
+from ..storage import write_json
 from .groups import amp_id
 
 
@@ -56,14 +57,12 @@ class SavedStates:
                 for amp in amps.values()
             },
         }
-        os.makedirs(self._folder, exist_ok=True)
-        with open(self._path(name), "w", encoding="utf-8") as file:
-            json.dump(state, file, ensure_ascii=False, indent=1)
+        write_json(self._path(name), state, indent=1)
         return name
 
     def load(self, name):
         if name not in self.names():
-            raise ValueError("Stand nicht gefunden")
+            raise UserError("Stand nicht gefunden")
         with open(self._path(name), encoding="utf-8") as file:
             return json.load(file)
 
@@ -92,8 +91,9 @@ def _compare_values(amp, saved):
     lines = []
     values = {}
     for name, value in saved.items():
-        if name in amp.current and not amp.is_same(name, amp.current[name], value):
-            current = round(amp.current[name], 2)
+        current = amp.current.get(name)  # None: not known right now, for example after power-on
+        if current is not None and not amp.is_same(name, current, value):
+            current = round(current, 2)
             lines.append(f"{amp.display_name()} {name}: {current:g} → {round(value, 2):g}")
             values[name] = value
     return lines, values

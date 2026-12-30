@@ -9,7 +9,7 @@ import contextlib
 import threading
 import time
 
-from ..control.groups import EQ_BANDS
+from ..limits import GROUP_EQ_BANDS
 from .mute_watch import MuteWatch, is_mute, mute_name
 from .statistics import Statistics
 
@@ -172,6 +172,8 @@ class ObservedAmp:
             return "keine Zahl"
         low, high, digits = value_range
         if value != self.initial.get(name):  # The initial value goes back without rounding
+            if value_kind(name) == "gain":
+                high = self.highest_level(name)
             value = round(min(high, max(low, value)), digits)
         with self.lock:
             if name in self.current:
@@ -185,6 +187,12 @@ class ObservedAmp:
             self._attempts[name] = 0
             self._faults[name] = ""
         return None
+
+    def highest_level(self, name):
+        """A preset can be louder than the program offers. It must not drop at the first touch."""
+        original = self.initial.get(name, self.current.get(name))
+        high = self.RANGES["gain"][1]
+        return high if original is None else max(high, original)
 
     def _is_early_mute(self, name, value):
         """Right after a job the settings are not read yet, but muting must work at any time."""
@@ -259,11 +267,11 @@ class ObservedAmp:
     def set_free_bands(self, free_bands):
         """free_bands: {input: [bands]}. The group EQ uses the first four of each input."""
         with self.lock:
-            self.band_map = {place: bands[:EQ_BANDS] for place, bands in free_bands.items()}
+            self.band_map = {place: bands[:GROUP_EQ_BANDS] for place, bands in free_bands.items()}
             self.band_hints = [
                 f"Eingang {place + 1}: nur {len(bands)} freie EQ-Bänder, Gruppen-EQ unvollständig"
                 for place, bands in free_bands.items()
-                if len(bands) < EQ_BANDS
+                if len(bands) < GROUP_EQ_BANDS
             ]
 
     def was_only_renamed(self, current):

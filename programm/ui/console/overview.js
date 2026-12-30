@@ -26,7 +26,10 @@ let openEqualizer = () => {};
 export const onOpenEqualizer = (callback) => (openEqualizer = callback);
 
 export function toggleMute(ampId, index) {
-  const muted = findAmp(ampId)?.ist['mute/' + index] === 1;
+  const amp = findAmp(ampId);
+  const key = 'mute/' + index;
+  // What was wanted last counts: in standby the amplifier takes it only after power-on
+  const muted = (amp?.soll[key] ?? amp?.ist[key]) === 1;
   return post('/setzen', { amp: ampId, p: 'mute/' + index, wert: muted ? 0 : 1 });
 }
 

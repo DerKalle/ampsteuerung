@@ -3,7 +3,7 @@
 
 from browser import fill, open_browser, setup_scripts
 from checks import check, finish
-from program import CVR, URL, running_program
+from program import CVR, URL, post, running_program, value, wait_until
 
 READ_TRIM = "setupPage.editor.preset.kanaele[0].trim"
 READ_TRIM_IN_AMP = """async () => {
@@ -84,6 +84,7 @@ def test_live_changes(setup):
     check("yes changes it", len(setup.questions) == 2 and setup.run(READ_TRIM) == start)
     check("no changes left", setup.locator("#changes").is_hidden())
     test_arrow_keys(setup, start)
+    test_undo_leaves_mutes(setup, start)
 
 
 def test_arrow_keys(setup, start):
@@ -94,6 +95,21 @@ def test_arrow_keys(setup, start):
         setup.page.wait_for_timeout(1500)
         in_amp = setup.run(READ_TRIM_IN_AMP)
         check(f"{key} is sent at once", in_amp == expected, (in_amp, expected))
+
+
+def test_undo_leaves_mutes(setup, start):
+    """Somebody else muted an output. Undo in the setup must not open it."""
+    setup.set_trim(start - 1)
+    post("/setzen", amp=CVR, p="mute/0", wert=1)
+    wait_until(lambda: value(CVR, "mute/0") == 1)
+    setup.page.wait_for_timeout(2500)
+    setup.locator("#undo").click()
+    setup.page.wait_for_timeout(1500)
+    is_undone = setup.run(READ_TRIM_IN_AMP) == start
+    check("undo leaves the mutes alone", is_undone and value(CVR, "mute/0") == 1)
+    post("/setzen", amp=CVR, p="mute/0", wert=0)
+    wait_until(lambda: value(CVR, "mute/0") == 0)
+    setup.page.wait_for_timeout(2500)
 
 
 def test_unsaved_preset(setup):

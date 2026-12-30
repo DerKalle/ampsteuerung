@@ -61,13 +61,26 @@ function roundFrequency(f) {
   return isCvr() && f < 100 ? Math.round(f * 10) / 10 : Math.round(f);
 }
 
+const levelUnder = (y) => levelAt(y) - baseLevel(editor.preset);
+
+/** Fingers never hit the centre of the handle, so the band must not jump there. */
+function rememberGrip({ x, y }) {
+  const { hz, db = 0 } = getPath(currentChannel(), bandPath(editor.drag.band));
+  Object.assign(editor.drag, {
+    ratio: hz / frequencyAt(x),
+    offset: db - levelUnder(y),
+    // A preset can have more than the usual range
+    limit: Math.max(MAX_DRAG_DB[editor.preset.amp], Math.abs(db)),
+  });
+}
+
 function moveBand({ x, y }) {
-  const path = bandPath(editor.drag.band);
-  const limit = MAX_DRAG_DB[editor.preset.amp];
-  const level = clamp(levelAt(y) - baseLevel(editor.preset), -limit, limit);
+  const { band: index, ratio, offset, limit } = editor.drag;
+  const path = bandPath(index);
+  const level = clamp(levelUnder(y) + offset, -limit, limit);
   for (const channel of affectedChannels(path)) {
     const band = getPath(channel, path);
-    band.hz = roundFrequency(clamp(frequencyAt(x), 20, 20000));
+    band.hz = roundFrequency(clamp(frequencyAt(x) * ratio, 20, 20000));
     if (!band.typ.includes('pass') && band.typ !== 'Notch') {
       band.db = Math.round(level * 10) / 10;
     }
@@ -82,6 +95,7 @@ $('#chart').onpointerdown = (event) => {
   if (band !== null) {
     $('#chart').setPointerCapture(event.pointerId);
     beginDrag(band);
+    rememberGrip(positionOf(event));
     redraw();
   }
 };
@@ -95,7 +109,7 @@ $('#chart').onpointermove = (event) => {
   }
 };
 
-$('#chart').onpointerup = () => {
+$('#chart').onpointerup = $('#chart').onpointercancel = () => {
   if (editor.drag) {
     endDrag();
     redraw();

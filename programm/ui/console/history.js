@@ -32,7 +32,7 @@ function reducePoints(points, step) {
       aus: maximumPerChannel(part, 'aus'),
       dauer: maximumPerChannel(part, 'dauer'),
       red: maximumPerChannel(part, 'red'),
-      temp: Math.max(...part.map((point) => point.temp ?? -1)),
+      temp: Math.max(...part.map((point) => point.temp ?? NO_VALUE)),
     });
   }
   return reduced;
@@ -64,7 +64,7 @@ function timeLabels(area) {
   return svg;
 }
 
-const isMissing = (value) => value == null || value === -1 || isNaN(value);
+const isMissing = (value) => value == null || value === NO_VALUE || isNaN(value);
 
 function curve(chart, area, channel) {
   let path = '';

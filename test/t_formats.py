@@ -5,10 +5,14 @@ import copy
 import json
 
 from checks import check, finish
+from sample_presets import ipd_settings
 
 from ampcontrol.formats import conversion, cvr, ipd, library
 from ampcontrol.formats.common import PresetError, read_template
 from ampcontrol.formats.files import open_file, save_file
+
+IPD_FIXED_GAIN = 32.6
+"""Measured at the amplifier, on purpose not taken from the program."""
 
 
 def raises(action, text):
@@ -95,10 +99,24 @@ def test_conversion():
     levels = [band["db"] for band in converted["eq"] if band["an"]]
     check("15 dB become two bands of 7.5 dB", levels == [-4.5, 7.5, 7.5], levels)
     check("and the user is told", any("zwei Bänder" in note for note in notes), notes)
+    total = channel["gain"] + channel["trim"] + channel["volume"]
+    is_same_level = abs(converted["gain"] + IPD_FIXED_GAIN - total) < 0.1
+    check("the level stays the same", is_same_level, (converted["gain"], total))
     limiter = converted["schutz"]
     check("28 V RMS are 28.94 dBV", limiter["komp_dbv"] == 28.94, limiter)
     back, _ = conversion.convert_channel(converted, "IPD", "CVR")
     check("and 28 V again on the CVR", back["schutz"]["rms_v"] == 28.0, back["schutz"])
+    source = ipd.create_preset(
+        {address: ipd.decode_value(address, data) for address, data in ipd_settings().items()},
+        "",
+        "",
+    )["kanaele"][0]
+    source["gain"], source["ein"]["gain"], source["schutz"]["komp_gain"] = -20.0, 6.0, 4.0
+    source["ein"]["offen"] = False
+    converted, notes = conversion.convert_channel(source, "IPD", "CVR")
+    level = converted["gain"] + converted["trim"]
+    check("input level and make-up gain count", abs(level - (ipd.FIXED_GAIN - 10)) < 0.1, level)
+    check("a muted input is mentioned", any("stumm" in note for note in notes), notes)
     check("polarity and delay stay", (back["invert"], back["delay"]) == (True, 3.21), back)
 
 

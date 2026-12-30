@@ -206,16 +206,28 @@ def test_live_connection():
 # ---------- Files, access, end ----------
 
 
-def test_refused_requests():
+def test_refused_requests(program):
     check("a present amplifier stays", "da" in post("/anlage/weg", amp=CVR_2).get("fehler", ""))
     check("no other values", post("/setzen", amp=CVR_2, p="eqdb/0/0", wert=1).get("fehler"))
     try:
-        with urllib.request.urlopen(URL + "/datei/..%2Fanlage.json") as answer:
+        with urllib.request.urlopen(URL + "/datei/..%2Fdaten%2Fanlage.json") as answer:
             status = answer.status
     except urllib.error.HTTPError as error:
         status = error.code
         error.close()
     check("no files outside the folder", status == 404, status)
+    check("the file is there", os.path.exists(os.path.join(program.data_folder, "anlage.json")))
+    for host, is_accepted in (("evil.example:80", False), ("192.168.1.5:8770", True)):
+        request = urllib.request.Request(
+            URL + "/undo", b"{}", {"X-Amp": "1", "Host": host}, method="POST"
+        )
+        try:
+            urllib.request.urlopen(request).close()
+            status = 200
+        except urllib.error.HTTPError as error:
+            status = error.code
+            error.close()
+        check(f"page opened as {host}", (status != 403) == is_accepted, status)
 
 
 def test_history():
@@ -230,6 +242,9 @@ def test_restart(program):
     post("/passwort", neu="test1234")
     refused = "fehler" in post("/setzen", amp=CVR_2, p="mute/0", wert=1)
     check("refused without the password", refused)
+    check("a wrong password is refused", "fehler" in post("/anmelden", passwort="falsch"))
+    time.sleep(1.2)
+    check("the right one works", post("/anmelden", passwort="test1234").get("ok"))
     os.remove(os.path.join(program.data_folder, "zugang.json"))
     program.process.terminate()
     check("ended from outside", program.wait_for_end())
@@ -273,7 +288,7 @@ def main():
         test_group_eq()
         test_jobs()
         test_live_connection()
-        test_refused_requests()
+        test_refused_requests(program)
         test_history()
         test_restart(program)
         test_end_with_reset(program)
