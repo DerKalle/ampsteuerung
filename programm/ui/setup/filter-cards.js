@@ -13,6 +13,7 @@ import {
   changeValue,
 } from './editor.js';
 import { checkbox, choiceInput, labelledCheckbox, numberInput } from './fields.js';
+import { LIMITS } from './limits.js';
 import { card, partCard } from './part-card.js';
 import { build } from './ui.js';
 
@@ -33,13 +34,6 @@ const EQ_TYPES = {
     'Tiefpass',
   ],
 };
-/** Ranges accepted by the amplifiers. */
-const BAND_RANGES = {
-  CVR: { db: { min: -40, max: 18 }, q: { min: 0, max: 29 } },
-  IPD: { db: { min: -12, max: 12 }, q: { min: 0.1, max: 25 } },
-};
-/** 20001 Hz means "off" on the IPD. */
-const MAX_CROSSOVER_HZ = { CVR: 20000, IPD: 20001 };
 
 // ---------- EQ ----------
 
@@ -53,7 +47,7 @@ function bandRow(band, index) {
   const { amp } = editor.preset;
   const path = `${filterPrefix()}eq.${index}`;
   const label = `Band ${index + 1}`;
-  const ranges = BAND_RANGES[amp];
+  const limits = LIMITS[amp];
   const cells = [
     checkbox(path + '.an', {
       'aria-label': label + ' an',
@@ -62,15 +56,15 @@ function bandRow(band, index) {
       },
     }),
     choiceInput(label + ' Typ', path + '.typ', EQ_TYPES[amp]),
-    numberInput({ label: label + ' Frequenz', path: path + '.hz', min: 20, max: 20000, digits: 1 }),
+    numberInput({ label: label + ' Frequenz', path: path + '.hz', ...limits.frequency, digits: 1 }),
     numberInput({
       label: label + ' Pegel',
       path: path + '.db',
-      ...ranges.db,
+      ...limits.eqLevel,
       step: 0.1,
       digits: 1,
     }),
-    numberInput({ label: label + ' Güte', path: path + '.q', ...ranges.q, step: 0.1 }),
+    numberInput({ label: label + ' Güte', path: path + '.q', ...limits.quality, step: 0.1 }),
   ];
   const row = build(
     'tr',
@@ -118,8 +112,7 @@ function crossoverRow(key, title) {
   const frequency = numberInput({
     label: title + ' Hz',
     path: path + '.hz',
-    min: 19,
-    max: MAX_CROSSOVER_HZ[amp],
+    ...LIMITS[amp].crossover,
     digits: 1,
   });
   frequency.style.width = '100%';

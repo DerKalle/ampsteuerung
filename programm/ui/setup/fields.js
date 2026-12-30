@@ -108,8 +108,8 @@ export function numberField(options) {
 }
 
 /** Delay in metres or milliseconds, as chosen by the user. Stored in milliseconds. */
-export function delayField(path, max) {
-  const range = { path, min: 0, max };
+export function delayField(path, limits) {
+  const range = { path, ...limits };
   return showsMetres()
     ? numberField({
         ...range,

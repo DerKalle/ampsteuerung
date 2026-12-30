@@ -14,6 +14,7 @@ import {
 import { delayField, labelledCheckbox, numberField } from './fields.js';
 import { feedingInputs, totalGain } from './filters.js';
 import { fetchLibrary } from './library-data.js';
+import { LIMITS } from './limits.js';
 import { formatNumber, showsMetres, toggleDelayUnit } from './numbers.js';
 import { card, nameInput, partCard, requireName } from './part-card.js';
 import { post } from './server.js';
@@ -28,7 +29,6 @@ import {
   showMessage,
 } from './ui.js';
 
-const MAX_DELAY_MS = { CVR: 20, IPD: 2000 };
 const MAX_NAME_LENGTH = { CVR: 15, IPD: 16 };
 
 // ---------- Save as a box ----------
@@ -83,12 +83,13 @@ function nameField() {
 }
 
 function levelFields() {
+  const limits = LIMITS[editor.preset.amp];
   if (!isCvr()) {
-    return [numberField({ label: 'Gain dB', path: 'gain', min: -48, max: 12, step: 0.5 })];
+    return [numberField({ label: 'Gain dB', path: 'gain', ...limits.gain, step: 0.5 })];
   }
-  const range = { min: -80, max: 18, step: 0.5 };
+  const range = { ...limits.level, step: 0.5 };
   return [
-    numberField({ label: 'Gain (Endstufe) dB', path: 'gain', min: 31, max: 49, digits: 1 }),
+    numberField({ label: 'Gain (Endstufe) dB', path: 'gain', ...limits.gain, digits: 1 }),
     numberField({ label: 'Trim dB', path: 'trim', ...range }),
     numberField({ label: 'Volume dB (Knopf vorn)', path: 'volume', ...range }),
   ];
@@ -121,7 +122,7 @@ export function channelCard() {
   return partCard(
     'Kanal ' + channelLabel(editor.channel, amp),
     'kanal',
-    fieldGrid(nameField(), ...levelFields(), delayField('delay', MAX_DELAY_MS[amp])),
+    fieldGrid(nameField(), ...levelFields(), delayField('delay', LIMITS[amp].delay)),
     build(
       'div',
       { class: 'row', style: 'margin-top:10px' },
@@ -140,10 +141,11 @@ export function channelCard() {
 }
 
 export function inputLevelCard() {
-  const delay = delayField('ein.delay', MAX_DELAY_MS[editor.preset.amp]);
+  const limits = LIMITS[editor.preset.amp];
+  const delay = delayField('ein.delay', limits.delay);
   if (isCvr()) {
     return card('Eingangs-Delay', delay);
   }
-  const gain = numberField({ label: 'Gain dB', path: 'ein.gain', min: -48, max: 12, step: 0.5 });
+  const gain = numberField({ label: 'Gain dB', path: 'ein.gain', ...limits.gain, step: 0.5 });
   return card('Eingang', fieldGrid(gain, delay), labelledCheckbox('Eingang offen', 'ein.offen'));
 }

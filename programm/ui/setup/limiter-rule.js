@@ -3,6 +3,7 @@
 // RMS: one third of the RMS power. Peak: four times the RMS power. Times: Powersoft TN009.
 
 import { clamp } from '../shared/format.js';
+import { LIMITS } from './limits.js';
 
 /** Decay in periods of the lowest frequency, by upper limit of that frequency in Hz. */
 const DECAY_PERIODS = [
@@ -12,9 +13,6 @@ const DECAY_PERIODS = [
   [Infinity, 2],
 ];
 const MAX_ATTACK_MS = { CVR: 2000, IPD: 3000 };
-const CVR_MAX_PEAK_V = 204;
-const IPD_MAX_PEAK_DBV = 36.82;
-const IPD_MAX_RMS_DBV = 39.78;
 /** Decay time times release rate, so that both amplifiers recover equally fast. */
 const RELEASE_PRODUCT = 16000;
 
@@ -37,18 +35,18 @@ export function limiterFromRule({ power, impedance, frequency, amp }) {
 const toDbv = (volts) => 20 * Math.log10(volts);
 
 export const toCvrLimiter = ({ rms, peak, hold, decay, attack }) => ({
-  peak_v: Number(Math.min(CVR_MAX_PEAK_V, peak).toFixed(1)),
+  peak_v: Number(Math.min(LIMITS.CVR.peak_v.max, peak).toFixed(1)),
   peak_hold: hold,
   peak_decay: decay,
-  rms_v: Number(rms.toFixed(1)),
+  rms_v: Number(Math.min(LIMITS.CVR.rms_v.max, rms).toFixed(1)),
   rms_attack: attack,
   rms_release: 3,
 });
 
 export const toIpdLimiter = ({ rms, peak, decay, attack }, makeUpGain) => ({
-  limit_dbv: Number(Math.min(IPD_MAX_PEAK_DBV, toDbv(peak / Math.SQRT2)).toFixed(2)),
+  limit_dbv: Number(Math.min(LIMITS.IPD.limit_dbv.max, toDbv(peak / Math.SQRT2)).toFixed(2)),
   limit_release: clamp(Math.round(RELEASE_PRODUCT / decay), 10, 100),
-  komp_dbv: Number(Math.min(IPD_MAX_RMS_DBV, toDbv(rms)).toFixed(2)),
+  komp_dbv: Number(Math.min(LIMITS.IPD.komp_dbv.max, toDbv(rms)).toFixed(2)),
   komp_ratio: 25,
   komp_attack: attack,
   komp_hold: Math.round(attack / 2),

@@ -21,10 +21,9 @@ import {
   shownPreset,
 } from './editor.js';
 import { filterResponse, totalGain } from './filters.js';
+import { LIMITS } from './limits.js';
 import { formatNumber } from './numbers.js';
 
-const MAX_DRAG_DB = { CVR: 18, IPD: 12 };
-const MAX_Q = { CVR: 29, IPD: 25 };
 const WHEEL_FACTOR = 1.1;
 
 const bandPath = (band) => `${filterPrefix()}eq.${band}`;
@@ -70,17 +69,18 @@ function rememberGrip({ x, y }) {
     ratio: hz / frequencyAt(x),
     offset: db - levelUnder(y),
     // A preset can have more than the usual range
-    limit: Math.max(MAX_DRAG_DB[editor.preset.amp], Math.abs(db)),
+    limit: Math.max(LIMITS[editor.preset.amp].eqLevel.max, Math.abs(db)),
   });
 }
 
 function moveBand({ x, y }) {
   const { band: index, ratio, offset, limit } = editor.drag;
+  const { min, max } = LIMITS[editor.preset.amp].frequency;
   const path = bandPath(index);
   const level = clamp(levelUnder(y) + offset, -limit, limit);
   for (const channel of affectedChannels(path)) {
     const band = getPath(channel, path);
-    band.hz = roundFrequency(clamp(frequencyAt(x) * ratio, 20, 20000));
+    band.hz = roundFrequency(clamp(frequencyAt(x) * ratio, min, max));
     if (!band.typ.includes('pass') && band.typ !== 'Notch') {
       band.db = Math.round(level * 10) / 10;
     }
@@ -124,7 +124,11 @@ function changeQuality(event) {
   event.preventDefault();
   const path = bandPath(band) + '.q';
   const factor = event.deltaY < 0 ? WHEEL_FACTOR : 1 / WHEEL_FACTOR;
-  const q = clamp(getPath(currentChannel(), path) * factor, 0.1, MAX_Q[editor.preset.amp]);
+  const q = clamp(
+    getPath(currentChannel(), path) * factor,
+    0.1,
+    LIMITS[editor.preset.amp].quality.max,
+  );
   changeValue(path, Number(q.toFixed(2)), true);
   refresh();
 }

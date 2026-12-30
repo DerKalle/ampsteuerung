@@ -3,14 +3,12 @@
 
 import { channelLabel } from './differences.js';
 import { editor, isCvr, recordUndoStep, redraw, shownPreset } from './editor.js';
+import { LIMITS } from './limits.js';
 import { CUSTOM, INPUT_CHOICES, readMix, SOURCE_CHOICES, writeMix } from './mixer.js';
 import { formatNumber, parseNumber } from './numbers.js';
 import { card } from './part-card.js';
 import { build, CHANNEL_COLORS, options, showMessage } from './ui.js';
 
-const LEVEL_RANGES = { CVR: [-79, 18], IPD: [-47, 12] };
-/** In the detailed mixer the lowest value means "off". */
-const DETAIL_RANGES = { CVR: [-80, 18], IPD: [-48, 12] };
 const MIXER_INPUTS = { CVR: ['1', '2', '3', '4'], IPD: ['1', '2', 'AES 1', 'AES 2'] };
 
 const isSimple = (mix) => mix.inputs && mix.inputs !== CUSTOM;
@@ -21,7 +19,7 @@ function changeMix(index, selection) {
   redraw();
 }
 
-function levelInput({ value, range: [min, max], onLevel, ...attributes }) {
+function levelInput({ value, limits: { min, max }, onLevel, ...attributes }) {
   return build('input', {
     inputMode: 'decimal',
     value: formatNumber(value, 1),
@@ -65,7 +63,7 @@ function detailedMixer(channel, index) {
       MIXER_INPUTS[amp][input],
       levelInput({
         value: source.db,
-        range: DETAIL_RANGES[amp],
+        limits: LIMITS[amp].mixer,
         style: 'width:62px',
         'aria-label': 'Pegel',
         disabled: editor.showOriginal || !source.an,
@@ -101,6 +99,7 @@ function channelName(channel, index) {
 function outputRow(channel, index, defaultSource) {
   const { amp } = editor.preset;
   const label = channelLabel(index, amp);
+  const { min, max } = LIMITS[amp].mixer;
   const mix = readMix(channel, amp);
   const isDetailed = mix.inputs === CUSTOM || editor.customMixers.has(index);
   const choices = [['', 'keiner'], ...INPUT_CHOICES[amp], [CUSTOM, 'eigene Mischung']];
@@ -118,7 +117,8 @@ function outputRow(channel, index, defaultSource) {
   );
   const level = levelInput({
     value: mix.db,
-    range: LEVEL_RANGES[amp],
+    // The lowest value means "off"
+    limits: { min: min + 1, max },
     style: 'width:66px',
     'aria-label': 'Pegel für Kanal ' + label,
     disabled: editor.showOriginal || !mix.inputs || isDetailed,

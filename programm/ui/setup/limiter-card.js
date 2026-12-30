@@ -4,28 +4,29 @@
 import { changeValue, currentChannel, editor, isCvr, redraw, shownChannel } from './editor.js';
 import { numberField } from './fields.js';
 import { limiterFromRule, toCvrLimiter, toIpdLimiter } from './limiter-rule.js';
+import { LIMITS } from './limits.js';
 import { formatNumber, parseNumber } from './numbers.js';
 import { partCard } from './part-card.js';
 import { build, closeDialog, fieldGrid, labelled, note, showDialog } from './ui.js';
 
-/** label, field, min, max, step, digits */
+/** label, field, step, digits */
 const FIELDS = {
   CVR: [
-    ['Peak V (Spitze)', 'peak_v', 1, 204.1, 1, 1],
-    ['Peak Hold ms', 'peak_hold', 1, 2000, 1, 0],
-    ['Peak Decay ms', 'peak_decay', 2, 1000, 10, 0],
-    ['RMS V (eff)', 'rms_v', 1, 144.5, 0.5, 2],
-    ['RMS Attack ms', 'rms_attack', 1, 10000, 10, 0],
-    ['RMS Release ×Attack', 'rms_release', 2, 64, 1, 0],
+    ['Peak V (Spitze)', 'peak_v', 1, 1],
+    ['Peak Hold ms', 'peak_hold', 1, 0],
+    ['Peak Decay ms', 'peak_decay', 10, 0],
+    ['RMS V (eff)', 'rms_v', 0.5, 2],
+    ['RMS Attack ms', 'rms_attack', 10, 0],
+    ['RMS Release ×Attack', 'rms_release', 1, 0],
   ],
   IPD: [
-    ['Peak dBV', 'limit_dbv', -60, 36.82, 0.1, 2],
-    ['Peak Release dB/s', 'limit_release', 10, 100, 1, 0],
-    ['Kompressor dBV', 'komp_dbv', -60, 39.78, 0.1, 2],
-    ['Ratio', 'komp_ratio', 1.2, 25.1, 0.1, 1],
-    ['Attack ms', 'komp_attack', 0, 10000, 10, 0],
-    ['Hold ms', 'komp_hold', 0, 10000, 10, 0],
-    ['Release ms', 'komp_release', 0, 10000, 10, 0],
+    ['Peak dBV', 'limit_dbv', 0.1, 2],
+    ['Peak Release dB/s', 'limit_release', 1, 0],
+    ['Kompressor dBV', 'komp_dbv', 0.1, 2],
+    ['Ratio', 'komp_ratio', 0.1, 1],
+    ['Attack ms', 'komp_attack', 10, 0],
+    ['Hold ms', 'komp_hold', 10, 0],
+    ['Release ms', 'komp_release', 10, 0],
   ],
 };
 
@@ -104,8 +105,9 @@ function openRuleDialog() {
 }
 
 export function limiterCard() {
-  const fields = FIELDS[editor.preset.amp].map(([label, name, min, max, step, digits]) =>
-    numberField({ label, path: 'schutz.' + name, min, max, step, digits }),
+  const limits = LIMITS[editor.preset.amp];
+  const fields = FIELDS[editor.preset.amp].map(([label, name, step, digits]) =>
+    numberField({ label, path: 'schutz.' + name, ...limits[name], step, digits }),
   );
   const inVolts = isCvr() ? '' : describeInVolts(shownChannel().schutz);
   return partCard(
