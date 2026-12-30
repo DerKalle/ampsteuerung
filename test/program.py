@@ -4,7 +4,9 @@
 import contextlib
 import json
 import os
+import random
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -14,8 +16,30 @@ import urllib.request
 
 from checks import PROGRAM_FOLDER, check
 
-SIMULATOR_PORTS = "54675,54454,54455"  # IPD, answers of the CVR, CVR
-PORT = 8771
+
+def _find_free_port(count=1):
+    """The first of some free ports in a row. Fixed ones could belong to a program that controls
+    real amplifiers, and then all commands of the tests would go to them."""
+    while True:
+        first = random.randrange(20000, 32000)
+        sockets = []
+        try:
+            for port in range(first, first + count):
+                for kind in (socket.SOCK_STREAM, socket.SOCK_DGRAM):
+                    sockets.append(socket.socket(socket.AF_INET, kind))
+                    sockets[-1].bind(("", port))
+            return first
+        except OSError:
+            continue  # Occupied, try others
+        finally:
+            for used in sockets:
+                used.close()
+
+
+_FIRST_PORT = _find_free_port(5)
+SIMULATOR_PORTS = ",".join(str(_FIRST_PORT + i) for i in range(3))
+"""IPD, answers of the CVR, CVR"""
+PORT = _FIRST_PORT + 3  # The next one is for the network
 URL = f"http://127.0.0.1:{PORT}"
 
 CVR = "CVR 127.0.0.1"
@@ -130,14 +154,17 @@ def start_simulators(log=subprocess.DEVNULL):
     return process
 
 
-def start_program(folder, *, knows_addresses=True, log=subprocess.DEVNULL):
+def start_program(folder, *, data=None, knows_addresses=True, log=subprocess.DEVNULL):
+    """data: folder for the data, default: inside the folder of the program"""
+    environment = {k: v for k, v in os.environ.items() if k != "AMPSTEUERUNG_DATEN"}
+    if data:
+        environment["AMPSTEUERUNG_DATEN"] = data
     arguments = ["--port", str(PORT), "--kein-browser", "--test", SIMULATOR_PORTS]
     if knows_addresses:
         arguments += _FIXED_ADDRESSES
     script = os.path.join(folder, "ampsteuerung.py")
-    return subprocess.Popen(
-        [sys.executable, script, *arguments], stdout=log, stderr=subprocess.STDOUT
-    )
+    command = [sys.executable, script, *arguments]
+    return subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, env=environment)
 
 
 class RunningProgram:
@@ -192,6 +219,8 @@ def running_program():
         try:
             connected = wait_until(lambda: len(amps()) == 4 and is_settled(), 25)
             check("all amplifiers are connected", connected)
+            if not connected:
+                raise RuntimeError("Nothing can be tested without the simulated amplifiers")
             yield program
         except BaseException:
             program.print_log()

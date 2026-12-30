@@ -5,7 +5,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Preset-Editor</title>
-    <meta name="robots" content="noindex,nofollow"><script src="demo.js?v=3.2-42d9a3"></script>
+    <meta name="robots" content="noindex,nofollow"><script src="demo.js?v=3.3-097d7d"></script>
     <style>
 /* Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later */
 :root {
@@ -607,9 +607,35 @@ function recall(key) {
 
 return { $, element, button, spacer, row, setText, setClass, rebuildIfChanged, remember, recall };
 })();
+const module4 = (() => {
+// Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
+// Requests used by the console and by the setup.
+
+const RETRIES = 20;
+const RETRY_MS = 500;
+
+/** A phone can lose the WLAN for a moment. A running job must not count as failed then. */
+async function askPatiently(path) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const response = await fetch(path);
+      return await response.json();
+    } catch (error) {
+      if (attempt === RETRIES) {
+        throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
+    }
+  }
+}
+
+return { askPatiently };
+})();
 const module3 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Connection to the program. All functions throw an Error with a German text for the user.
+
+const { askPatiently } = module4;
 
 const JOB_POLL_MS = 150;
 
@@ -639,14 +665,23 @@ async function post(path, data = {}) {
   return answer;
 }
 
-const get = async (path) => (await fetch(path)).json();
+async function get(path) {
+  const response = await fetch(path);
+  if (response.status === 401) {
+    connection.onLocked();
+    throw Error('Gesperrt. Bitte als Techniker anmelden.');
+  }
+  return response.json();
+}
 
 /** Starts a job that takes several seconds and waits for its result. */
 async function runJob(path, data, onProgress = () => {}) {
   const started = await post(path, data);
   for (;;) {
     await new Promise((resolve) => setTimeout(resolve, JOB_POLL_MS));
-    const job = await get('/auftrag');
+    const job = await askPatiently('/auftrag').catch(() => {
+      throw Error('Das Programm antwortet nicht. Der Auftrag läuft vielleicht noch.');
+    });
     if (job.nr !== started.nr) {
       throw Error('Auftrag wurde ersetzt');
     }
@@ -662,7 +697,7 @@ async function runJob(path, data, onProgress = () => {}) {
 
 return { connection, post, get, runJob };
 })();
-const module4 = (() => {
+const module5 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Building blocks of the setup page: elements, messages and dialogs.
 
@@ -835,7 +870,7 @@ const {
   note,
   showDialog,
   showMessage,
-} = module4;
+} = module5;
 
 const PASSWORD_HELP =
   'Ein Passwort für alle Techniker. Damit ist alles erlaubt, ohne ist die Oberfläche gesperrt. ' +
@@ -939,7 +974,7 @@ $('#access-settings').onclick = () => {
 
 return { whenUnlocked };
 })();
-const module7 = (() => {
+const module8 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Complex numbers as pairs [real, imaginary].
 
@@ -967,11 +1002,11 @@ const decibelsOf = (a) => 20 * Math.log10(magnitude(a) + 1e-9);
 
 return { ONE, add, scale, multiply, conjugate, magnitude, phase, rotation, divide, polynomial, decibelsOf };
 })();
-const module9 = (() => {
+const module10 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Frequency response of a preset. Same formulas as measured on the amplifiers.
 
-const { add, divide, multiply, ONE, polynomial, scale } = module7;
+const { add, divide, multiply, ONE, polynomial, scale } = module8;
 
 const SAMPLE_RATES = { CVR: 48000, IPD: 96000 };
 /** Gain of the IPD output stage in dB, measured. */
@@ -1207,13 +1242,13 @@ function inputResponse(preset, index, f) {
 
 return { FREQUENCIES, bandsNotDrawn, filterResponse, channelGain, feedingInputs, matrixGain, totalGain, inputResponse };
 })();
-const module8 = (() => {
+const module9 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Measurements of loudspeakers, and what a preset does with a measured box.
 // The name of a measurement is the beginning of the box name: B18 is used for B18_80, B18_100 ...
 
-const { magnitude, multiply, rotation, scale } = module7;
-const { channelGain, filterResponse } = module9;
+const { magnitude, multiply, rotation, scale } = module8;
+const { channelGain, filterResponse } = module10;
 
 /** Measurements by name, as answered by /messungen. */
 const measured = { boxes: {} };
@@ -1282,12 +1317,12 @@ const levelOf = (value) => 20 * Math.log10(magnitude(value) + 1e-12);
 
 return { measured, fetchMeasurements, measurementName, applyDelay, acousticResponse, levelOf };
 })();
-const module6 = (() => {
+const module7 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Finds delay and polarity between top and sub from their measurements.
 
-const { add, conjugate, magnitude, multiply, phase, scale } = module7;
-const { acousticResponse, applyDelay, levelOf } = module8;
+const { add, conjugate, magnitude, multiply, phase, scale } = module8;
+const { acousticResponse, applyDelay, levelOf } = module9;
 
 /** 30 to 300 Hz. */
 const FREQUENCIES = Array.from({ length: 160 }, (_, i) => 30 * 10 ** (i / 159));
@@ -1406,7 +1441,7 @@ function alignTopAndSub({ top, sub, amp, topCloserCm, matchLevel }) {
 
 return { alignTopAndSub };
 })();
-const module11 = (() => {
+const module12 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Entering and showing numbers, and the unit of delays.
 
@@ -1442,11 +1477,11 @@ function formatDelay(milliseconds) {
 
 return { SPEED_OF_SOUND, parseNumber, formatNumber, showsMetres, toggleDelayUnit, formatDelay };
 })();
-const module10 = (() => {
+const module11 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Lists the differences between two presets in words.
 
-const { formatDelay, formatNumber } = module11;
+const { formatDelay, formatNumber } = module12;
 
 const FIELD_NAMES = {
   hz: 'Hz',
@@ -1540,11 +1575,11 @@ function findDifferences(before, after) {
 
 return { channelLabel, findDifferences };
 })();
-const module12 = (() => {
+const module13 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // The preset being edited, with undo, and what the page currently shows of it.
 
-const { findDifferences } = module10;
+const { findDifferences } = module11;
 
 const MAX_UNDO_STEPS = 200;
 /** Steps with arrow keys or wheel within this time count as one change. */
@@ -1654,6 +1689,18 @@ function affectedChannels(path) {
   return [...indices].map((i) => editor.preset.kanaele[i]);
 }
 
+/** Linked channels can differ here, so a new value goes only to those that had the same. */
+const LEVEL_FIELDS = ['gain', 'trim', 'volume', 'offen'];
+
+function changedChannels(path) {
+  const channels = affectedChannels(path);
+  if (!LEVEL_FIELDS.includes(path)) {
+    return channels;
+  }
+  const before = getPath(currentChannel(), path);
+  return channels.filter((channel) => isSame(getPath(channel, path), before));
+}
+
 function changeValue(path, value, isContinuous = false) {
   const now = Date.now();
   const isSameStep =
@@ -1663,7 +1710,7 @@ function changeValue(path, value, isContinuous = false) {
   }
   editor.lastPath = path;
   lastChangeTime = now;
-  for (const channel of affectedChannels(path)) {
+  for (const channel of changedChannels(path)) {
     setPath(channel, path, copy(value));
   }
 }
@@ -1688,7 +1735,12 @@ const canRedo = () => redoStack.length > 0;
 function step(from, to) {
   if (from.length && !editor.showOriginal) {
     to.push(JSON.stringify(editor.preset));
+    const { kanaele: before } = editor.preset;
     editor.preset = JSON.parse(from.pop());
+    if (editor.live) {
+      // Somebody can have muted an output meanwhile, and undo must not open it
+      editor.preset.kanaele.forEach((channel, i) => (channel.offen = before[i].offen));
+    }
     redraw();
   }
 }
@@ -1775,16 +1827,16 @@ function restoreParkedPreset() {
 
 return { editor, copy, isSame, onRedraw, onRefresh, refresh, redraw, getPath, shownPreset, shownChannel, currentChannel, isCvr, filterPrefix, isPathChanged, recordUndoStep, affectedChannels, changeValue, beginDrag, endDrag, canUndo, canRedo, undo, redo, selectChannel, hasUnsavedChanges, markSaved, markUnsaved, parkUnsavedPreset, showPreset, openPreset, restoreParkedPreset };
 })();
-const module5 = (() => {
+const module6 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Dialog "Top und Sub abstimmen": suggests delay and polarity from the measurements.
 
 const { $ } = module1;
-const { alignTopAndSub } = module6;
-const { channelLabel } = module10;
-const { editor, recordUndoStep, redraw } = module12;
-const { measured, measurementName } = module8;
-const { formatDelay, formatNumber, parseNumber } = module11;
+const { alignTopAndSub } = module7;
+const { channelLabel } = module11;
+const { editor, recordUndoStep, redraw } = module13;
+const { measured, measurementName } = module9;
+const { formatDelay, formatNumber, parseNumber } = module12;
 const {
   build,
   closeDialog,
@@ -1795,7 +1847,7 @@ const {
   showDialog,
   showMessage,
   warning,
-} = module4;
+} = module5;
 
 /** Solutions closer than this in quality cannot be told apart. */
 const SIMILAR_QUALITY = 0.02;
@@ -1952,13 +2004,13 @@ $('#align').onclick = () => {
 
 return {  };
 })();
-const module15 = (() => {
+const module16 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Known amplifiers. They come from the overview; searching is only needed for new ones.
 
 const { $ } = module1;
 const { get, runJob } = module3;
-const { guarded } = module4;
+const { guarded } = module5;
 
 const POLL_MS = 2000;
 /** Amplifiers that were silent for longer are not offered. */
@@ -2034,11 +2086,11 @@ $('#find-amps').onclick = guarded(async () => {
 
 return { amps, ampTitle, ampAddress, ampChoices, selectAmp, addAmp, followOverview };
 })();
-const module14 = (() => {
+const module15 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Dialog with name, power and front panel lock of an amplifier.
 
-const { ampAddress, amps, ampTitle } = module15;
+const { ampAddress, amps, ampTitle } = module16;
 const { runJob } = module3;
 const {
   build,
@@ -2048,7 +2100,7 @@ const {
   showDialog,
   showMessage,
   withLockedDialog,
-} = module4;
+} = module5;
 
 const MAX_NAME_LENGTH = { CVR: 32, IPD: 16 };
 const POWER_HELP =
@@ -2154,12 +2206,12 @@ async function openSettingsDialog(amp) {
 
 return { openSettingsDialog };
 })();
-const module17 = (() => {
+const module18 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Files of the preset library.
 
 const { get, post } = module3;
-const { confirmedByButton, guarded, showMessage } = module4;
+const { confirmedByButton, guarded, showMessage } = module5;
 
 const library = {
   files: [],
@@ -2191,13 +2243,13 @@ async function saveToLibrary(data) {
 
 return { library, fetchLibrary, saveToLibrary };
 })();
-const module16 = (() => {
+const module17 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Backup of all presets of an amplifier, and writing them back.
 
-const { ampAddress, ampChoices, amps } = module15;
-const { copy, openPreset } = module12;
-const { fetchLibrary, library } = module17;
+const { ampAddress, ampChoices, amps } = module16;
+const { copy, openPreset } = module13;
+const { fetchLibrary, library } = module18;
 const { runJob } = module3;
 const {
   build,
@@ -2210,7 +2262,7 @@ const {
   showMessage,
   warning,
   withLockedDialog,
-} = module4;
+} = module5;
 
 const DURATION = {
   IPD: 'Rund 13 Sekunden je Platz (gemessen: 42 Plätze in 9 Minuten).',
@@ -2343,7 +2395,7 @@ function openBackupFile(backup, path) {
 
 return { openBackupDialog, openBackupFile };
 })();
-const module20 = (() => {
+const module21 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Numbers and units as shown to the user (German notation).
 
@@ -2377,15 +2429,15 @@ const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 
 return { oneDecimal, decibels, toDecibels, watts, frequency, parseDecimal, formatDecimal, clamp };
 })();
-const module19 = (() => {
+const module20 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Meters and mute buttons of the live connection.
 
 const { $ } = module1;
-const { clamp } = module20;
-const { editor, recordUndoStep, redraw, shownPreset } = module12;
-const { formatNumber } = module11;
-const { build, CHANNEL_COLORS, showMessage } = module4;
+const { clamp } = module21;
+const { editor, redraw, shownPreset } = module13;
+const { formatNumber } = module12;
+const { build, CHANNEL_COLORS, showMessage } = module5;
 
 const ERROR_COLOR = '#ff8a87';
 const LIMITER_COLOR = 'var(--ge)';
@@ -2415,7 +2467,7 @@ function toggleMute(index) {
     showMessage('Erst „Neu zeigen“');
     return;
   }
-  recordUndoStep();
+  // No undo step: the button itself takes it back, and undo leaves the mutes alone
   const channel = editor.preset.kanaele[index];
   channel.offen = !channel.offen;
   redraw();
@@ -2501,12 +2553,12 @@ function showLiveReadings(state) {
 
 return { showLiveReadings };
 })();
-const module18 = (() => {
+const module19 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Live connection to a CVR: changes go to the amplifier at once.
 
 const { $ } = module1;
-const { selectAmp } = module15;
+const { selectAmp } = module16;
 const {
   copy,
   editor,
@@ -2516,10 +2568,10 @@ const {
   refresh,
   shownPreset,
   showPreset,
-} = module12;
-const { showLiveReadings } = module19;
+} = module13;
+const { showLiveReadings } = module20;
 const { get, post } = module3;
-const { build, closeDialog, note, showDialog, showMessage } = module4;
+const { build, closeDialog, note, showDialog, showMessage } = module5;
 
 const POLL_MS = 300;
 /** Start of the error text if a change would be more than 6 dB louder. */
@@ -2603,12 +2655,16 @@ async function adoptAmpState(live) {
   if (editor.live !== live) {
     return;
   }
+  const hasUnsentChanges = JSON.stringify(editor.preset.kanaele) !== live.sentState;
   live.revision = answer.nr;
   live.sentState = JSON.stringify(answer.doc.kanaele);
   if (answer.preset !== live.presetName) {
     showLive(answer);
     showMessage('Am Amp wurde ein anderes Preset geladen', true);
     return;
+  }
+  if (hasUnsentChanges) {
+    recordUndoStep(); // „Rückgängig“ brings them back
   }
   editor.preset.kanaele = copy(answer.doc.kanaele);
   editor.showOriginal = false;
@@ -2741,13 +2797,13 @@ $('#live-revert').onclick = () => {
 
 return { showLive, startLive, openLiveDialog };
 })();
-const module21 = (() => {
+const module22 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Reads what an amplifier plays, or makes it load one of its presets.
 
 const { $ } = module1;
-const { ampAddress, ampTitle, selectAmp } = module15;
-const { openPreset } = module12;
+const { ampAddress, ampTitle, selectAmp } = module16;
+const { openPreset } = module13;
 const { get, runJob } = module3;
 const {
   build,
@@ -2757,7 +2813,7 @@ const {
   showDialog,
   showMessage,
   warning,
-} = module4;
+} = module5;
 
 const LOAD_WARNING =
   'Der Amp schaltet auf das gewählte Preset um. Dabei kann er kurz offen sein: bitte ' +
@@ -2877,18 +2933,18 @@ async function openSlotDialog(amp) {
 
 return { readAmp, openSlotDialog };
 })();
-const module13 = (() => {
+const module14 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // List of amplifiers on the left, with the actions for each of them.
 
 const { $ } = module1;
-const { openSettingsDialog } = module14;
-const { addAmp, amps, selectAmp } = module15;
-const { openBackupDialog } = module16;
-const { editor } = module12;
-const { openLiveDialog, startLive } = module18;
-const { openSlotDialog, readAmp } = module21;
-const { build, closeDialog, guarded, showDialog } = module4;
+const { openSettingsDialog } = module15;
+const { addAmp, amps, selectAmp } = module16;
+const { openBackupDialog } = module17;
+const { editor } = module13;
+const { openLiveDialog, startLive } = module19;
+const { openSlotDialog, readAmp } = module22;
+const { build, closeDialog, guarded, showDialog } = module5;
 
 function ampEntry(amp) {
   const isTarget = amp.ip === amps.target;
@@ -2964,7 +3020,7 @@ function editAmp(amp) {
 
 return { editAmp };
 })();
-const module24 = (() => {
+const module25 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Input selection: hides the mixer of both amplifiers behind one simple choice.
 // `inputs` lists the inputs ('1', '12' = 1+2). `source` is a: analog, d: AES, b: both (IPD only).
@@ -3074,13 +3130,13 @@ function convertMix(channel, from, to) {
 
 return { INPUT_CHOICES, SOURCE_CHOICES, CUSTOM, readMix, writeMix, convertMix };
 })();
-const module23 = (() => {
+const module24 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Converts whole presets between CVR and IPD.
 
-const { channelLabel } = module10;
-const { editor, isCvr, markUnsaved, openPreset } = module12;
-const { convertMix, writeMix } = module24;
+const { channelLabel } = module11;
+const { editor, isCvr, markUnsaved, openPreset } = module13;
+const { convertMix, writeMix } = module25;
 const { post } = module3;
 const {
   bulletList,
@@ -3092,14 +3148,14 @@ const {
   options,
   showDialog,
   showMessage,
-} = module4;
+} = module5;
 
 const createPreset = async (amp) => (await post('/neu', { amp })).preset;
 
 async function convertChannel(source, from, target, to) {
   const answer = await post('/wandeln', { kanal: source, von: from, nach: to });
   Object.assign(target, answer.kanal);
-  target.offen = source.offen;
+  target.offen = source.offen && source.ein?.offen !== false;
   const mix = convertMix(source, from, to);
   writeMix(target, to, mix);
   const notes = mix.note ? [...answer.hinweise, mix.note] : answer.hinweise;
@@ -3170,7 +3226,7 @@ function openConversionDialog() {
 
 return { createPreset, convertPreset, openConverted, openConversionDialog };
 })();
-const module27 = (() => {
+const module28 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Parts of a channel that can be copied, saved and loaded on their own.
 
@@ -3181,7 +3237,7 @@ const {
   editor,
   recordUndoStep,
   redraw,
-} = module12;
+} = module13;
 const { post } = module3;
 
 /** Fields of each part. The names are stored in library files. */
@@ -3281,13 +3337,13 @@ const readCurrentPart = (part) => readPart(currentChannel(), part);
 
 return { PARTS, pickFields, readPart, convertPart, insertPart, readCurrentPart };
 })();
-const module26 = (() => {
+const module27 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Cards of the channel settings, with buttons to copy, paste and save a part.
 
-const { copy, currentChannel, editor, redraw, shownChannel } = module12;
-const { saveToLibrary } = module17;
-const { convertPart, insertPart, readCurrentPart, readPart } = module27;
+const { copy, currentChannel, editor, redraw, shownChannel } = module13;
+const { saveToLibrary } = module18;
+const { convertPart, insertPart, readCurrentPart, readPart } = module28;
 const {
   build,
   closeDialog,
@@ -3296,7 +3352,7 @@ const {
   showDialog,
   showMessage,
   showResult,
-} = module4;
+} = module5;
 
 const MAX_NAME_LENGTH = 60;
 
@@ -3379,18 +3435,18 @@ function partCard(title, part, ...content) {
 
 return { nameInput, requireName, card, partCard };
 })();
-const module25 = (() => {
+const module26 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Opens presets, parts and backups, from the library or from a file, and saves presets.
 
 const { $ } = module1;
-const { openBackupFile } = module16;
-const { createPreset } = module23;
-const { channelLabel } = module10;
-const { currentChannel, editor, isCvr, markSaved, openPreset, refresh } = module12;
-const { saveToLibrary } = module17;
-const { nameInput } = module26;
-const { convertPart, insertPart } = module27;
+const { openBackupFile } = module17;
+const { createPreset } = module24;
+const { channelLabel } = module11;
+const { currentChannel, editor, isCvr, markSaved, openPreset, refresh } = module13;
+const { saveToLibrary } = module18;
+const { nameInput } = module27;
+const { convertPart, insertPart } = module28;
 const { post } = module3;
 const {
   build,
@@ -3402,7 +3458,7 @@ const {
   showDialog,
   showMessage,
   showResult,
-} = module4;
+} = module5;
 
 /** Arguments of String.fromCharCode are limited, so files are converted in blocks. */
 const BLOCK_SIZE = 8192;
@@ -3553,18 +3609,18 @@ $('#save').onclick = () => {
 
 return { openContent };
 })();
-const module22 = (() => {
+const module23 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Dialog "Zusammenstellen": builds a preset from single boxes of the library.
 
 const { $ } = module1;
-const { convertPreset, createPreset, openConverted } = module23;
-const { channelLabel } = module10;
-const { editor, markUnsaved, openPreset } = module12;
-const { openContent } = module25;
-const { library } = module17;
-const { writeMix } = module24;
-const { PARTS, pickFields } = module27;
+const { convertPreset, createPreset, openConverted } = module24;
+const { channelLabel } = module11;
+const { editor, markUnsaved, openPreset } = module13;
+const { openContent } = module26;
+const { library } = module18;
+const { writeMix } = module25;
+const { PARTS, pickFields } = module28;
 const { post } = module3;
 const {
   build,
@@ -3576,7 +3632,7 @@ const {
   showDialog,
   showResult,
   warning,
-} = module4;
+} = module5;
 
 const BOX_FOLDER = 'Boxen/';
 const COMBINATION_FOLDER = 'Kombis/';
@@ -3815,11 +3871,11 @@ $('#assemble').onclick = () => {
 
 return {  };
 })();
-const module30 = (() => {
+const module31 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Input fields bound to a value of the selected channel.
 
-const { clamp } = module20;
+const { clamp } = module21;
 const {
   changeValue,
   editor,
@@ -3829,9 +3885,9 @@ const {
   redraw,
   refresh,
   shownChannel,
-} = module12;
-const { formatNumber, parseNumber, showsMetres, SPEED_OF_SOUND } = module11;
-const { build, labelled, showMessage } = module4;
+} = module13;
+const { formatNumber, parseNumber, showsMetres, SPEED_OF_SOUND } = module12;
+const { build, labelled, showMessage } = module5;
 
 /** Conversion to metres may exceed the maximum by a rounding error. */
 const ROUNDING_TOLERANCE = 0.02;
@@ -3975,11 +4031,11 @@ const labelledCheckbox = (text, path, inverted = false) =>
 
 return { forgetFields, numberInput, numberField, delayField, choiceInput, checkbox, labelledCheckbox };
 })();
-const module29 = (() => {
+const module30 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Cards for level, delay and name of a channel and of its input.
 
-const { channelLabel } = module10;
+const { channelLabel } = module11;
 const {
   changeValue,
   currentChannel,
@@ -3988,12 +4044,12 @@ const {
   redraw,
   shownChannel,
   shownPreset,
-} = module12;
-const { delayField, labelledCheckbox, numberField } = module30;
-const { feedingInputs, totalGain } = module9;
-const { fetchLibrary } = module17;
-const { formatNumber, showsMetres, toggleDelayUnit } = module11;
-const { card, nameInput, partCard, requireName } = module26;
+} = module13;
+const { delayField, labelledCheckbox, numberField } = module31;
+const { feedingInputs, totalGain } = module10;
+const { fetchLibrary } = module18;
+const { formatNumber, showsMetres, toggleDelayUnit } = module12;
+const { card, nameInput, partCard, requireName } = module27;
 const { post } = module3;
 const {
   build,
@@ -4004,7 +4060,7 @@ const {
   note,
   showDialog,
   showMessage,
-} = module4;
+} = module5;
 
 const MAX_DELAY_MS = { CVR: 20, IPD: 2000 };
 const MAX_NAME_LENGTH = { CVR: 15, IPD: 16 };
@@ -4128,7 +4184,7 @@ function inputLevelCard() {
 
 return { channelCard, inputLevelCard };
 })();
-const module31 = (() => {
+const module32 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Cards for EQ bands and crossovers, of a channel or of its input.
 
@@ -4142,10 +4198,10 @@ const {
   refresh,
   shownChannel,
   changeValue,
-} = module12;
-const { checkbox, choiceInput, labelledCheckbox, numberInput } = module30;
-const { card, partCard } = module26;
-const { build } = module4;
+} = module13;
+const { checkbox, choiceInput, labelledCheckbox, numberInput } = module31;
+const { card, partCard } = module27;
+const { build } = module5;
 
 const CROSSOVER_TYPES = {
   CVR: ['BW12', 'Bes12', 'LR12', 'BW18', 'BW24', 'Bes24', 'LR24', 'BW36', 'BW48', 'Bes48', 'LR48'],
@@ -4274,16 +4330,16 @@ function crossoverCard() {
 
 return { eqCard, crossoverCard };
 })();
-const module32 = (() => {
+const module33 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Card "Eingangswahl": which input feeds which output.
 
-const { channelLabel } = module10;
-const { editor, isCvr, recordUndoStep, redraw, shownPreset } = module12;
-const { CUSTOM, INPUT_CHOICES, readMix, SOURCE_CHOICES, writeMix } = module24;
-const { formatNumber, parseNumber } = module11;
-const { card } = module26;
-const { build, CHANNEL_COLORS, options, showMessage } = module4;
+const { channelLabel } = module11;
+const { editor, isCvr, recordUndoStep, redraw, shownPreset } = module13;
+const { CUSTOM, INPUT_CHOICES, readMix, SOURCE_CHOICES, writeMix } = module25;
+const { formatNumber, parseNumber } = module12;
+const { card } = module27;
+const { build, CHANNEL_COLORS, options, showMessage } = module5;
 
 const LEVEL_RANGES = { CVR: [-79, 18], IPD: [-47, 12] };
 /** In the detailed mixer the lowest value means "off". */
@@ -4454,12 +4510,12 @@ function inputCard() {
 
 return { inputCard };
 })();
-const module34 = (() => {
+const module35 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Limiter settings from the data of a loudspeaker.
 // RMS: one third of the RMS power. Peak: four times the RMS power. Times: Powersoft TN009.
 
-const { clamp } = module20;
+const { clamp } = module21;
 
 /** Decay in periods of the lowest frequency, by upper limit of that frequency in Hz. */
 const DECAY_PERIODS = [
@@ -4515,16 +4571,16 @@ const toIpdLimiter = ({ rms, peak, decay, attack }, makeUpGain) => ({
 
 return { limiterFromRule, toCvrLimiter, toIpdLimiter };
 })();
-const module33 = (() => {
+const module34 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Card with the limiter settings and the dialog to calculate them.
 
-const { changeValue, currentChannel, editor, isCvr, redraw, shownChannel } = module12;
-const { numberField } = module30;
-const { limiterFromRule, toCvrLimiter, toIpdLimiter } = module34;
-const { formatNumber, parseNumber } = module11;
-const { partCard } = module26;
-const { build, closeDialog, fieldGrid, labelled, note, showDialog } = module4;
+const { changeValue, currentChannel, editor, isCvr, redraw, shownChannel } = module13;
+const { numberField } = module31;
+const { limiterFromRule, toCvrLimiter, toIpdLimiter } = module35;
+const { formatNumber, parseNumber } = module12;
+const { partCard } = module27;
+const { build, closeDialog, fieldGrid, labelled, note, showDialog } = module5;
 
 /** label, field, min, max, step, digits */
 const FIELDS = {
@@ -4645,18 +4701,18 @@ function limiterCard() {
 
 return { limiterCard };
 })();
-const module28 = (() => {
+const module29 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Puts the cards of the selected channel on the page.
 
 const { $ } = module1;
-const { channelCard, inputLevelCard } = module29;
-const { editor, onRedraw } = module12;
-const { forgetFields } = module30;
-const { crossoverCard, eqCard } = module31;
-const { inputCard } = module32;
-const { limiterCard } = module33;
-const { build } = module4;
+const { channelCard, inputLevelCard } = module30;
+const { editor, onRedraw } = module13;
+const { forgetFields } = module31;
+const { crossoverCard, eqCard } = module32;
+const { inputCard } = module33;
+const { limiterCard } = module34;
+const { build } = module5;
 
 onRedraw(() => {
   forgetFields();
@@ -4674,12 +4730,12 @@ onRedraw(() => {
 
 return {  };
 })();
-const module36 = (() => {
+const module37 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Drawing area of the frequency response: scales, grid and lines.
 
 const { $ } = module1;
-const { FREQUENCIES } = module9;
+const { FREQUENCIES } = module10;
 
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 const VIEW_WIDTH = 1000;
@@ -4787,14 +4843,14 @@ const degrees = (radians) => (radians * 180) / Math.PI;
 
 return { VIEW_WIDTH, VIEW_HEIGHT, scale, xOf, frequencyAt, yOf, levelAt, fitScale, svgNode, append, appendNote, drawGrid, levelLine, phaseLine, degrees };
 })();
-const module35 = (() => {
+const module36 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Pointer and wheel on the chart: moves EQ bands and shows the value under the pointer.
 
 const { $ } = module1;
-const { clamp } = module20;
-const { frequencyAt, levelAt, VIEW_HEIGHT, VIEW_WIDTH } = module36;
-const { decibelsOf } = module7;
+const { clamp } = module21;
+const { frequencyAt, levelAt, VIEW_HEIGHT, VIEW_WIDTH } = module37;
+const { decibelsOf } = module8;
 const {
   affectedChannels,
   beginDrag,
@@ -4809,9 +4865,9 @@ const {
   refresh,
   shownChannel,
   shownPreset,
-} = module12;
-const { filterResponse, totalGain } = module9;
-const { formatNumber } = module11;
+} = module13;
+const { filterResponse, totalGain } = module10;
+const { formatNumber } = module12;
 
 const MAX_DRAG_DB = { CVR: 18, IPD: 12 };
 const MAX_Q = { CVR: 29, IPD: 25 };
@@ -4851,13 +4907,26 @@ function roundFrequency(f) {
   return isCvr() && f < 100 ? Math.round(f * 10) / 10 : Math.round(f);
 }
 
+const levelUnder = (y) => levelAt(y) - baseLevel(editor.preset);
+
+/** Fingers never hit the centre of the handle, so the band must not jump there. */
+function rememberGrip({ x, y }) {
+  const { hz, db = 0 } = getPath(currentChannel(), bandPath(editor.drag.band));
+  Object.assign(editor.drag, {
+    ratio: hz / frequencyAt(x),
+    offset: db - levelUnder(y),
+    // A preset can have more than the usual range
+    limit: Math.max(MAX_DRAG_DB[editor.preset.amp], Math.abs(db)),
+  });
+}
+
 function moveBand({ x, y }) {
-  const path = bandPath(editor.drag.band);
-  const limit = MAX_DRAG_DB[editor.preset.amp];
-  const level = clamp(levelAt(y) - baseLevel(editor.preset), -limit, limit);
+  const { band: index, ratio, offset, limit } = editor.drag;
+  const path = bandPath(index);
+  const level = clamp(levelUnder(y) + offset, -limit, limit);
   for (const channel of affectedChannels(path)) {
     const band = getPath(channel, path);
-    band.hz = roundFrequency(clamp(frequencyAt(x), 20, 20000));
+    band.hz = roundFrequency(clamp(frequencyAt(x) * ratio, 20, 20000));
     if (!band.typ.includes('pass') && band.typ !== 'Notch') {
       band.db = Math.round(level * 10) / 10;
     }
@@ -4872,6 +4941,7 @@ $('#chart').onpointerdown = (event) => {
   if (band !== null) {
     $('#chart').setPointerCapture(event.pointerId);
     beginDrag(band);
+    rememberGrip(positionOf(event));
     redraw();
   }
 };
@@ -4885,7 +4955,7 @@ $('#chart').onpointermove = (event) => {
   }
 };
 
-$('#chart').onpointerup = () => {
+$('#chart').onpointerup = $('#chart').onpointercancel = () => {
   if (editor.drag) {
     endDrag();
     redraw();
@@ -4910,11 +4980,11 @@ $('#chart').addEventListener('wheel', changeQuality, { passive: false });
 
 return {  };
 })();
-const module38 = (() => {
+const module39 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Chart "with box": preset times measurement of each box, and the sum.
 
-const { add, phase, scale: scaleValue } = module7;
+const { add, phase, scale: scaleValue } = module8;
 const {
   append,
   appendNote,
@@ -4924,11 +4994,11 @@ const {
   levelLine,
   phaseLine,
   scale,
-} = module36;
-const { editor } = module12;
-const { FREQUENCIES, matrixGain } = module9;
-const { acousticResponse, levelOf, measurementName } = module8;
-const { CHANNEL_COLORS } = module4;
+} = module37;
+const { editor } = module13;
+const { FREQUENCIES, matrixGain } = module10;
+const { acousticResponse, levelOf, measurementName } = module9;
+const { CHANNEL_COLORS } = module5;
 
 const DEFAULT_TOP_DB = 48;
 /** Phase further below the top edge is noise. */
@@ -5003,12 +5073,12 @@ function drawAcousticChart(preset) {
 
 return { drawAcousticChart };
 })();
-const module37 = (() => {
+const module38 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Chart of the filters, with one draggable handle per EQ band.
 
 const { $ } = module1;
-const { drawAcousticChart } = module38;
+const { drawAcousticChart } = module39;
 const {
   append,
   appendNote,
@@ -5020,9 +5090,9 @@ const {
   svgNode,
   xOf,
   yOf,
-} = module36;
-const { decibelsOf, multiply, phase } = module7;
-const { editor, isSame, onRefresh, shownPreset } = module12;
+} = module37;
+const { decibelsOf, multiply, phase } = module8;
+const { editor, isSame, onRefresh, shownPreset } = module13;
 const {
   bandsNotDrawn,
   feedingInputs,
@@ -5030,8 +5100,8 @@ const {
   FREQUENCIES,
   inputResponse,
   totalGain,
-} = module9;
-const { CHANNEL_COLORS } = module4;
+} = module10;
+const { CHANNEL_COLORS } = module5;
 
 const INPUT_CHART_TOP_DB = 30;
 const NOTE_Y = 26;
@@ -5193,13 +5263,13 @@ onRefresh(() => {
 
 return {  };
 })();
-const module39 = (() => {
+const module40 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Header buttons, channel tabs, linked channels and keyboard shortcuts.
 
 const { $ } = module1;
-const { openConversionDialog } = module23;
-const { channelLabel, findDifferences } = module10;
+const { openConversionDialog } = module24;
+const { channelLabel, findDifferences } = module11;
 const {
   canRedo,
   canUndo,
@@ -5216,8 +5286,8 @@ const {
   selectChannel,
   shownPreset,
   undo,
-} = module12;
-const { build, bulletList, CHANNEL_COLORS, note, showDialog } = module4;
+} = module13;
+const { build, bulletList, CHANNEL_COLORS, note, showDialog } = module5;
 
 const MAX_LISTED_DIFFERENCES = 300;
 
@@ -5382,16 +5452,16 @@ window.onbeforeunload = (event) => {
 
 return { differenceList };
 })();
-const module40 = (() => {
+const module41 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // List of library files on the left, with search.
 
 const { $ } = module1;
-const { editor } = module12;
-const { openContent } = module25;
-const { library } = module17;
+const { editor } = module13;
+const { openContent } = module26;
+const { library } = module18;
 const { post } = module3;
-const { build, guarded } = module4;
+const { build, guarded } = module5;
 
 /** Boxes are listed without file extension, they are read as names. */
 const BOX_FOLDER = 'Boxen';
@@ -5446,14 +5516,14 @@ $('#library-search').oninput = renderLibrary;
 
 return {  };
 })();
-const module41 = (() => {
+const module42 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Dialog to import and remove measurements of loudspeakers.
 
 const { $ } = module1;
-const { editor, redraw } = module12;
-const { fetchMeasurements, measured } = module8;
-const { parseNumber } = module11;
+const { editor, redraw } = module13;
+const { fetchMeasurements, measured } = module9;
+const { parseNumber } = module12;
 const { post } = module3;
 const {
   build,
@@ -5466,7 +5536,7 @@ const {
   options,
   showDialog,
   showMessage,
-} = module4;
+} = module5;
 
 const AMP_CHOICES = [
   ['', 'nur Audio-Interface oder andere Endstufe'],
@@ -5646,16 +5716,16 @@ $('#manage-measurements').onclick = openMeasurementDialog;
 
 return { updateMeasurements };
 })();
-const module42 = (() => {
+const module43 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Dialog "In den Amp": sends the preset, optionally to a preset slot.
 
 const { $ } = module1;
-const { ampChoices, amps } = module15;
-const { channelLabel, findDifferences } = module10;
-const { editor } = module12;
-const { differenceList } = module39;
-const { fetchLibrary } = module17;
+const { ampChoices, amps } = module16;
+const { channelLabel, findDifferences } = module11;
+const { copy, editor } = module13;
+const { differenceList } = module40;
+const { fetchLibrary } = module18;
 const { post, runJob } = module3;
 const {
   build,
@@ -5672,7 +5742,7 @@ const {
   showMessage,
   warning,
   withLockedDialog,
-} = module4;
+} = module5;
 
 const MAX_SLOT_NAME_LENGTH = { CVR: 24, IPD: 16 };
 const SEND_WARNING =
@@ -5808,10 +5878,21 @@ class TransferDialog {
     }
   }
 
+  /** The preset with the mutes that the chosen option leaves behind. */
+  expectedResult(before) {
+    const after = copy(editor.preset);
+    if (!this.toSlot && this.mute !== 'preset') {
+      after.kanaele.forEach((channel, i) => {
+        channel.offen = this.mute === 'vorher' && before.kanaele[i].offen;
+      });
+    }
+    return after;
+  }
+
   async showDifferences() {
     const answer = await runJob('/amp/lesen', this.address(), this.progress.update);
     this.progress.hide();
-    const differences = findDifferences(answer.preset, editor.preset);
+    const differences = findDifferences(answer.preset, this.expectedResult(answer.preset));
     const summary = differences.length
       ? `${differences.length} Werte ändern sich (Amp → Preset)`
       : 'Im Amp steht schon genau dieses Preset';
@@ -5907,9 +5988,9 @@ const module0 = (() => {
 
 const { $ } = module1;
 const { whenUnlocked } = module2;
-const { editAmp } = module13;
-const { followOverview } = module15;
-const { createPreset } = module23;
+const { editAmp } = module14;
+const { followOverview } = module16;
+const { createPreset } = module24;
 const {
   changeValue,
   copy,
@@ -5919,12 +6000,12 @@ const {
   openPreset,
   redraw,
   selectChannel,
-} = module12;
-const { fetchLibrary } = module17;
-const { showLive } = module18;
-const { updateMeasurements } = module41;
+} = module13;
+const { fetchLibrary } = module18;
+const { showLive } = module19;
+const { updateMeasurements } = module42;
 const { get, post } = module3;
-const { guarded } = module4;
+const { guarded } = module5;
 
 let isStarted = false;
 

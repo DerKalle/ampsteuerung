@@ -5,7 +5,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Ampsteuerung Entwurf</title>
-    <meta name="robots" content="noindex,nofollow"><script src="demo.js?v=3.2-42d9a3"></script><script>window.AMP_SITE = {"version": "3.2", "setupUrl": "setup.html?v=3.2-42d9a3", "versionNote": "mit Beispieldaten. Es ist kein echter Amp verbunden.", "quitNote": "Hier auf der Webseite gibt es nichts zu beenden."};</script>
+    <meta name="robots" content="noindex,nofollow"><script src="demo.js?v=3.3-097d7d"></script><script>window.AMP_SITE = {"version": "3.3", "setupUrl": "setup.html?v=3.3-097d7d", "versionNote": "mit Beispieldaten. Es ist kein echter Amp verbunden.", "quitNote": "Hier auf der Webseite gibt es nichts zu beenden."};</script>
     <style>
 /* Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later */
 :root {
@@ -871,7 +871,7 @@ details[open] > summary::before {
         <section id="page-overview">
           
 <div class="notice small">
-  Entwurf 3.2 mit Beispieldaten: Es ist kein echter Amp verbunden, alles darf verstellt
+  Entwurf 3.3 mit Beispieldaten: Es ist kein echter Amp verbunden, alles darf verstellt
   werden. Monitor 3+4 fehlt absichtlich.
   <a href="download.html" style="color: var(--ac)">Programm für den echten Einsatz herunterladen</a>
 </div>
@@ -1014,7 +1014,7 @@ details[open] > summary::before {
     <dialog id="dialog"></dialog>
     <dialog id="feedback-dialog" aria-labelledby="feedback-title">
   <div class="row">
-    <h2 id="feedback-title">Feedback zum Entwurf 3.2</h2>
+    <h2 id="feedback-title">Feedback zum Entwurf 3.3</h2>
     <span class="spacer"></span><button id="feedback-close">Schließen</button>
   </div>
   <form id="feedback-form" style="margin-top: 12px">
@@ -1144,11 +1144,36 @@ function recall(key) {
 
 return { $, element, button, spacer, row, setText, setClass, rebuildIfChanged, remember, recall };
 })();
+const module4 = (() => {
+// Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
+// Requests used by the console and by the setup.
+
+const RETRIES = 20;
+const RETRY_MS = 500;
+
+/** A phone can lose the WLAN for a moment. A running job must not count as failed then. */
+async function askPatiently(path) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const response = await fetch(path);
+      return await response.json();
+    } catch (error) {
+      if (attempt === RETRIES) {
+        throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
+    }
+  }
+}
+
+return { askPatiently };
+})();
 const module2 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // State shared by all pages, and the connection to the program.
 
 const { $, recall, remember } = module3;
+const { askPatiently } = module4;
 
 // Set by the public demo page (web/), empty in the real program.
 const SITE = window.AMP_SITE || {};
@@ -1249,7 +1274,11 @@ async function runJob(path, data) {
   }
   for (;;) {
     await new Promise((resolve) => setTimeout(resolve, JOB_POLL_MS));
-    const job = await (await fetch('/auftrag')).json();
+    const job = await askPatiently('/auftrag').catch(() => null);
+    if (!job) {
+      showMessage('Das Programm antwortet nicht. Der Auftrag läuft vielleicht noch.');
+      return null;
+    }
     if (job.nr !== started.nr) {
       return null;
     }
@@ -1266,7 +1295,7 @@ async function runJob(path, data) {
 
 return { SITE, isTouchDevice, phoneLayout, app, loadOf, setLoad, setUnlocked, groups, findAmp, ampName, isCvr, channelKey, showMessage, post, runJob };
 })();
-const module5 = (() => {
+const module6 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Numbers and units as shown to the user (German notation).
 
@@ -1300,12 +1329,12 @@ const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 
 return { oneDecimal, decibels, toDecibels, watts, frequency, parseDecimal, formatDecimal, clamp };
 })();
-const module4 = (() => {
+const module5 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Controls used on several pages: dialog, slider, level meter, mute button.
 
 const { $, button, element, setText } = module3;
-const { clamp } = module5;
+const { clamp } = module6;
 
 const SEND_INTERVAL_MS = 50;
 /** After touching a control, readings from the amplifier do not move it for this long. */
@@ -1315,6 +1344,8 @@ const PEAK_HOLD_MS = 1500;
 const lastTouched = {};
 
 const touch = (key) => (lastTouched[key] = performance.now());
+/** The control shows something else now, for example another band. */
+const forgetTouch = (key) => delete lastTouched[key];
 const recentlyTouched = (key) =>
   performance.now() - (lastTouched[key] ?? -Infinity) < HOLD_AFTER_TOUCH_MS;
 
@@ -1528,7 +1559,7 @@ function updateMuteButton(node, muted, pending, label = 'Mute') {
   node.setAttribute('aria-pressed', muted);
 }
 
-return { touch, recentlyTouched, throttle, openDialog, slider, meter, updateMuteButton };
+return { touch, forgetTouch, recentlyTouched, throttle, openDialog, slider, meter, updateMuteButton };
 })();
 const module1 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
@@ -1536,7 +1567,7 @@ const module1 = (() => {
 
 const { app, post, showMessage } = module2;
 const { $, element } = module3;
-const { openDialog } = module4;
+const { openDialog } = module5;
 
 const ACCESS_HELP =
   'Ein Passwort für alle Techniker: Mit ihm ist alles erlaubt, ohne ist die ganze Oberfläche ' +
@@ -1638,13 +1669,13 @@ $('#access-settings').onclick = () => {
 
 return { checkAccess };
 })();
-const module7 = (() => {
+const module8 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Charts of the last minutes or hours of one amplifier.
 
 const { app, isCvr, loadOf } = module2;
 const { element } = module3;
-const { clamp } = module5;
+const { clamp } = module6;
 
 /** The program stores one point every 5 s and numbers the points accordingly. */
 const SECONDS_PER_POINT = 5;
@@ -1673,7 +1704,7 @@ function reducePoints(points, step) {
       aus: maximumPerChannel(part, 'aus'),
       dauer: maximumPerChannel(part, 'dauer'),
       red: maximumPerChannel(part, 'red'),
-      temp: Math.max(...part.map((point) => point.temp ?? -1)),
+      temp: Math.max(...part.map((point) => point.temp ?? NO_VALUE)),
     });
   }
   return reduced;
@@ -1705,7 +1736,7 @@ function timeLabels(area) {
   return svg;
 }
 
-const isMissing = (value) => value == null || value === -1 || isNaN(value);
+const isMissing = (value) => value == null || value === NO_VALUE || isNaN(value);
 
 function curve(chart, area, channel) {
   let path = '';
@@ -1839,13 +1870,13 @@ function drawHistory(container, amp, allPoints, minutes) {
 
 return { drawHistory };
 })();
-const module9 = (() => {
+const module10 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Switching amplifiers on and into standby. Always asks first.
 
 const { app, findAmp, isCvr, post, runJob, setUnlocked, showMessage } = module2;
 const { element } = module3;
-const { openDialog } = module4;
+const { openDialog } = module5;
 
 const CVR_ON = 'Nach etwa 5 Sekunden gilt wieder der Stand von vor dem Ausschalten.';
 const CVR_STANDBY =
@@ -1929,7 +1960,7 @@ function askPower(ampId) {
 
 return { askPower };
 })();
-const module8 = (() => {
+const module9 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Overview: one card per group and per amplifier.
 
@@ -1944,9 +1975,9 @@ const {
   setText,
   spacer,
 } = module3;
-const { decibels, oneDecimal } = module5;
-const { askPower } = module9;
-const { meter, openDialog, slider, updateMuteButton } = module4;
+const { decibels, oneDecimal } = module6;
+const { askPower } = module10;
+const { meter, openDialog, slider, updateMuteButton } = module5;
 
 let ampCards = {};
 let groupCards = {};
@@ -1958,7 +1989,10 @@ let openEqualizer = () => {};
 const onOpenEqualizer = (callback) => (openEqualizer = callback);
 
 function toggleMute(ampId, index) {
-  const muted = findAmp(ampId)?.ist['mute/' + index] === 1;
+  const amp = findAmp(ampId);
+  const key = 'mute/' + index;
+  // What was wanted last counts: in standby the amplifier takes it only after power-on
+  const muted = (amp?.soll[key] ?? amp?.ist[key]) === 1;
   return post('/setzen', { amp: ampId, p: 'mute/' + index, wert: muted ? 0 : 1 });
 }
 
@@ -2303,12 +2337,12 @@ function renderOverview() {
 
 return { onOpenEqualizer, toggleMute, ampStatusClass, channelTitle, summarizeGroup, renderGroupSheet, renderOverview };
 })();
-const module10 = (() => {
+const module11 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Turns the raw readings of an amplifier into what the pages show. Runs once per poll.
 
 const { app, channelKey, groups, isCvr, loadOf } = module2;
-const { oneDecimal, toDecibels, watts } = module5;
+const { oneDecimal, toDecibels, watts } = module6;
 
 const FRESH_READING_MS = 1500;
 const DBU_REFERENCE_VOLTS = 0.775;
@@ -2522,15 +2556,21 @@ function readChannel(amp, index) {
   return channel;
 }
 
+/** Inputs that clipped last, because the message stays a moment longer. */
+const lastClipping = {};
+
 function clippingText(amp) {
   const clipping = amp.channels.flatMap((channel) =>
     channel.inputs.filter((input) => input.clipping).map((input) => input.index + 1),
   );
   const inputs = [...new Set(clipping)];
+  if (inputs.length) {
+    lastClipping[amp.id] = inputs;
+  }
   if (!holdMaximum(amp.id + ' clip', inputs.length, 2000)) {
     return '';
   }
-  return 'Eingang ' + inputs.join(', ') + ' übersteuert';
+  return 'Eingang ' + lastClipping[amp.id].join(', ') + ' übersteuert';
 }
 
 function offlineText(amp) {
@@ -2618,7 +2658,7 @@ function evaluateAmp(amp) {
 
 return { holdMaximum, evaluateAmp };
 })();
-const module6 = (() => {
+const module7 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Page of a single amplifier.
 
@@ -2635,12 +2675,12 @@ const {
   setText,
   spacer,
 } = module3;
-const { decibels, formatDecimal, oneDecimal, parseDecimal } = module5;
-const { drawHistory } = module7;
-const { ampStatusClass, channelTitle, toggleMute } = module8;
-const { askPower } = module9;
-const { holdMaximum } = module10;
-const { meter, slider, updateMuteButton } = module4;
+const { decibels, formatDecimal, oneDecimal, parseDecimal } = module6;
+const { drawHistory } = module8;
+const { ampStatusClass, channelTitle, toggleMute } = module9;
+const { askPower } = module10;
+const { holdMaximum } = module11;
+const { meter, slider, updateMuteButton } = module5;
 
 const HISTORY_REFRESH_MS = 5000;
 const PERIODS = [
@@ -2943,17 +2983,17 @@ setInterval(() => {
 
 return { onOpenSetup, closeAmpPage, renderAmpPage };
 })();
-const module12 = (() => {
+const module13 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Frequency response chart of the group EQ, with one draggable handle per band.
 
 const { isTouchDevice } = module2;
-const { clamp } = module5;
+const { clamp } = module6;
 
 const LOWEST_HERTZ = 20;
 const DECADES = 3; // 20 Hz to 20 kHz
 const FREQUENCY_RATIO = 10 ** DECADES;
-const SAMPLE_RATE = 48000;
+const SAMPLE_RATES = { CVR: 48000, IPD: 96000 };
 const WIDTH = 1000;
 const HEIGHT = 300;
 const PIXELS_PER_DB = 10;
@@ -2967,12 +3007,12 @@ const frequencyAt = (position) =>
 const yOfGain = (gain) => HEIGHT / 2 - gain * PIXELS_PER_DB;
 
 /** Gain in dB of a peaking filter at frequency f (RBJ cookbook, as in both amplifiers). */
-function peakingGain(band, f) {
+function peakingGain(band, f, sampleRate) {
   const amplitude = 10 ** (band.db / 40);
-  const centre = (2 * Math.PI * band.hz) / SAMPLE_RATE;
+  const centre = (2 * Math.PI * band.hz) / sampleRate;
   const alpha = Math.sin(centre) / 2 / band.q;
   const b1 = -2 * Math.cos(centre);
-  const w = (2 * Math.PI * f) / SAMPLE_RATE;
+  const w = (2 * Math.PI * f) / sampleRate;
   const magnitude = (c0, c1, c2) =>
     Math.hypot(
       c0 + c1 * Math.cos(w) + c2 * Math.cos(2 * w),
@@ -2983,11 +3023,14 @@ function peakingGain(band, f) {
   return 20 * Math.log10(numerator / denominator);
 }
 
-function responsePath(bands) {
+function responsePath(bands, sampleRate) {
   let path = '';
   for (let i = 0; i <= CURVE_STEPS; i++) {
     const f = LOWEST_HERTZ * FREQUENCY_RATIO ** (i / CURVE_STEPS);
-    const gain = bands.reduce((sum, band) => sum + (band.db ? peakingGain(band, f) : 0), 0);
+    const gain = bands.reduce(
+      (sum, band) => sum + (band.db ? peakingGain(band, f, sampleRate) : 0),
+      0,
+    );
     const x = (i * WIDTH) / CURVE_STEPS;
     path += `${i ? 'L' : 'M'}${x} ${yOfGain(clamp(gain, -14, 14)).toFixed(1)}`;
   }
@@ -3029,13 +3072,14 @@ function handle(band, index, selected) {
 }
 
 /** @param {object} data active: bands in use, other: bands of the other version, enabled, selected */
-function eqChartSvg({ active, other, enabled, selected }) {
+function eqChartSvg({ active, other, enabled, selected, hasCvr }) {
+  const sampleRate = SAMPLE_RATES[hasCvr ? 'CVR' : 'IPD'];
   const handles = active.map((band, i) => handle(band, i, i === selected)).join('');
   return (
     `<svg viewBox="0 0 ${WIDTH} ${HEIGHT}" role="img" aria-label="Eingangs-EQ der Gruppe">` +
     grid() +
-    `<path d="${responsePath(other)}" fill="none" stroke="#a2a7aa" stroke-dasharray="5 5"/>` +
-    `<path d="${responsePath(enabled ? active : [])}" fill="none" stroke="var(--ac)" ` +
+    `<path d="${responsePath(other, sampleRate)}" fill="none" stroke="#a2a7aa" stroke-dasharray="5 5"/>` +
+    `<path d="${responsePath(enabled ? active : [], sampleRate)}" fill="none" stroke="var(--ac)" ` +
     `stroke-width="3"/>${handles}</svg>`
   );
 }
@@ -3053,7 +3097,7 @@ function pointInChart(container, event) {
 
 return { MAX_GAIN_DB, xOfFrequency, frequencyAt, eqChartSvg, pointInChart };
 })();
-const module13 = (() => {
+const module14 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // CVR: the input EQ sits before the matrix. Everything fed by the same input gets the same EQ.
 
@@ -3106,17 +3150,17 @@ function bypassedInputs(group) {
 
 return { alsoAffectedChannels, bypassedInputs };
 })();
-const module11 = (() => {
+const module12 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Groups page: input EQ per group, and assignment of channels to groups.
 
 const { ampName, app, groups, post, showMessage } = module2;
 const { $, button, element, row, setClass, setText, spacer } = module3;
-const { eqChartSvg, frequencyAt, MAX_GAIN_DB, pointInChart, xOfFrequency } = module12;
-const { decibels, frequency, oneDecimal } = module5;
-const { alsoAffectedChannels, bypassedInputs } = module13;
-const { channelTitle, summarizeGroup } = module8;
-const { openDialog, recentlyTouched, slider, throttle, touch } = module4;
+const { eqChartSvg, frequencyAt, MAX_GAIN_DB, pointInChart, xOfFrequency } = module13;
+const { decibels, frequency, oneDecimal } = module6;
+const { alsoAffectedChannels, bypassedInputs } = module14;
+const { channelTitle, summarizeGroup } = module9;
+const { forgetTouch, openDialog, recentlyTouched, slider, throttle, touch } = module5;
 
 const BAND_COUNT = 4;
 const LOWEST_Q = 0.4;
@@ -3126,7 +3170,7 @@ const EQ_KEY = 'eq';
 let view = null;
 let selectedGroup = null;
 const selectedBands = {};
-/** Assignment being edited, not sent yet: { names, groupOf } */
+/** Changes of the assignment, not sent yet: { newNames, groupOf: { channel: group } } */
 let assignment = null;
 let assignmentOpen = false;
 let moreOpen = false;
@@ -3138,6 +3182,15 @@ const sendBand = throttle((band, change) => sendEq({ band, ...change }));
 
 function selectGroup(name) {
   selectedGroup = name;
+  forgetTouch(EQ_KEY);
+}
+
+/** The sliders must show the new band at once: plus and minus start from what they show. */
+function selectBand(band) {
+  if (band !== currentBand()) {
+    selectedBands[selectedGroup] = band;
+    forgetTouch(EQ_KEY);
+  }
 }
 
 function closeGroupsPage() {
@@ -3197,7 +3250,7 @@ function createChart(controls) {
       return;
     }
     const alreadySelected = Number(band) === currentBand();
-    selectedBands[selectedGroup] = Number(band);
+    selectBand(Number(band));
     // By touch the first tap only selects, so a swipe cannot move a band by accident
     if (event.pointerType === 'mouse' || alreadySelected) {
       draggedBand = Number(band);
@@ -3246,7 +3299,7 @@ function createMorePanel(copy, flat) {
 function createBandButtons() {
   return Array.from({ length: BAND_COUNT }, (_, band) =>
     button('', () => {
-      selectedBands[selectedGroup] = band;
+      selectBand(band);
       renderGroupsPage();
     }),
   );
@@ -3410,7 +3463,8 @@ function updateEqualizer(equalizer, group) {
   for (const { control } of Object.values(equalizer.controls)) {
     control.setDisabled(!app.unlocked);
   }
-  const data = { active, other, enabled: group.ein, selected: currentBand() };
+  const hasCvr = group.kanaele.some((key) => key.startsWith('CVR'));
+  const data = { active, other, enabled: group.ein, selected: currentBand(), hasCvr };
   const signature = JSON.stringify(data);
   if (equalizer.drawn !== signature) {
     equalizer.drawn = signature;
@@ -3420,14 +3474,12 @@ function updateEqualizer(equalizer, group) {
 
 // ---------- Assignment of channels ----------
 
-function startAssignment() {
-  const all = groups();
-  const names = Object.keys(all);
-  const groupOf = {};
-  for (const channel of app.state.amps.flatMap((amp) => amp.channels)) {
-    groupOf[channel.key] = names.find((name) => all[name].kanaele.includes(channel.key)) || '';
-  }
-  return { names, groupOf };
+const assignmentNames = () => [...new Set([...Object.keys(groups()), ...assignment.newNames])];
+
+/** Only what was changed here counts. Another device can change the groups meanwhile. */
+function assignedGroup(key) {
+  const current = Object.entries(groups()).find(([, group]) => group.kanaele.includes(key));
+  return assignment.groupOf[key] ?? current?.[0] ?? '';
 }
 
 function createAssignmentRow(amp, channel) {
@@ -3439,9 +3491,9 @@ function createAssignmentRow(amp, channel) {
   const select = element('select');
   select.append(
     new Option('keine Gruppe', ''),
-    ...assignment.names.map((name) => new Option(name, name)),
+    ...assignmentNames().map((name) => new Option(name, name)),
   );
-  select.value = assignment.groupOf[channel.key] ?? '';
+  select.value = assignedGroup(channel.key);
   select.onchange = () => (assignment.groupOf[channel.key] = select.value);
   label.append(select);
   return label;
@@ -3449,10 +3501,9 @@ function createAssignmentRow(amp, channel) {
 
 async function applyAssignment() {
   const newGroups = {};
-  for (const name of assignment.names) {
-    const channels = Object.keys(assignment.groupOf).filter(
-      (key) => assignment.groupOf[key] === name,
-    );
+  const keys = app.state.amps.flatMap((amp) => amp.channels.map((channel) => channel.key));
+  for (const name of assignmentNames()) {
+    const channels = keys.filter((key) => assignedGroup(key) === name);
     if (channels.length) {
       newGroups[name] = channels;
     }
@@ -3468,7 +3519,7 @@ async function applyAssignment() {
 }
 
 function createAssignment() {
-  assignment = assignment || startAssignment();
+  assignment = assignment || { newNames: [], groupOf: {} };
   const list = element('div');
   const drawList = () =>
     list.replaceChildren(
@@ -3481,8 +3532,8 @@ function createAssignment() {
   nameInput.setAttribute('aria-label', 'Name der neuen Gruppe');
   const addGroup = () => {
     const name = nameInput.value.trim();
-    if (name && !assignment.names.includes(name)) {
-      assignment.names.push(name);
+    if (name && !assignmentNames().includes(name)) {
+      assignment.newNames.push(name);
       nameInput.value = '';
       drawList();
     }
@@ -3538,7 +3589,8 @@ function renderGroupsPage() {
     selectedGroup = names[0];
   }
   const amps = app.state.amps.map((amp) => [amp.id, amp.name, amp.mess.kanalname]);
-  const signature = JSON.stringify([names, selectedGroup, amps]);
+  const members = names.map((name) => groups()[name].kanaele);
+  const signature = JSON.stringify([names, selectedGroup, amps, members]);
   if (view?.signature !== signature) {
     view = createPage(names, signature);
   }
@@ -3551,13 +3603,13 @@ function renderGroupsPage() {
 
 return { selectGroup, closeGroupsPage, renderGroupsPage };
 })();
-const module14 = (() => {
+const module15 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Program page: end of the event, network access, search, snapshots, library, recordings, log.
 
 const { ampName, app, post, showMessage, SITE } = module2;
 const { $, element, rebuildIfChanged, remember, setText } = module3;
-const { openDialog } = module4;
+const { openDialog } = module5;
 
 const MAX_LIBRARY_BYTES = 2.8e6;
 const MAX_LISTED_FILES = 30;
@@ -3691,9 +3743,15 @@ function clearComparison() {
 function renderSnapshots() {
   const names = app.state.regie.staende;
   const list = $('#snapshot-list');
-  rebuildIfChanged(list, names.join(), () =>
-    list.replaceChildren(...names.map((name) => new Option(name, name))),
-  );
+  const selected = list.value;
+  rebuildIfChanged(list, names.join('\n'), () => {
+    list.replaceChildren(...names.map((name) => new Option(name, name)));
+    if (names.includes(selected)) {
+      list.value = selected;
+    } else {
+      clearComparison();
+    }
+  });
   list.hidden = $('#compare-snapshot').hidden = !names.length;
 }
 
@@ -3707,8 +3765,9 @@ $('#save-snapshot').onclick = async () => {
 $('#snapshot-list').onchange = clearComparison;
 
 $('#compare-snapshot').onclick = async () => {
-  const result = await post('/stand/vergleich', { name: $('#snapshot-list').value });
-  if (result) {
+  const name = $('#snapshot-list').value;
+  const result = await post('/stand/vergleich', { name });
+  if (result && name === $('#snapshot-list').value) {
     const lines = result.zeilen.length ? result.zeilen : ['Kein Unterschied zu jetzt'];
     $('#snapshot-diff').replaceChildren(...lines.map((line) => element('li', '', line)));
     $('#load-snapshot').hidden = !result.zeilen.length;
@@ -3823,13 +3882,13 @@ const module0 = (() => {
 // Start of the user interface: navigation, header, lock and the regular poll.
 
 const { checkAccess } = module1;
-const { closeAmpPage, onOpenSetup, renderAmpPage } = module6;
+const { closeAmpPage, onOpenSetup, renderAmpPage } = module7;
 const { ampName, app, isTouchDevice, post, setUnlocked, showMessage, SITE } = module2;
 const { $, element, rebuildIfChanged, setClass, setText } = module3;
-const { closeGroupsPage, renderGroupsPage, selectGroup } = module11;
-const { ampStatusClass, onOpenEqualizer, renderGroupSheet, renderOverview } = module8;
-const { loadRecordings, renderProgramPage } = module14;
-const { evaluateAmp } = module10;
+const { closeGroupsPage, renderGroupsPage, selectGroup } = module12;
+const { ampStatusClass, onOpenEqualizer, renderGroupSheet, renderOverview } = module9;
+const { loadRecordings, renderProgramPage } = module15;
+const { evaluateAmp } = module11;
 
 const AUTO_LOCK_MS = 2 * 60 * 1000;
 const LOCKED_MESSAGE_MS = 2500;
@@ -4137,7 +4196,7 @@ pollForever();
 
 return { currentPage };
 })();
-const module15 = (() => {
+const module16 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Feedback form of the public demo page. web/build.py adds it to the bundle of the console.
 

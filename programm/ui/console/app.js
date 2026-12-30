@@ -2,6 +2,7 @@
 // State shared by all pages, and the connection to the program.
 
 import { $, recall, remember } from '../shared/dom.js';
+import { askPatiently } from '../shared/requests.js';
 
 // Set by the public demo page (web/), empty in the real program.
 export const SITE = window.AMP_SITE || {};
@@ -102,7 +103,11 @@ export async function runJob(path, data) {
   }
   for (;;) {
     await new Promise((resolve) => setTimeout(resolve, JOB_POLL_MS));
-    const job = await (await fetch('/auftrag')).json();
+    const job = await askPatiently('/auftrag').catch(() => null);
+    if (!job) {
+      showMessage('Das Programm antwortet nicht. Der Auftrag läuft vielleicht noch.');
+      return null;
+    }
     if (job.nr !== started.nr) {
       return null;
     }

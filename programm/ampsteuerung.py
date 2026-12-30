@@ -28,7 +28,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ampcontrol.server.app import start  # noqa: E402  needs the path above
 
-VERSION = "3.2"
+VERSION = "3.3"
 
 _running_apps = []
 

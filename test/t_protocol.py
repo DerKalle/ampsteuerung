@@ -7,6 +7,8 @@ packet is checked: only what is needed may ever be sent to an amplifier.
 
 import contextlib
 import copy
+import json
+import os
 import struct
 import tempfile
 from unittest import mock
@@ -18,7 +20,8 @@ from virtual_network import VirtualNetwork
 
 from ampcontrol.control.controller import Controller
 from ampcontrol.errors import UserError
-from ampcontrol.protocol.backups import AutomaticBackups
+from ampcontrol.formats.files import open_file
+from ampcontrol.protocol.backups import AutomaticBackups, back_up_amp, restore_amp
 from ampcontrol.protocol.cvr.connection import CvrConnection
 from ampcontrol.protocol.cvr.device import CvrDevice
 from ampcontrol.protocol.cvr.observer import ObservedCvr, observe_cvrs
@@ -32,6 +35,7 @@ from ampcontrol.protocol.ipd.observer import (
     ObservedIpd,
 )
 from ampcontrol.protocol.observed_amp import CHANGES_PRESET, UNKNOWN
+from ampcontrol.server import amp_actions
 
 CVR_IP = "10.0.0.1"
 OTHER_CVR_IP = "10.0.0.2"
@@ -166,21 +170,74 @@ def test_forbidden_packets():
 # ---------- Jobs ----------
 
 
+def read_backup(name):
+    with open(os.path.join(AutomaticBackups.folder, name), "rb") as file:
+        return open_file(name, file.read())["preset"]
+
+
+def check_mutes_while_writing(device, preset, output_is_open):
+    """A half written preset must never be heard."""
+    device.send_preset(preset, mute="preset")
+    opened = []
+
+    def watch(text, _progress=0):
+        if text.startswith("Schreiben"):
+            opened.append(any(output_is_open()))
+
+    other = copy.deepcopy(preset)
+    for channel in other["kanaele"]:
+        channel["delay"] += 1
+    device.report = watch
+    device.send_preset(other, mute="vorher")
+    device.report = lambda *_: None
+    check("muted while writing", opened and not any(opened), opened)
+    check("open again afterwards", all(output_is_open()))
+
+
+def test_whole_amp():
+    """Without packet loss: a lost command to save is reported, not repeated."""
+    cvr, ipd = CvrSimulator(cvr_settings(), 0), IpdSimulator(ipd_settings(), 0)
+    with scene("back up and restore a whole amplifier", {CVR_IP: cvr}, {IPD_IP: ipd}):
+        for device in (CvrDevice(CVR_IP), IpdDevice(IPD_IP)):
+            preset = edited(device.read_preset())
+            device.save_slot(preset, 9, "Ten")
+            check_whole_amp(device, preset)
+            device.close()
+
+
+def check_whole_amp(device, preset):
+    name = back_up_amp(device, folder=AutomaticBackups.folder)["datei"]
+    with open(os.path.join(AutomaticBackups.folder, name), encoding="utf-8") as file:
+        backup = json.load(file)
+    other = copy.deepcopy(preset)
+    other["kanaele"][0]["delay"] = 9.0
+    device.save_slot(other, 9, "X", replaced_name="Ten")
+    result = restore_amp(device, backup=backup, slots=[9])
+    check("slot restored", result == {"gut": [9], "fehler": []}, result)
+    is_back = device.read_slot_names()[8] == "Ten"
+    loaded = comparable(device.load_slot(9, mute="stumm"))
+    check("with its name and content", is_back and loaded == comparable(preset))
+
+
 def check_jobs(device_type, ip, simulator, output_is_open):
     """output_is_open() -> for each output whether it is open in the simulator."""
     device = device_type(ip)
     preset = edited(device.read_preset())
     for channel in preset["kanaele"]:
         channel["offen"] = True
+    before = comparable(device.read_preset())
     result = device.send_preset(preset, mute="stumm")
     check("sent and read back", result["geschrieben"] > 0, result)
+    check("the state before is stored", comparable(read_backup(result["sicherung"])) == before)
     check("muted afterwards", not any(output_is_open()), output_is_open())
     device.save_slot(preset, 9, "Nine")
     check("saved", device.read_slot_names()[8] == "Nine")
     check("muted after saving", not any(output_is_open()), output_is_open())
     occupied = raises(lambda: device.save_slot(preset, 9, "Ten"), "belegt")
     check("an occupied slot is not overwritten", occupied)
-    device.save_slot(preset, 9, "Ten", replaced_name="Nine")
+    result = device.save_slot(preset, 9, "Ten", replaced_name="Nine")
+    stored = read_backup(result["alt"])
+    check("the replaced slot is stored", comparable(stored) == comparable(preset))
     check("but if the user agreed", device.read_slot_names()[8] == "Ten")
     loaded = device.load_slot(9, mute="stumm")
     check("loaded like saved", comparable(loaded) == comparable(preset))
@@ -190,6 +247,7 @@ def check_jobs(device_type, ip, simulator, output_is_open):
     check("standby", device.switch_power(turn_on=False) == {"an": False} and simulator.is_standby)
     check("on again", device.switch_power(turn_on=True) == {"an": True})
     check("and muted", not any(output_is_open()), output_is_open())
+    check_mutes_while_writing(device, preset, output_is_open)
     device.change_device(name="Rack 3")
     check("new name", device.change_device()["name"] == "Rack 3")
     device.close()
@@ -257,6 +315,9 @@ def test_cvr_values():
         run_cvrs(network, [amp], 5)
         check("a change by hand is not overwritten", read_volume(simulator) == -12.5)
         check("but shown", amp.wanted["gain/0"] == -12.5 and amp.describe()["fremd"])
+        controller.set_value(CVR_ID, "gain/1", 9)
+        run_cvrs(network, [amp], 5)
+        check("never above 0 dB", read_volume(simulator, 1) == 0, read_volume(simulator, 1))
         controller.set_keeps_own_values(True)
         struct.pack_into("<f", simulator.settings, CVR_VOLUME, 0.0)
         run_cvrs(network, [amp], 5)
@@ -278,6 +339,28 @@ def test_other_preset():
         run_cvrs(network, [amp], 10)
         check("nothing is sent by itself", bytes(simulator.settings) == loaded)
         check("the group EQ is offered again", amp.needs_group_eq and not amp.wanted, amp.wanted)
+
+
+def test_group_level_at_the_limits():
+    simulator = CvrSimulator(cvr_settings(), 0)
+    struct.pack_into("<f", simulator.settings, CVR_VOLUME, 6.0)
+    struct.pack_into("<f", simulator.settings, CVR_VOLUME + CVR_BLOCK_SIZE, -30.0)
+    with scene("CVR: group level at the limits", {CVR_IP: simulator}) as network:
+        amp = ObservedCvr(CVR_IP)
+        controller = with_controller(amp)
+        run_cvrs(network, [amp], 3)
+
+        def level_after(gain):
+            controller.set_group_gain("Alle", gain)
+            run_cvrs(network, [amp], 3)
+            return [round(read_volume(simulator, channel), 1) for channel in (0, 1)]
+
+        check("a preset above 0 dB does not drop", level_after(-1) == [5, -31])
+        check("and gets back", level_after(0) == [6, -30])
+        check("but not louder", raises(lambda: level_after(1), "am Anschlag"))
+        check("lowest level", level_after(-55) == [-49, -80])
+        check("one step up is possible", level_after(-54) == [-48, -80])
+        check("the balance comes back", level_after(0) == [6, -30])
 
 
 def test_missing_cvr_keeps_its_name():
@@ -356,6 +439,154 @@ def test_borrowed_amp():
         check("old wishes never open an output", not any(cvr_outputs(simulator)))
 
 
+# ---------- "All muted" during a job ----------
+
+
+class OneAmp:
+    """What the actions of the setup need of server/rig.py."""
+
+    def __init__(self, amp):
+        self._amp = amp
+        self.controller = with_controller(amp)
+        # The simulation has no second thread that could release the amplifier
+        amp.released = mock.Mock(wait=lambda _: True)
+
+    def find(self, _type, _ip):
+        return self._amp
+
+    def set_name(self, amp, name):
+        amp.name = name
+
+    def remember_sent_preset(self, amp, name):
+        """Only for the display."""
+
+    def forget_sent_preset(self, amp):
+        """Only for the display."""
+
+    def sent_preset_name(self, _amp):
+        return ""
+
+
+def observe(network, amp, seconds):
+    if amp.amp_type == "IPD":
+        run_ipd(network, amp, seconds)
+    else:
+        run_cvrs(network, [amp], seconds)
+
+
+def create_open_amp(amp_type):
+    """(simulator, observed amplifier, arguments for scene(), function: which outputs are open)"""
+    if amp_type == "CVR":
+        simulator = CvrSimulator(cvr_settings(), 0)
+        for channel in range(4):
+            simulator.settings[CVR_OPEN + CVR_BLOCK_SIZE * channel] = 1
+        scene_arguments = {"cvrs": {CVR_IP: simulator}}
+        return simulator, ObservedCvr(CVR_IP), scene_arguments, lambda: cvr_outputs(simulator)
+    simulator = IpdSimulator(ipd_settings(), 0)
+    for address in IPD_MUTES:
+        simulator.settings[address] = b"\0"
+    scene_arguments = {"ipds": {IPD_IP: simulator}}
+    return simulator, ObservedIpd(IPD_IP), scene_arguments, lambda: ipd_outputs(simulator)
+
+
+def run_action(rig, amp, action, **parameters):
+    """Returns the German fault text or ''."""
+    try:
+        amp_actions.run(rig, (amp.amp_type, amp.ip), action, lambda *_: None, **parameters)
+    except UserError as error:
+        return str(error)
+    return ""
+
+
+def list_actions(preset):
+    return (
+        ("send, mutes as before", "send", {"preset": preset, "mute": "vorher"}),
+        ("send, mutes of the preset", "send", {"preset": preset, "mute": "preset"}),
+        ("load", "load", {"slot": 9, "mute": "vorher"}),
+        ("save", "save", {"preset": preset, "slot": 9, "name": "Nine", "replaced_name": "Nine"}),
+    )
+
+
+def open_all(network, amp, preset):
+    device = CvrDevice(CVR_IP) if amp.amp_type == "CVR" else IpdDevice(IPD_IP)
+    device.save_slot(preset, 9, "Nine", replaced_name="Nine")
+    device.send_preset(preset, mute="preset")
+    device.close()
+    with amp.borrow(CHANGES_PRESET):
+        """Forget all old wishes."""
+    observe(network, amp, 6)
+
+
+def test_mute_all_during_job(amp_type):
+    _, amp, scene_arguments, outputs = create_open_amp(amp_type)
+    with scene(f"{amp_type}: all muted during a job", **scene_arguments) as network:
+        rig = OneAmp(amp)
+        observe(network, amp, 6)
+        device = CvrDevice(CVR_IP) if amp_type == "CVR" else IpdDevice(IPD_IP)
+        preset = device.read_preset()
+        device.close()
+        for title, action, parameters in list_actions(preset):
+            for delay in (0.05, 0.4, 2, 6):
+                open_all(network, amp, preset)
+                was_open = all(outputs())
+                network.at(network.now - 1_000_000 + delay, rig.controller.mute_all)
+                run_action(rig, amp, action, **parameters)
+                observe(network, amp, 10)
+                is_muted = was_open and not any(outputs())
+                check(f"{title}: stays muted after {delay} s", is_muted, (was_open, outputs()))
+
+
+def test_mute_all_while_switching_on(amp_type):
+    simulator, amp, scene_arguments, outputs = create_open_amp(amp_type)
+    with scene(f"{amp_type}: all muted while switching on", **scene_arguments) as network:
+        rig = OneAmp(amp)
+        observe(network, amp, 6)
+        run_action(rig, amp, "power", turn_on=False)
+        observe(network, amp, 6)
+        run_action(rig, amp, "power", turn_on=True)
+        observe(network, amp, 6)
+        check("normally open as before", all(outputs()), outputs())
+        run_action(rig, amp, "power", turn_on=False)
+        observe(network, amp, 6)
+        network.at(network.now - 1_000_000 + 1, rig.controller.mute_all)
+        run_action(rig, amp, "power", turn_on=True)
+        observe(network, amp, 40)
+        check("stays muted", not simulator.is_standby and not any(outputs()), outputs())
+
+
+def test_mute_all_before_standby():
+    for is_cancelled in (False, True):
+        simulator, amp, scene_arguments, outputs = create_open_amp("IPD")
+        with scene("IPD: all muted while standby is prepared", **scene_arguments) as network:
+            controller = with_controller(amp)
+            run_ipd(network, amp, 6)
+            amp.command = STANDBY_COMMAND
+            network.at(network.now - 1_000_000 + 5, controller.mute_all)
+            if is_cancelled:
+                cancel = lambda amp=amp: setattr(amp, "command", POWER_ON_COMMAND)  # noqa: E731
+                network.at(network.now - 1_000_000 + 8, cancel)
+            run_ipd(network, amp, 40)
+            check("standby or cancelled", simulator.is_standby != is_cancelled)
+            amp.command = POWER_ON_COMMAND
+            run_ipd(network, amp, 60)
+            check("stays muted", not simulator.is_standby and not any(outputs()), outputs())
+
+
+def test_muted_after_failed_save():
+    """The slot stores the mutes, so the outputs are open for a moment. Never after a fault."""
+    for amp_type, device_type in (("CVR", CvrDevice), ("IPD", IpdDevice)):
+        _, amp, scene_arguments, outputs = create_open_amp(amp_type)
+        with scene(f"{amp_type}: saving fails", **scene_arguments):
+            device = device_type(amp.ip)
+            preset = device.read_preset()
+            names = device.read_slot_names()
+            answers = [names, UserError("no names")]
+            with mock.patch.object(device, "read_slot_names", side_effect=answers):
+                has_failed = raises(lambda d=device, p=preset: d.save_slot(p, 9, "X"), "no names")
+            check("muted", has_failed and not any(outputs()), outputs())
+            device.close()
+
+
 def main():
     with tempfile.TemporaryDirectory() as folder:
         AutomaticBackups.folder = folder
@@ -363,16 +594,23 @@ def main():
             test_forbidden_packets,
             test_cvr_jobs,
             test_ipd_jobs,
+            test_whole_amp,
             test_locked_ipd,
             test_missing_amps,
             test_cvr_values,
             test_other_preset,
+            test_group_level_at_the_limits,
             test_missing_cvr_keeps_its_name,
             test_ipd_values,
             test_ipd_standby,
             test_borrowed_amp,
+            test_mute_all_before_standby,
+            test_muted_after_failed_save,
         ):
             test()
+        for amp_type in ("CVR", "IPD"):
+            test_mute_all_during_job(amp_type)
+            test_mute_all_while_switching_on(amp_type)
     finish()
 
 

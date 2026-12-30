@@ -1157,11 +1157,17 @@ function changeGroupLevel(group, change) {
   Object.assign(group, change);
 }
 
+/** Who switches a channel after "all muted" decides about it, so "open again" skips it. */
+function forgetOpened(id, key) {
+  const remaining = (rig.mutedByAll || []).filter((entry) => entry !== `${id}|${key}`);
+  rig.mutedByAll = remaining.length ? remaining : null;
+}
+
 function muteGroup(group, name, isMuted) {
   for (const { amp, index } of reachableChannels(group)) {
     amp.ist['mute/' + index] = isMuted ? 1 : 0;
+    forgetOpened(amp.id, 'mute/' + index);
   }
-  rig.mutedByAll = null;
   log(`${name}: ${isMuted ? 'stumm' : 'offen'}`);
 }
 
@@ -1228,10 +1234,7 @@ function replaceGroups(channelsByName) {
 function setValue({ amp: id, p: key, wert: value }) {
   const amp = findAmp(id);
   amp.ist[key] = value;
-  if (rig.mutedByAll) {
-    const remaining = rig.mutedByAll.filter((entry) => entry !== `${id}|${key}`);
-    rig.mutedByAll = remaining.length ? remaining : null;
-  }
+  forgetOpened(id, key);
   const [kind, index] = key.split('/');
   log(`${amp.name} ${kind === 'mute' ? 'Mute' : 'Pegel'} ${Number(index) + 1} = ${value}`);
 }
@@ -1346,7 +1349,7 @@ const { updateReadings } = module6;
 const { copy, findAmp, isCvr, readState, redoCount, rig, undoCount } = module7;
 const { createPreset, readBypassedBands, TEMPLATES } = module8;
 
-const VERSION = '3.2';
+const VERSION = '3.3';
 /** Requests to the real web server. */
 const REAL_REQUESTS = /^(feedback\.php|index\.html|https?:)/;
 const DIFFERENT_STATE = 'Pegel, Mute oder EQ weichen vom gemerkten Stand ab';

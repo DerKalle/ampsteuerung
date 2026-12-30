@@ -1,5 +1,22 @@
 # Änderungen
 
+## 3.3 (30.12.2026)
+**Wichtig für die Sicherheit, bitte aktualisieren.**
+- „Alles stumm“ und Gruppen-Mute gelten jetzt auch, während das Setup gerade überträgt, lädt, speichert oder einschaltet und während ein IPD in den Standby geht. Bisher konnte der Amp danach wieder aufgehen.
+- Speichern auf einen Platz: Geht dabei etwas schief, sind die Ausgänge danach stumm statt offen.
+- Gruppen-EQ: Wer schnell das Band wechselt und „+“ oder „−“ drückt, verstellt nicht mehr das neue Band mit dem Wert des alten.
+- Setup, Live: „Rückgängig“ öffnet keine Ausgänge mehr, die inzwischen jemand stummgeschaltet hat.
+- Gruppen: Beim Verteilen der Kanäle bleibt erhalten, was ein anderes Gerät inzwischen geändert hat.
+- Umrechnen IPD → CVR: Eingangspegel und Aufholverstärkung zählen mit, vorher konnte die CVR viel zu laut oder zu leise sein.
+- Gruppenpegel bleibt nicht mehr am untersten Anschlag hängen, und Presets über 0 dB fallen beim ersten Verstellen nicht mehr ab.
+- Setup: Verknüpfte Kanäle bekommen Trim, Pegel und Mute nur noch gemeinsam, wenn sie vorher gleich waren.
+- EQ-Punkte springen beim Anfassen nicht mehr, auch nicht bei mehr als 18 dB.
+- „Unterschiede zeigen“ zählt Mutes nur mit, wenn sie sich wirklich ändern.
+- Kurze WLAN-Aussetzer brechen die Anzeige eines laufenden Auftrags nicht mehr ab.
+- Falsches Passwort: Warten muss nur das Gerät, das sich vertippt hat. Fremde Webseiten können das Programm nicht mehr über Umwege ansprechen.
+- Linux: Das Update verlangt, dass das Programm vorher beendet ist.
+- Kleinere Fehler in Anzeige, Verlauf und EQ-Kurve des IPD behoben. Danke an REVIEW für die gründliche Prüfung.
+
 ## 3.2 (29.12.2026)
 - Programmcode komplett neu geordnet: kleine Module, englische Namen und Kommentare. Aussehen und Bedienung bleiben gleich, Gruppen, Einstellungen und Presets gelten weiter.
 - Live im Setup: Änderungen mit Pfeiltasten und Mausrad gehen sofort in den Amp, vorher erst mit der nächsten anderen Änderung.

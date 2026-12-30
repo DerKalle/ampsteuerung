@@ -25,6 +25,7 @@ _IPD_MAX_PEAK_DBV = 36.82
 _IPD_MAX_RMS_DBV = 39.78
 _CVR_MAX_DELAY_MS = 20
 _CVR_GAIN = 33.0
+_CVR_MAX_TRIM = 18
 _RELEASE_PRODUCT = 16000
 """Decay in ms times release in dB/s, so that both limiters recover equally fast."""
 _DEFAULT_LOWEST_HZ = 30.0
@@ -237,8 +238,16 @@ def _convert_level(channel, target):
     if "gain" not in channel:
         return {}, []
     if target == "CVR":
-        trim = min(18, ipd.FIXED_GAIN + channel["gain"] - _CVR_GAIN)
-        return {"gain": _CVR_GAIN, "trim": round(trim, 1)}, []
+        # The CVR has no input level and no make-up gain, so they go into the trim
+        input_gain = channel.get("ein", {}).get("gain", 0)
+        total = (
+            ipd.FIXED_GAIN + channel["gain"] + input_gain + channel["schutz"].get("komp_gain", 0)
+        )
+        wanted = total - _CVR_GAIN
+        trim = round(clamp(wanted, -80, _CVR_MAX_TRIM), 1)
+        is_limited = abs(wanted - trim) > 0.05
+        notes = [f"Trim {wanted:+.1f} dB geht auf der CVR nicht"] if is_limited else []
+        return {"gain": _CVR_GAIN, "trim": trim}, notes
     if "trim" not in channel:
         return {}, []
     total = channel["gain"] + channel["trim"] + channel.get("volume", 0)
@@ -265,6 +274,17 @@ def _limit_delay(channel):
     return [note]
 
 
+def _describe_lost_input(channel):
+    """The input of a channel does not come along, only its level does."""
+    input_ = channel.get("ein", {})
+    notes = []
+    if input_.get("offen") is False:
+        notes.append("Der Eingang war stumm, deshalb ist jetzt der Ausgang stumm")
+    if input_.get("delay"):
+        notes.append(f"Eingangs-Delay {input_['delay']:g} ms kommt nicht mit")
+    return notes
+
+
 def convert_channel(channel, source, target):
     """Convert a channel without its input."""
     high_pass = channel["hp"]
@@ -287,7 +307,7 @@ def convert_channel(channel, source, target):
         notes += _remove_bypass(result)
     level, level_notes = _convert_level(channel, target)
     result.update(level)
-    notes += level_notes
+    notes += level_notes + _describe_lost_input(channel)
     if target == "CVR":
         notes += _limit_delay(result)
     return result, notes

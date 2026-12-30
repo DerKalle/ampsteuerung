@@ -32,6 +32,17 @@ fi
 python3 -c 'import sys; sys.exit(sys.version_info < (3, 8))' 2> /dev/null ||
   fail "Python 3.8 oder neuer fehlt. Bitte über die Paketverwaltung installieren (python3)."
 
+is_running() {
+  python3 - << 'END' 2> /dev/null
+import json, urllib.request
+answer = urllib.request.urlopen("http://127.0.0.1:8770/wer", timeout=2)
+assert json.load(answer)["programm"] == "Ampsteuerung"
+END
+}
+
+# Otherwise the new pages would talk to the old program
+is_running && fail "Ampsteuerung läuft noch. Bitte erst beenden (Seite „Programm“)."
+
 mkdir -p "$FOLDER" "$(dirname "$MENU_ENTRY")" "$(dirname "$COMMAND")" || exit 1
 remove_program # Parts of older versions that do not exist any more
 tail -n +__FIRST_LINE__ "$0" | tar xz -C "$FOLDER" ||

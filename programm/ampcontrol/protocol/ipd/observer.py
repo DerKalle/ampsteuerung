@@ -123,6 +123,11 @@ class ObservedIpd(ObservedAmp):
     def _require_reading(self):
         self._is_set_up = False
 
+    def _note_power_on(self):
+        """The setup switched it on. It can still open its outputs, so they are checked again."""
+        self.power_on_time = time.perf_counter()
+        self._has_restored_mutes = True
+
     def _forget_preset(self):
         self._known_preset = None
 
@@ -358,6 +363,7 @@ class ObservedIpd(ObservedAmp):
         if self.is_standby:
             return
         with self.lock:
+            self.mute_watch.start()
             mutes_before = {name: self.wanted_or_current(name) for name in _MUTES}
             for name in _MUTES:
                 self.initial.setdefault(name, self.current[name])
@@ -388,7 +394,8 @@ class ObservedIpd(ObservedAmp):
             return "Ausgang ist nicht mehr stumm"
         if self.command or not self._are_mutes_wanted():
             return _CANCELLED
-        self.mutes_before_standby = dict(mutes_before)
+        with self.lock:
+            self.mutes_before_standby = self.mute_watch.apply(mutes_before)
         self._switch_to_standby()
         return "" if self.is_standby else "der IPD ist nicht in Standby gegangen"
 
@@ -433,9 +440,10 @@ class ObservedIpd(ObservedAmp):
         with self.lock:
             if reason:
                 self.mutes_before_standby = {}
-                for name in _MUTES:
+                for name, value in self.mute_watch.apply(mutes_before).items():
                     if self.wanted.get(name) == 1:  # Otherwise changed by hand meanwhile
-                        self.send_again(name, mutes_before[name])
+                        self.send_again(name, value)
+            self.mute_watch.stop()
             self.standby_ready_time = None
         self.standby_fault = ""
         if reason and reason != _CANCELLED:

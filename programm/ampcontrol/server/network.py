@@ -7,7 +7,8 @@ import socket
 import threading
 
 from ..errors import UserError
-from .paths import DATA, read_json, write_json
+from ..storage import write_json
+from .paths import DATA, read_json
 
 # Connecting a UDP socket sends nothing but shows the own address in that direction
 _PROBE_ADDRESSES = ("10.255.255.255", "192.168.255.255", "169.254.255.255")

@@ -12,6 +12,8 @@ const PEAK_HOLD_MS = 1500;
 const lastTouched = {};
 
 export const touch = (key) => (lastTouched[key] = performance.now());
+/** The control shows something else now, for example another band. */
+export const forgetTouch = (key) => delete lastTouched[key];
 export const recentlyTouched = (key) =>
   performance.now() - (lastTouched[key] ?? -Infinity) < HOLD_AFTER_TOUCH_MS;
 

@@ -56,21 +56,23 @@ def parse_address(request):
 
 def _remember_mutes(amp):
     """Before standby: the mutes that shall come back afterwards."""
-    amp.mutes_before_job = {
-        name: amp.wanted.get(name, value)
-        for name, value in amp.current.items()
-        if name.startswith("mute") and value is not None
-    }
-
-
-def _open_as_before(amp, mutes):
-    """After power-on. The observation sends these values and reads them back."""
-    opened = [name for name, is_muted in mutes.items() if not is_muted]
     with amp.lock:
-        for name in opened:
-            amp.send_again(name, 0)
-        amp.mutes_before_job = None
-    return open_channels(mutes)
+        amp.mutes_before_job = {
+            name: amp.wanted.get(name, value)
+            for name, value in amp.current.items()
+            if name.startswith("mute") and value is not None
+        }
+
+
+def _switch_on(amp, borrowed, work):
+    """The outputs come back as before standby. The observation sends and checks the mutes."""
+    mutes = dict(amp.mutes_to_restore())
+    result = work()
+    borrowed.mutes_afterwards = mutes
+    borrowed.was_switched_on = True
+    amp.mutes_before_job = None
+    result["auf"] = open_channels(borrowed.allowed_mutes())
+    return result
 
 
 def _update_names(rig, amp, action, parameters, result):
@@ -84,9 +86,11 @@ def _update_names(rig, amp, action, parameters, result):
         result["name"] = rig.sent_preset_name(amp)
 
 
-def _work_at(address, work, report, parameters):
+def _work_at(address, work, report, parameters, borrowed=None):
     amp_type, ip = address
     device = _DEVICES[amp_type](ip, report)
+    if borrowed:
+        device.muted_channels = borrowed.muted_channels
     try:
         if callable(work):
             return work(device, **parameters)
@@ -106,17 +110,18 @@ def run(rig, address, action, report, **parameters):
     amp = rig.find(*address)
     if not amp:
         return _work_at(address, work, report, parameters)
-    mutes = dict(amp.mutes_to_restore()) if turns_on else None
     if turns_on is False and not amp.is_standby:
         _remember_mutes(amp)
     try:
-        with amp.borrow(effect):
-            result = _work_at(address, work, report, parameters)
+        with amp.borrow(effect) as borrowed:
+
+            def do_work():
+                return _work_at(address, work, report, parameters, borrowed)
+
+            result = _switch_on(amp, borrowed, do_work) if turns_on else do_work()
             _update_names(rig, amp, action, parameters, result)
     except RuntimeError as error:
         raise UserError(str(error)) from error
-    if mutes is not None:
-        result["auf"] = _open_as_before(amp, mutes)
     if effect != CHANGES_NOTHING:
         rig.controller.log(f"{amp.display_name()}: {describe(parameters, result)}")
     return result

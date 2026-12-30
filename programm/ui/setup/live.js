@@ -99,12 +99,16 @@ async function adoptAmpState(live) {
   if (editor.live !== live) {
     return;
   }
+  const hasUnsentChanges = JSON.stringify(editor.preset.kanaele) !== live.sentState;
   live.revision = answer.nr;
   live.sentState = JSON.stringify(answer.doc.kanaele);
   if (answer.preset !== live.presetName) {
     showLive(answer);
     showMessage('Am Amp wurde ein anderes Preset geladen', true);
     return;
+  }
+  if (hasUnsentChanges) {
+    recordUndoStep(); // „Rückgängig“ brings them back
   }
   editor.preset.kanaele = copy(answer.doc.kanaele);
   editor.showOriginal = false;

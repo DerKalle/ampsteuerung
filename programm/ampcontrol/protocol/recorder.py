@@ -94,11 +94,19 @@ def record(get_amps, controller, folder, stop_event):
             return
     path = os.path.join(folder, time.strftime("messwerte_%y%m%d_%H%M%S.csv"))
     watchers = {}
+    has_failed = False
     with open(path, "w", encoding="utf-8") as file:
         file.write(_HEADER)
         while not stop_event.wait(1.0):
             controller.write_log()
-            for amp in get_amps():
-                if not amp.is_borrowed:
-                    _record_amp(amp, controller, watchers, file)
-            file.flush()
+            try:
+                for amp in get_amps():
+                    if not amp.is_borrowed:
+                        _record_amp(amp, controller, watchers, file)
+                file.flush()
+            except OSError as error:  # Mostly a full disk. Watching the amplifiers must go on
+                if not has_failed:
+                    controller.log(f"Aufzeichnung gestört: {error}")
+                has_failed = True
+            else:
+                has_failed = False

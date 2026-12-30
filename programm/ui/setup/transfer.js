@@ -4,7 +4,7 @@
 import { $ } from '../shared/dom.js';
 import { ampChoices, amps } from './amps.js';
 import { channelLabel, findDifferences } from './differences.js';
-import { editor } from './editor.js';
+import { copy, editor } from './editor.js';
 import { differenceList } from './header.js';
 import { fetchLibrary } from './library-data.js';
 import { post, runJob } from './server.js';
@@ -159,10 +159,21 @@ class TransferDialog {
     }
   }
 
+  /** The preset with the mutes that the chosen option leaves behind. */
+  expectedResult(before) {
+    const after = copy(editor.preset);
+    if (!this.toSlot && this.mute !== 'preset') {
+      after.kanaele.forEach((channel, i) => {
+        channel.offen = this.mute === 'vorher' && before.kanaele[i].offen;
+      });
+    }
+    return after;
+  }
+
   async showDifferences() {
     const answer = await runJob('/amp/lesen', this.address(), this.progress.update);
     this.progress.hide();
-    const differences = findDifferences(answer.preset, editor.preset);
+    const differences = findDifferences(answer.preset, this.expectedResult(answer.preset));
     const summary = differences.length
       ? `${differences.length} Werte ändern sich (Amp → Preset)`
       : 'Im Amp steht schon genau dieses Preset';

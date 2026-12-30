@@ -9,7 +9,8 @@ import contextlib
 import threading
 import time
 
-from ..control.groups import EQ_BANDS
+from ..limits import GROUP_EQ_BANDS
+from .mute_watch import MuteWatch, is_mute, mute_name
 from .statistics import Statistics
 
 UNKNOWN = "?"
@@ -42,6 +43,23 @@ def channel_number(name):
 def open_channels(mutes):
     """mutes: {"mute/0": 0 or 1}"""
     return sorted(channel_number(name) for name, is_muted in mutes.items() if not is_muted)
+
+
+class BorrowedAmp:
+    """What a job of the setup has to know, and what shall happen after it."""
+
+    def __init__(self, mute_watch):
+        self._mute_watch = mute_watch
+        self.was_switched_on = False
+        self.mutes_afterwards = {}
+        """{name: mute}. Outputs that somebody muted during the job stay muted."""
+
+    def muted_channels(self):
+        """Indices of the outputs that somebody muted during the job."""
+        return self._mute_watch.muted_channels()
+
+    def allowed_mutes(self):
+        return self._mute_watch.apply(self.mutes_afterwards)
 
 
 class ObservedAmp:
@@ -100,6 +118,7 @@ class ObservedAmp:
         self.mutes_before_standby = {}  # Switched by the observer
         self.mutes_before_job = None  # Switched by a job of the setup
         self.has_stored_mutes = False
+        self.mute_watch = MuteWatch()
 
     # ---------- Descriptions ----------
 
@@ -146,17 +165,21 @@ class ObservedAmp:
     def set_wanted(self, name, value):
         """Returns a German fault text or None."""
         value_range = self.RANGES.get(value_kind(name))
-        if value_range is None or name not in self.current:
+        if value_range is None or not (name in self.current or self._is_early_mute(name, value)):
             return "unbekannter Wert " + name
         value = float(value)
         if value != value:
             return "keine Zahl"
         low, high, digits = value_range
         if value != self.initial.get(name):  # The initial value goes back without rounding
+            if value_kind(name) == "gain":
+                high = self.highest_level(name)
             value = round(min(high, max(low, value)), digits)
         with self.lock:
-            self.initial.setdefault(name, self.current[name])
+            if name in self.current:
+                self.initial.setdefault(name, self.current[name])
             self.wanted[name] = value
+            self.mute_watch.note(name, value)
             self.mutes_before_standby.pop(name, None)
             if self.mutes_before_job:
                 self.mutes_before_job.pop(name, None)
@@ -164,6 +187,19 @@ class ObservedAmp:
             self._attempts[name] = 0
             self._faults[name] = ""
         return None
+
+    def highest_level(self, name):
+        """A preset can be louder than the program offers. It must not drop at the first touch."""
+        original = self.initial.get(name, self.current.get(name))
+        high = self.RANGES["gain"][1]
+        return high if original is None else max(high, original)
+
+    def _is_early_mute(self, name, value):
+        """Right after a job the settings are not read yet, but muting must work at any time."""
+        return bool(self.last_seen and value) and name in self.mute_names()
+
+    def mute_names(self):
+        return [mute_name(channel) for channel in range(self.channel_count)]
 
     def send_again(self, name, value):
         """Want a value and forget that it was confirmed or failed before."""
@@ -231,11 +267,11 @@ class ObservedAmp:
     def set_free_bands(self, free_bands):
         """free_bands: {input: [bands]}. The group EQ uses the first four of each input."""
         with self.lock:
-            self.band_map = {place: bands[:EQ_BANDS] for place, bands in free_bands.items()}
+            self.band_map = {place: bands[:GROUP_EQ_BANDS] for place, bands in free_bands.items()}
             self.band_hints = [
                 f"Eingang {place + 1}: nur {len(bands)} freie EQ-Bänder, Gruppen-EQ unvollständig"
                 for place, bands in free_bands.items()
-                if len(bands) < EQ_BANDS
+                if len(bands) < GROUP_EQ_BANDS
             ]
 
     def was_only_renamed(self, current):
@@ -260,6 +296,12 @@ class ObservedAmp:
                 for name in names
                 if name.startswith("mute") and self.wanted_or_current(name) == 1
             }
+            # A mute that has not arrived yet was meant for whatever is playing now
+            pending_mutes = [
+                name
+                for name, value in self.wanted.items()
+                if is_mute(name) and value and self.confirmed.get(name) != value
+            ]
             had_group_eq = any(name.startswith("eq") for name in self.wanted)
             self.needs_group_eq = self.needs_group_eq or had_group_eq
             for values in (self.wanted, self.initial, self._faults, self._attempts, self.confirmed):
@@ -267,6 +309,8 @@ class ObservedAmp:
             self.current = {}
             self.mutes_before_standby = {}
             self.is_eq_changed_outside = False
+            for name in pending_mutes:
+                self.send_again(name, 1)
         if self.controller:
             self.controller.preset_changed(self)
 
@@ -280,11 +324,13 @@ class ObservedAmp:
         if self.is_preparing_standby:
             raise RuntimeError("Der Amp geht gerade in den Standby, bitte kurz warten")
         self.released.clear()
+        self.mute_watch.start()
         self.is_borrowed = True
+        borrowed = BorrowedAmp(self.mute_watch)
         try:
             if self.last_seen and not self.released.wait(20):
                 raise RuntimeError("Der Amp ist noch beschäftigt, bitte noch einmal versuchen")
-            yield
+            yield borrowed
         finally:
             if effect != CHANGES_NOTHING:
                 self._forget_mutes()
@@ -294,6 +340,13 @@ class ObservedAmp:
                 self._muted_before_preset = set()
                 self.band_map = {}
                 self._forget_preset()
+            with self.lock:
+                if effect != CHANGES_NOTHING:
+                    for name, value in borrowed.allowed_mutes().items():
+                        self.send_again(name, value)
+                self.mute_watch.stop()
+            if borrowed.was_switched_on:
+                self._note_power_on()
             self._require_reading()
             self.is_borrowed = False
 
@@ -313,6 +366,9 @@ class ObservedAmp:
             self.power_on_time = None
             self.mutes_before_standby = {}
             self.standby_fault = ""
+
+    def _note_power_on(self):
+        """Hook for the IPD."""
 
     def _forget_preset(self):
         """Hook for the IPD."""

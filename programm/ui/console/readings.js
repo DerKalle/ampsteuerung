@@ -216,15 +216,21 @@ function readChannel(amp, index) {
   return channel;
 }
 
+/** Inputs that clipped last, because the message stays a moment longer. */
+const lastClipping = {};
+
 function clippingText(amp) {
   const clipping = amp.channels.flatMap((channel) =>
     channel.inputs.filter((input) => input.clipping).map((input) => input.index + 1),
   );
   const inputs = [...new Set(clipping)];
+  if (inputs.length) {
+    lastClipping[amp.id] = inputs;
+  }
   if (!holdMaximum(amp.id + ' clip', inputs.length, 2000)) {
     return '';
   }
-  return 'Eingang ' + inputs.join(', ') + ' übersteuert';
+  return 'Eingang ' + lastClipping[amp.id].join(', ') + ' übersteuert';
 }
 
 function offlineText(amp) {

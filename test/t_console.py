@@ -14,6 +14,7 @@ from program import (
     amps,
     groups,
     is_settled,
+    post,
     running_program,
     value,
     wait_until,
@@ -80,6 +81,23 @@ def test_eq_chart(page):
     check("dragging a band of the EQ", is_lower, groups()[ALL]["A"][0])
 
 
+def test_change_of_band(page):
+    """Plus and minus must start from the band that is selected now."""
+    post("/gruppe/eq", gruppe=ALL, band=0, hz=100, db=6, q=1)
+    post("/gruppe/eq", gruppe=ALL, band=1, hz=1000, db=0, q=1)
+    page.wait_for_timeout(1500)
+    bands = page.locator("#page-groups .band-buttons button")
+    plus = page.locator('[aria-label="Anhebung höher"]')
+    bands.nth(0).click()
+    plus.click()
+    page.wait_for_timeout(200)
+    bands.nth(1).click()
+    plus.click()
+    page.wait_for_timeout(800)
+    levels = [band["db"] for band in groups()[ALL]["A"][:2]]
+    check("each band keeps its own level", levels == [6.5, 0.5], levels)
+
+
 def test_new_group(page):
     page.wait_for_timeout(1200)
     page.click('summary:has-text("Kanäle auf Gruppen")')
@@ -88,9 +106,15 @@ def test_new_group(page):
     choices = page.locator("label.assignment-row select")
     choices.nth(1).select_option("Subs")
     choices.nth(3).select_option("Subs")
+    # Meanwhile another device changes the groups
+    others = [channel for channel in groups()[ALL]["kanaele"] if channel != f"{CVR}/0"]
+    post("/gruppen", gruppen={ALL: others, "Neu": [f"{CVR}/0"]})
+    page.wait_for_timeout(1200)
     page.click("text=Einteilung übernehmen")
     is_created = wait_until(lambda: len(groups()["Subs"]["kanaele"]) == 2)
     check("new group", is_created, list(groups()))
+    kept = groups().get("Neu", {}).get("kanaele") == [f"{CVR}/0"]
+    check("the change of the other device stays", kept, groups())
 
 
 def test_setup(page):
@@ -155,6 +179,7 @@ def main():
         test_mute_all(page)
         test_amp_page(page)
         test_eq_chart(page)
+        test_change_of_band(page)
         test_new_group(page)
         test_setup(page)
         test_network(page)

@@ -3,7 +3,7 @@
 
 import { $ } from '../shared/dom.js';
 import { clamp } from '../shared/format.js';
-import { editor, recordUndoStep, redraw, shownPreset } from './editor.js';
+import { editor, redraw, shownPreset } from './editor.js';
 import { formatNumber } from './numbers.js';
 import { build, CHANNEL_COLORS, showMessage } from './ui.js';
 
@@ -35,7 +35,7 @@ function toggleMute(index) {
     showMessage('Erst „Neu zeigen“');
     return;
   }
-  recordUndoStep();
+  // No undo step: the button itself takes it back, and undo leaves the mutes alone
   const channel = editor.preset.kanaele[index];
   channel.offen = !channel.offen;
   redraw();

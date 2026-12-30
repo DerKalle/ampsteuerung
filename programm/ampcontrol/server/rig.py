@@ -17,7 +17,8 @@ from ..protocol.environment import environment
 from ..protocol.ipd.announcements import IpdListener
 from ..protocol.ipd.observer import POWER_ON_COMMAND, ObservedIpd
 from ..protocol.observed_amp import UNKNOWN
-from .paths import DATA, read_json, write_json
+from ..storage import write_json
+from .paths import DATA, read_json
 
 _SEARCH_SECONDS = 1.2
 _FAST_SEARCH_PAUSE_S = 4

@@ -7,7 +7,7 @@ import { eqChartSvg, frequencyAt, MAX_GAIN_DB, pointInChart, xOfFrequency } from
 import { decibels, frequency, oneDecimal } from '../shared/format.js';
 import { alsoAffectedChannels, bypassedInputs } from './input-routing.js';
 import { channelTitle, summarizeGroup } from './overview.js';
-import { openDialog, recentlyTouched, slider, throttle, touch } from './widgets.js';
+import { forgetTouch, openDialog, recentlyTouched, slider, throttle, touch } from './widgets.js';
 
 const BAND_COUNT = 4;
 const LOWEST_Q = 0.4;
@@ -17,7 +17,7 @@ const EQ_KEY = 'eq';
 let view = null;
 let selectedGroup = null;
 const selectedBands = {};
-/** Assignment being edited, not sent yet: { names, groupOf } */
+/** Changes of the assignment, not sent yet: { newNames, groupOf: { channel: group } } */
 let assignment = null;
 let assignmentOpen = false;
 let moreOpen = false;
@@ -29,6 +29,15 @@ const sendBand = throttle((band, change) => sendEq({ band, ...change }));
 
 export function selectGroup(name) {
   selectedGroup = name;
+  forgetTouch(EQ_KEY);
+}
+
+/** The sliders must show the new band at once: plus and minus start from what they show. */
+function selectBand(band) {
+  if (band !== currentBand()) {
+    selectedBands[selectedGroup] = band;
+    forgetTouch(EQ_KEY);
+  }
 }
 
 export function closeGroupsPage() {
@@ -88,7 +97,7 @@ function createChart(controls) {
       return;
     }
     const alreadySelected = Number(band) === currentBand();
-    selectedBands[selectedGroup] = Number(band);
+    selectBand(Number(band));
     // By touch the first tap only selects, so a swipe cannot move a band by accident
     if (event.pointerType === 'mouse' || alreadySelected) {
       draggedBand = Number(band);
@@ -137,7 +146,7 @@ function createMorePanel(copy, flat) {
 function createBandButtons() {
   return Array.from({ length: BAND_COUNT }, (_, band) =>
     button('', () => {
-      selectedBands[selectedGroup] = band;
+      selectBand(band);
       renderGroupsPage();
     }),
   );
@@ -301,7 +310,8 @@ function updateEqualizer(equalizer, group) {
   for (const { control } of Object.values(equalizer.controls)) {
     control.setDisabled(!app.unlocked);
   }
-  const data = { active, other, enabled: group.ein, selected: currentBand() };
+  const hasCvr = group.kanaele.some((key) => key.startsWith('CVR'));
+  const data = { active, other, enabled: group.ein, selected: currentBand(), hasCvr };
   const signature = JSON.stringify(data);
   if (equalizer.drawn !== signature) {
     equalizer.drawn = signature;
@@ -311,14 +321,12 @@ function updateEqualizer(equalizer, group) {
 
 // ---------- Assignment of channels ----------
 
-function startAssignment() {
-  const all = groups();
-  const names = Object.keys(all);
-  const groupOf = {};
-  for (const channel of app.state.amps.flatMap((amp) => amp.channels)) {
-    groupOf[channel.key] = names.find((name) => all[name].kanaele.includes(channel.key)) || '';
-  }
-  return { names, groupOf };
+const assignmentNames = () => [...new Set([...Object.keys(groups()), ...assignment.newNames])];
+
+/** Only what was changed here counts. Another device can change the groups meanwhile. */
+function assignedGroup(key) {
+  const current = Object.entries(groups()).find(([, group]) => group.kanaele.includes(key));
+  return assignment.groupOf[key] ?? current?.[0] ?? '';
 }
 
 function createAssignmentRow(amp, channel) {
@@ -330,9 +338,9 @@ function createAssignmentRow(amp, channel) {
   const select = element('select');
   select.append(
     new Option('keine Gruppe', ''),
-    ...assignment.names.map((name) => new Option(name, name)),
+    ...assignmentNames().map((name) => new Option(name, name)),
   );
-  select.value = assignment.groupOf[channel.key] ?? '';
+  select.value = assignedGroup(channel.key);
   select.onchange = () => (assignment.groupOf[channel.key] = select.value);
   label.append(select);
   return label;
@@ -340,10 +348,9 @@ function createAssignmentRow(amp, channel) {
 
 async function applyAssignment() {
   const newGroups = {};
-  for (const name of assignment.names) {
-    const channels = Object.keys(assignment.groupOf).filter(
-      (key) => assignment.groupOf[key] === name,
-    );
+  const keys = app.state.amps.flatMap((amp) => amp.channels.map((channel) => channel.key));
+  for (const name of assignmentNames()) {
+    const channels = keys.filter((key) => assignedGroup(key) === name);
     if (channels.length) {
       newGroups[name] = channels;
     }
@@ -359,7 +366,7 @@ async function applyAssignment() {
 }
 
 function createAssignment() {
-  assignment = assignment || startAssignment();
+  assignment = assignment || { newNames: [], groupOf: {} };
   const list = element('div');
   const drawList = () =>
     list.replaceChildren(
@@ -372,8 +379,8 @@ function createAssignment() {
   nameInput.setAttribute('aria-label', 'Name der neuen Gruppe');
   const addGroup = () => {
     const name = nameInput.value.trim();
-    if (name && !assignment.names.includes(name)) {
-      assignment.names.push(name);
+    if (name && !assignmentNames().includes(name)) {
+      assignment.newNames.push(name);
       nameInput.value = '';
       drawList();
     }
@@ -429,7 +436,8 @@ export function renderGroupsPage() {
     selectedGroup = names[0];
   }
   const amps = app.state.amps.map((amp) => [amp.id, amp.name, amp.mess.kanalname]);
-  const signature = JSON.stringify([names, selectedGroup, amps]);
+  const members = names.map((name) => groups()[name].kanaele);
+  const signature = JSON.stringify([names, selectedGroup, amps, members]);
   if (view?.signature !== signature) {
     view = createPage(names, signature);
   }

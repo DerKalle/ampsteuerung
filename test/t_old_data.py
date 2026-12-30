@@ -86,8 +86,7 @@ def main():
     simulators = start_simulators()
     with tempfile.TemporaryDirectory() as folder:
         write_old_data(folder)
-        os.environ["AMPSTEUERUNG_DATEN"] = folder
-        program = start_program(PROGRAM_FOLDER, knows_addresses=False)
+        program = start_program(PROGRAM_FOLDER, data=folder, knows_addresses=False)
         try:
             test_old_data()
         finally:

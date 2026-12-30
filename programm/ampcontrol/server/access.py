@@ -12,7 +12,8 @@ import threading
 import time
 
 from ..errors import UserError
-from .paths import DATA, read_json, write_file
+from ..storage import write_file
+from .paths import DATA, read_json
 
 SESSION_SECONDS = 12 * 3600
 _HASH_ROUNDS = 200000
@@ -33,8 +34,7 @@ class Access:
     def __init__(self):
         self._lock = threading.Lock()
         self._sessions = {}  # {token: end time}
-        self._failures = 0
-        self._blocked_until = 0.0
+        self._failures = {}  # {address of the device: (count, blocked until)}
         self._salt, self._hash = self._load()
 
     def _load(self):
@@ -63,19 +63,20 @@ class Access:
     def _is_correct(self, password):
         return self.has_password and hmac.compare_digest(_hash(password, self._salt), self._hash)
 
-    def log_in(self, password):
-        """Returns the token of the new session."""
+    def log_in(self, password, device=""):
+        """Returns the token of the new session. After a wrong password only this device waits."""
         with self._lock:
-            remaining = self._blocked_until - time.time()
+            count, blocked_until = self._failures.get(device, (0, 0.0))
+            remaining = blocked_until - time.time()
             if remaining > 0:
                 raise UserError(f"Zu viele Versuche. Bitte {int(remaining + 1)} Sekunden warten.")
             if not self._is_correct(password):
-                self._failures += 1
-                is_repeated = self._failures % _FAILURES_BEFORE_LONG_WAIT == 0
+                count += 1
+                is_repeated = count % _FAILURES_BEFORE_LONG_WAIT == 0
                 wait = _LONG_WAIT_SECONDS if is_repeated else _WAIT_SECONDS
-                self._blocked_until = time.time() + wait
+                self._failures[device] = (count, time.time() + wait)
                 raise UserError("Das Passwort stimmt nicht")
-            self._failures = 0
+            self._failures.pop(device, None)
             return self._create_session()
 
     def log_out(self, token):

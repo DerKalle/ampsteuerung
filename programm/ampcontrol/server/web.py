@@ -2,6 +2,7 @@
 """HTTP interface: serves the pages and answers their requests."""
 
 import http.server
+import ipaddress
 import json
 import os
 import re
@@ -17,6 +18,8 @@ PROGRAM_NAME = "Ampsteuerung"
 _MAX_REQUEST_BYTES = 4_000_000
 _LOCKED = {"fehler": "Gesperrt. Bitte als Techniker anmelden."}
 _UNKNOWN = {"fehler": "unbekannt"}
+_WRONG_HOST = {"fehler": "Bitte die Adresse öffnen, die das Programm anzeigt"}
+_LOCAL_DOMAINS = (".local", ".lan", ".home", ".home.arpa", ".internal", ".fritz.box")
 _SHUTDOWN_DELAY_S = 0.3
 _CONTENT_TYPES = {".css": "text/css", ".js": "text/javascript", ".html": "text/html"}
 _INVALID_REQUEST_ERRORS = (
@@ -78,6 +81,17 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
         return match[1] if match else ""
 
     @property
+    def _is_local_host(self):
+        """A web site can point its own name to this computer (DNS rebinding) and would then count
+        as our page. So only addresses and names from the local network are accepted."""
+        host = urllib.parse.urlsplit("//" + (self.headers.get("Host") or "")).hostname or ""
+        try:
+            ipaddress.ip_address(host)
+        except ValueError:
+            return "." not in host or host.endswith(_LOCAL_DOMAINS)
+        return True
+
+    @property
     def _is_allowed(self):
         return self.app.access.is_allowed(self._session)
 
@@ -85,7 +99,9 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):  # noqa: N802  name required by http.server
         url = urllib.parse.urlparse(self.path)
-        if url.path in _UI_FILES:
+        if not self._is_local_host:
+            self._answer(_WRONG_HOST, 403)
+        elif url.path in _UI_FILES:
             path, content_type = _UI_FILES[url.path]
             self._answer(path.read_bytes(), content_type=content_type)
         elif url.path == "/favicon.ico":
@@ -138,7 +154,8 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length") or 0)
         body = self.rfile.read(min(length, _MAX_REQUEST_BYTES))
         # Other web sites cannot send this header, so they cannot control the amplifiers
-        if self.headers.get("X-Amp") != "1" or length > _MAX_REQUEST_BYTES:
+        is_from_page = self.headers.get("X-Amp") == "1" and self._is_local_host
+        if not is_from_page or length > _MAX_REQUEST_BYTES:
             self.close_connection = True
             self._answer({"fehler": "nicht erlaubt"}, 403)
             return
@@ -153,7 +170,8 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
     def _run_command(self, path, request):
         access = self.app.access
         if path == "/anmelden":
-            self._answer({"ok": True}, session=access.log_in(str(request["passwort"])))
+            session = access.log_in(str(request["passwort"]), self.client_address[0])
+            self._answer({"ok": True}, session=session)
         elif not self._is_allowed:
             self._answer(_LOCKED, 401)
         elif path == "/abmelden":

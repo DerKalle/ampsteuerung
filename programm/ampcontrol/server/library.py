@@ -13,6 +13,7 @@ from ..formats import conversion, cvr, ipd
 from ..formats import library as own_formats
 from ..formats.files import open_file, save_file
 from ..formats.measurement import MEASUREMENT_FORMAT, create_measurement
+from ..storage import write_file, write_json
 from . import paths
 
 _MAX_LISTED_BACKUPS = 60
@@ -86,12 +87,12 @@ def _library_path(zip_path):
 def _import_file(path, data):
     """Returns the counter to increase. A different existing file is kept as .alt."""
     if not path.exists():
-        paths.write_file(path, data)
+        write_file(path, data)
         return "neu"
     if path.read_bytes() == data:
         return "gleich"
     os.replace(path, f"{path}.alt")
-    paths.write_file(path, data)
+    write_file(path, data)
     return "ersetzt"
 
 
@@ -151,7 +152,7 @@ def save(request):
     path = paths.resolve(f"Eigene/{name}")
     if path.exists() and not request.get("ersetzen"):
         return {"vorhanden": name}
-    paths.write_file(path, data)
+    write_file(path, data)
     return {"gespeichert": "Eigene/" + name}
 
 
@@ -204,7 +205,7 @@ def save_box(request):
         by_hand=True,
     )
     note = _update_ipd_version(name, box) if request["amp"] == "CVR" else ""
-    paths.write_json(path, box, indent=1)
+    write_json(path, box, indent=1)
     return {"gespeichert": "Boxen/" + name, "hinweis": note}
 
 
@@ -241,7 +242,7 @@ def save_measurement(request):
         note=str(request.get("notiz", ""))[:_MAX_NOTE_LENGTH],
         has_time_reference=request.get("zeitreferenz"),
     )
-    paths.write_file(path, json.dumps(measurement, ensure_ascii=False).encode())
+    write_file(path, json.dumps(measurement, ensure_ascii=False).encode())
     return {"gespeichert": name, "punkte": len(measurement["punkte"])}
 
 
