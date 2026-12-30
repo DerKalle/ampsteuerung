@@ -5,7 +5,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Preset-Editor</title>
-    <meta name="robots" content="noindex,nofollow"><script src="demo.js?v=3.3-097d7d"></script>
+    <meta name="robots" content="noindex,nofollow"><script src="demo.js?v=3.4-6fa9e0"></script>
     <style>
 /* Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later */
 :root {
@@ -3982,8 +3982,8 @@ function numberField(options) {
 }
 
 /** Delay in metres or milliseconds, as chosen by the user. Stored in milliseconds. */
-function delayField(path, max) {
-  const range = { path, min: 0, max };
+function delayField(path, limits) {
+  const range = { path, ...limits };
   return showsMetres()
     ? numberField({
         ...range,
@@ -4031,6 +4031,51 @@ const labelledCheckbox = (text, path, inverted = false) =>
 
 return { forgetFields, numberInput, numberField, delayField, choiceInput, checkbox, labelledCheckbox };
 })();
+const module32 = (() => {
+// Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
+// What can be set, by amplifier. The program (formats/cvr.py and ipd.py) accepts a little more,
+// because old presets hold such values. test/t_setup.py checks that it never accepts less.
+
+const range = (min, max) => ({ min, max });
+
+const LIMITS = {
+  CVR: {
+    gain: range(31, 49),
+    level: range(-80, 18),
+    mixer: range(-80, 18),
+    delay: range(0, 20),
+    frequency: range(20, 20000),
+    crossover: range(19, 20000),
+    eqLevel: range(-40, 18),
+    quality: range(0, 29),
+    peak_v: range(1, 204.1),
+    peak_hold: range(1, 2000),
+    peak_decay: range(2, 1000),
+    rms_v: range(1, 144.5),
+    rms_attack: range(1, 10000),
+    rms_release: range(2, 64),
+  },
+  IPD: {
+    gain: range(-48, 12),
+    mixer: range(-48, 12),
+    delay: range(0, 2000),
+    frequency: range(20, 20000),
+    // 20001 Hz means "off"
+    crossover: range(19, 20001),
+    eqLevel: range(-12, 12),
+    quality: range(0.1, 25),
+    limit_dbv: range(-60, 36.82),
+    limit_release: range(10, 100),
+    komp_dbv: range(-60, 39.78),
+    komp_ratio: range(1.2, 25.1),
+    komp_attack: range(0, 10000),
+    komp_hold: range(0, 10000),
+    komp_release: range(0, 10000),
+  },
+};
+
+return { LIMITS };
+})();
 const module30 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Cards for level, delay and name of a channel and of its input.
@@ -4048,6 +4093,7 @@ const {
 const { delayField, labelledCheckbox, numberField } = module31;
 const { feedingInputs, totalGain } = module10;
 const { fetchLibrary } = module18;
+const { LIMITS } = module32;
 const { formatNumber, showsMetres, toggleDelayUnit } = module12;
 const { card, nameInput, partCard, requireName } = module27;
 const { post } = module3;
@@ -4062,7 +4108,6 @@ const {
   showMessage,
 } = module5;
 
-const MAX_DELAY_MS = { CVR: 20, IPD: 2000 };
 const MAX_NAME_LENGTH = { CVR: 15, IPD: 16 };
 
 // ---------- Save as a box ----------
@@ -4117,12 +4162,13 @@ function nameField() {
 }
 
 function levelFields() {
+  const limits = LIMITS[editor.preset.amp];
   if (!isCvr()) {
-    return [numberField({ label: 'Gain dB', path: 'gain', min: -48, max: 12, step: 0.5 })];
+    return [numberField({ label: 'Gain dB', path: 'gain', ...limits.gain, step: 0.5 })];
   }
-  const range = { min: -80, max: 18, step: 0.5 };
+  const range = { ...limits.level, step: 0.5 };
   return [
-    numberField({ label: 'Gain (Endstufe) dB', path: 'gain', min: 31, max: 49, digits: 1 }),
+    numberField({ label: 'Gain (Endstufe) dB', path: 'gain', ...limits.gain, digits: 1 }),
     numberField({ label: 'Trim dB', path: 'trim', ...range }),
     numberField({ label: 'Volume dB (Knopf vorn)', path: 'volume', ...range }),
   ];
@@ -4155,7 +4201,7 @@ function channelCard() {
   return partCard(
     'Kanal ' + channelLabel(editor.channel, amp),
     'kanal',
-    fieldGrid(nameField(), ...levelFields(), delayField('delay', MAX_DELAY_MS[amp])),
+    fieldGrid(nameField(), ...levelFields(), delayField('delay', LIMITS[amp].delay)),
     build(
       'div',
       { class: 'row', style: 'margin-top:10px' },
@@ -4174,17 +4220,18 @@ function channelCard() {
 }
 
 function inputLevelCard() {
-  const delay = delayField('ein.delay', MAX_DELAY_MS[editor.preset.amp]);
+  const limits = LIMITS[editor.preset.amp];
+  const delay = delayField('ein.delay', limits.delay);
   if (isCvr()) {
     return card('Eingangs-Delay', delay);
   }
-  const gain = numberField({ label: 'Gain dB', path: 'ein.gain', min: -48, max: 12, step: 0.5 });
+  const gain = numberField({ label: 'Gain dB', path: 'ein.gain', ...limits.gain, step: 0.5 });
   return card('Eingang', fieldGrid(gain, delay), labelledCheckbox('Eingang offen', 'ein.offen'));
 }
 
 return { channelCard, inputLevelCard };
 })();
-const module32 = (() => {
+const module33 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Cards for EQ bands and crossovers, of a channel or of its input.
 
@@ -4200,6 +4247,7 @@ const {
   changeValue,
 } = module13;
 const { checkbox, choiceInput, labelledCheckbox, numberInput } = module31;
+const { LIMITS } = module32;
 const { card, partCard } = module27;
 const { build } = module5;
 
@@ -4220,13 +4268,6 @@ const EQ_TYPES = {
     'Tiefpass',
   ],
 };
-/** Ranges accepted by the amplifiers. */
-const BAND_RANGES = {
-  CVR: { db: { min: -40, max: 18 }, q: { min: 0, max: 29 } },
-  IPD: { db: { min: -12, max: 12 }, q: { min: 0.1, max: 25 } },
-};
-/** 20001 Hz means "off" on the IPD. */
-const MAX_CROSSOVER_HZ = { CVR: 20000, IPD: 20001 };
 
 // ---------- EQ ----------
 
@@ -4240,7 +4281,7 @@ function bandRow(band, index) {
   const { amp } = editor.preset;
   const path = `${filterPrefix()}eq.${index}`;
   const label = `Band ${index + 1}`;
-  const ranges = BAND_RANGES[amp];
+  const limits = LIMITS[amp];
   const cells = [
     checkbox(path + '.an', {
       'aria-label': label + ' an',
@@ -4249,15 +4290,15 @@ function bandRow(band, index) {
       },
     }),
     choiceInput(label + ' Typ', path + '.typ', EQ_TYPES[amp]),
-    numberInput({ label: label + ' Frequenz', path: path + '.hz', min: 20, max: 20000, digits: 1 }),
+    numberInput({ label: label + ' Frequenz', path: path + '.hz', ...limits.frequency, digits: 1 }),
     numberInput({
       label: label + ' Pegel',
       path: path + '.db',
-      ...ranges.db,
+      ...limits.eqLevel,
       step: 0.1,
       digits: 1,
     }),
-    numberInput({ label: label + ' Güte', path: path + '.q', ...ranges.q, step: 0.1 }),
+    numberInput({ label: label + ' Güte', path: path + '.q', ...limits.quality, step: 0.1 }),
   ];
   const row = build(
     'tr',
@@ -4305,8 +4346,7 @@ function crossoverRow(key, title) {
   const frequency = numberInput({
     label: title + ' Hz',
     path: path + '.hz',
-    min: 19,
-    max: MAX_CROSSOVER_HZ[amp],
+    ...LIMITS[amp].crossover,
     digits: 1,
   });
   frequency.style.width = '100%';
@@ -4330,20 +4370,18 @@ function crossoverCard() {
 
 return { eqCard, crossoverCard };
 })();
-const module33 = (() => {
+const module34 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Card "Eingangswahl": which input feeds which output.
 
 const { channelLabel } = module11;
 const { editor, isCvr, recordUndoStep, redraw, shownPreset } = module13;
+const { LIMITS } = module32;
 const { CUSTOM, INPUT_CHOICES, readMix, SOURCE_CHOICES, writeMix } = module25;
 const { formatNumber, parseNumber } = module12;
 const { card } = module27;
 const { build, CHANNEL_COLORS, options, showMessage } = module5;
 
-const LEVEL_RANGES = { CVR: [-79, 18], IPD: [-47, 12] };
-/** In the detailed mixer the lowest value means "off". */
-const DETAIL_RANGES = { CVR: [-80, 18], IPD: [-48, 12] };
 const MIXER_INPUTS = { CVR: ['1', '2', '3', '4'], IPD: ['1', '2', 'AES 1', 'AES 2'] };
 
 const isSimple = (mix) => mix.inputs && mix.inputs !== CUSTOM;
@@ -4354,7 +4392,7 @@ function changeMix(index, selection) {
   redraw();
 }
 
-function levelInput({ value, range: [min, max], onLevel, ...attributes }) {
+function levelInput({ value, limits: { min, max }, onLevel, ...attributes }) {
   return build('input', {
     inputMode: 'decimal',
     value: formatNumber(value, 1),
@@ -4398,7 +4436,7 @@ function detailedMixer(channel, index) {
       MIXER_INPUTS[amp][input],
       levelInput({
         value: source.db,
-        range: DETAIL_RANGES[amp],
+        limits: LIMITS[amp].mixer,
         style: 'width:62px',
         'aria-label': 'Pegel',
         disabled: editor.showOriginal || !source.an,
@@ -4434,6 +4472,7 @@ function channelName(channel, index) {
 function outputRow(channel, index, defaultSource) {
   const { amp } = editor.preset;
   const label = channelLabel(index, amp);
+  const { min, max } = LIMITS[amp].mixer;
   const mix = readMix(channel, amp);
   const isDetailed = mix.inputs === CUSTOM || editor.customMixers.has(index);
   const choices = [['', 'keiner'], ...INPUT_CHOICES[amp], [CUSTOM, 'eigene Mischung']];
@@ -4451,7 +4490,8 @@ function outputRow(channel, index, defaultSource) {
   );
   const level = levelInput({
     value: mix.db,
-    range: LEVEL_RANGES[amp],
+    // The lowest value means "off"
+    limits: { min: min + 1, max },
     style: 'width:66px',
     'aria-label': 'Pegel für Kanal ' + label,
     disabled: editor.showOriginal || !mix.inputs || isDetailed,
@@ -4510,12 +4550,13 @@ function inputCard() {
 
 return { inputCard };
 })();
-const module35 = (() => {
+const module36 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Limiter settings from the data of a loudspeaker.
 // RMS: one third of the RMS power. Peak: four times the RMS power. Times: Powersoft TN009.
 
 const { clamp } = module21;
+const { LIMITS } = module32;
 
 /** Decay in periods of the lowest frequency, by upper limit of that frequency in Hz. */
 const DECAY_PERIODS = [
@@ -4525,9 +4566,6 @@ const DECAY_PERIODS = [
   [Infinity, 2],
 ];
 const MAX_ATTACK_MS = { CVR: 2000, IPD: 3000 };
-const CVR_MAX_PEAK_V = 204;
-const IPD_MAX_PEAK_DBV = 36.82;
-const IPD_MAX_RMS_DBV = 39.78;
 /** Decay time times release rate, so that both amplifiers recover equally fast. */
 const RELEASE_PRODUCT = 16000;
 
@@ -4550,18 +4588,18 @@ function limiterFromRule({ power, impedance, frequency, amp }) {
 const toDbv = (volts) => 20 * Math.log10(volts);
 
 const toCvrLimiter = ({ rms, peak, hold, decay, attack }) => ({
-  peak_v: Number(Math.min(CVR_MAX_PEAK_V, peak).toFixed(1)),
+  peak_v: Number(Math.min(LIMITS.CVR.peak_v.max, peak).toFixed(1)),
   peak_hold: hold,
   peak_decay: decay,
-  rms_v: Number(rms.toFixed(1)),
+  rms_v: Number(Math.min(LIMITS.CVR.rms_v.max, rms).toFixed(1)),
   rms_attack: attack,
   rms_release: 3,
 });
 
 const toIpdLimiter = ({ rms, peak, decay, attack }, makeUpGain) => ({
-  limit_dbv: Number(Math.min(IPD_MAX_PEAK_DBV, toDbv(peak / Math.SQRT2)).toFixed(2)),
+  limit_dbv: Number(Math.min(LIMITS.IPD.limit_dbv.max, toDbv(peak / Math.SQRT2)).toFixed(2)),
   limit_release: clamp(Math.round(RELEASE_PRODUCT / decay), 10, 100),
-  komp_dbv: Number(Math.min(IPD_MAX_RMS_DBV, toDbv(rms)).toFixed(2)),
+  komp_dbv: Number(Math.min(LIMITS.IPD.komp_dbv.max, toDbv(rms)).toFixed(2)),
   komp_ratio: 25,
   komp_attack: attack,
   komp_hold: Math.round(attack / 2),
@@ -4571,35 +4609,36 @@ const toIpdLimiter = ({ rms, peak, decay, attack }, makeUpGain) => ({
 
 return { limiterFromRule, toCvrLimiter, toIpdLimiter };
 })();
-const module34 = (() => {
+const module35 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Card with the limiter settings and the dialog to calculate them.
 
 const { changeValue, currentChannel, editor, isCvr, redraw, shownChannel } = module13;
 const { numberField } = module31;
-const { limiterFromRule, toCvrLimiter, toIpdLimiter } = module35;
+const { limiterFromRule, toCvrLimiter, toIpdLimiter } = module36;
+const { LIMITS } = module32;
 const { formatNumber, parseNumber } = module12;
 const { partCard } = module27;
 const { build, closeDialog, fieldGrid, labelled, note, showDialog } = module5;
 
-/** label, field, min, max, step, digits */
+/** label, field, step, digits */
 const FIELDS = {
   CVR: [
-    ['Peak V (Spitze)', 'peak_v', 1, 204.1, 1, 1],
-    ['Peak Hold ms', 'peak_hold', 1, 2000, 1, 0],
-    ['Peak Decay ms', 'peak_decay', 2, 1000, 10, 0],
-    ['RMS V (eff)', 'rms_v', 1, 144.5, 0.5, 2],
-    ['RMS Attack ms', 'rms_attack', 1, 10000, 10, 0],
-    ['RMS Release ×Attack', 'rms_release', 2, 64, 1, 0],
+    ['Peak V (Spitze)', 'peak_v', 1, 1],
+    ['Peak Hold ms', 'peak_hold', 1, 0],
+    ['Peak Decay ms', 'peak_decay', 10, 0],
+    ['RMS V (eff)', 'rms_v', 0.5, 2],
+    ['RMS Attack ms', 'rms_attack', 10, 0],
+    ['RMS Release ×Attack', 'rms_release', 1, 0],
   ],
   IPD: [
-    ['Peak dBV', 'limit_dbv', -60, 36.82, 0.1, 2],
-    ['Peak Release dB/s', 'limit_release', 10, 100, 1, 0],
-    ['Kompressor dBV', 'komp_dbv', -60, 39.78, 0.1, 2],
-    ['Ratio', 'komp_ratio', 1.2, 25.1, 0.1, 1],
-    ['Attack ms', 'komp_attack', 0, 10000, 10, 0],
-    ['Hold ms', 'komp_hold', 0, 10000, 10, 0],
-    ['Release ms', 'komp_release', 0, 10000, 10, 0],
+    ['Peak dBV', 'limit_dbv', 0.1, 2],
+    ['Peak Release dB/s', 'limit_release', 1, 0],
+    ['Kompressor dBV', 'komp_dbv', 0.1, 2],
+    ['Ratio', 'komp_ratio', 0.1, 1],
+    ['Attack ms', 'komp_attack', 10, 0],
+    ['Hold ms', 'komp_hold', 10, 0],
+    ['Release ms', 'komp_release', 10, 0],
   ],
 };
 
@@ -4678,8 +4717,9 @@ function openRuleDialog() {
 }
 
 function limiterCard() {
-  const fields = FIELDS[editor.preset.amp].map(([label, name, min, max, step, digits]) =>
-    numberField({ label, path: 'schutz.' + name, min, max, step, digits }),
+  const limits = LIMITS[editor.preset.amp];
+  const fields = FIELDS[editor.preset.amp].map(([label, name, step, digits]) =>
+    numberField({ label, path: 'schutz.' + name, ...limits[name], step, digits }),
   );
   const inVolts = isCvr() ? '' : describeInVolts(shownChannel().schutz);
   return partCard(
@@ -4709,9 +4749,9 @@ const { $ } = module1;
 const { channelCard, inputLevelCard } = module30;
 const { editor, onRedraw } = module13;
 const { forgetFields } = module31;
-const { crossoverCard, eqCard } = module32;
-const { inputCard } = module33;
-const { limiterCard } = module34;
+const { crossoverCard, eqCard } = module33;
+const { inputCard } = module34;
+const { limiterCard } = module35;
 const { build } = module5;
 
 onRedraw(() => {
@@ -4730,7 +4770,7 @@ onRedraw(() => {
 
 return {  };
 })();
-const module37 = (() => {
+const module38 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Drawing area of the frequency response: scales, grid and lines.
 
@@ -4843,13 +4883,13 @@ const degrees = (radians) => (radians * 180) / Math.PI;
 
 return { VIEW_WIDTH, VIEW_HEIGHT, scale, xOf, frequencyAt, yOf, levelAt, fitScale, svgNode, append, appendNote, drawGrid, levelLine, phaseLine, degrees };
 })();
-const module36 = (() => {
+const module37 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Pointer and wheel on the chart: moves EQ bands and shows the value under the pointer.
 
 const { $ } = module1;
 const { clamp } = module21;
-const { frequencyAt, levelAt, VIEW_HEIGHT, VIEW_WIDTH } = module37;
+const { frequencyAt, levelAt, VIEW_HEIGHT, VIEW_WIDTH } = module38;
 const { decibelsOf } = module8;
 const {
   affectedChannels,
@@ -4867,10 +4907,9 @@ const {
   shownPreset,
 } = module13;
 const { filterResponse, totalGain } = module10;
+const { LIMITS } = module32;
 const { formatNumber } = module12;
 
-const MAX_DRAG_DB = { CVR: 18, IPD: 12 };
-const MAX_Q = { CVR: 29, IPD: 25 };
 const WHEEL_FACTOR = 1.1;
 
 const bandPath = (band) => `${filterPrefix()}eq.${band}`;
@@ -4916,17 +4955,18 @@ function rememberGrip({ x, y }) {
     ratio: hz / frequencyAt(x),
     offset: db - levelUnder(y),
     // A preset can have more than the usual range
-    limit: Math.max(MAX_DRAG_DB[editor.preset.amp], Math.abs(db)),
+    limit: Math.max(LIMITS[editor.preset.amp].eqLevel.max, Math.abs(db)),
   });
 }
 
 function moveBand({ x, y }) {
   const { band: index, ratio, offset, limit } = editor.drag;
+  const { min, max } = LIMITS[editor.preset.amp].frequency;
   const path = bandPath(index);
   const level = clamp(levelUnder(y) + offset, -limit, limit);
   for (const channel of affectedChannels(path)) {
     const band = getPath(channel, path);
-    band.hz = roundFrequency(clamp(frequencyAt(x) * ratio, 20, 20000));
+    band.hz = roundFrequency(clamp(frequencyAt(x) * ratio, min, max));
     if (!band.typ.includes('pass') && band.typ !== 'Notch') {
       band.db = Math.round(level * 10) / 10;
     }
@@ -4970,7 +5010,11 @@ function changeQuality(event) {
   event.preventDefault();
   const path = bandPath(band) + '.q';
   const factor = event.deltaY < 0 ? WHEEL_FACTOR : 1 / WHEEL_FACTOR;
-  const q = clamp(getPath(currentChannel(), path) * factor, 0.1, MAX_Q[editor.preset.amp]);
+  const q = clamp(
+    getPath(currentChannel(), path) * factor,
+    0.1,
+    LIMITS[editor.preset.amp].quality.max,
+  );
   changeValue(path, Number(q.toFixed(2)), true);
   refresh();
 }
@@ -4980,7 +5024,7 @@ $('#chart').addEventListener('wheel', changeQuality, { passive: false });
 
 return {  };
 })();
-const module39 = (() => {
+const module40 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Chart "with box": preset times measurement of each box, and the sum.
 
@@ -4994,7 +5038,7 @@ const {
   levelLine,
   phaseLine,
   scale,
-} = module37;
+} = module38;
 const { editor } = module13;
 const { FREQUENCIES, matrixGain } = module10;
 const { acousticResponse, levelOf, measurementName } = module9;
@@ -5073,12 +5117,12 @@ function drawAcousticChart(preset) {
 
 return { drawAcousticChart };
 })();
-const module38 = (() => {
+const module39 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Chart of the filters, with one draggable handle per EQ band.
 
 const { $ } = module1;
-const { drawAcousticChart } = module39;
+const { drawAcousticChart } = module40;
 const {
   append,
   appendNote,
@@ -5090,7 +5134,7 @@ const {
   svgNode,
   xOf,
   yOf,
-} = module37;
+} = module38;
 const { decibelsOf, multiply, phase } = module8;
 const { editor, isSame, onRefresh, shownPreset } = module13;
 const {
@@ -5263,7 +5307,7 @@ onRefresh(() => {
 
 return {  };
 })();
-const module40 = (() => {
+const module41 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Header buttons, channel tabs, linked channels and keyboard shortcuts.
 
@@ -5452,7 +5496,7 @@ window.onbeforeunload = (event) => {
 
 return { differenceList };
 })();
-const module41 = (() => {
+const module42 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // List of library files on the left, with search.
 
@@ -5516,7 +5560,7 @@ $('#library-search').oninput = renderLibrary;
 
 return {  };
 })();
-const module42 = (() => {
+const module43 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Dialog to import and remove measurements of loudspeakers.
 
@@ -5716,7 +5760,7 @@ $('#manage-measurements').onclick = openMeasurementDialog;
 
 return { updateMeasurements };
 })();
-const module43 = (() => {
+const module44 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Dialog "In den Amp": sends the preset, optionally to a preset slot.
 
@@ -5724,7 +5768,7 @@ const { $ } = module1;
 const { ampChoices, amps } = module16;
 const { channelLabel, findDifferences } = module11;
 const { copy, editor } = module13;
-const { differenceList } = module40;
+const { differenceList } = module41;
 const { fetchLibrary } = module18;
 const { post, runJob } = module3;
 const {
@@ -6003,7 +6047,7 @@ const {
 } = module13;
 const { fetchLibrary } = module18;
 const { showLive } = module19;
-const { updateMeasurements } = module42;
+const { updateMeasurements } = module43;
 const { get, post } = module3;
 const { guarded } = module5;
 

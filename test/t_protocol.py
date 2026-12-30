@@ -26,8 +26,8 @@ from ampcontrol.formats.files import open_file
 from ampcontrol.protocol.backups import AutomaticBackups, back_up_amp, restore_amp
 from ampcontrol.protocol.cvr.connection import CvrConnection
 from ampcontrol.protocol.cvr.device import CvrDevice
-from ampcontrol.protocol.cvr.observer import ObservedCvr, observe_cvrs
 from ampcontrol.protocol.cvr.loudness import largest_increase
+from ampcontrol.protocol.cvr.observer import ObservedCvr, observe_cvrs
 from ampcontrol.protocol.cvr.packets import build_load_slot, build_query, build_save_slot
 from ampcontrol.protocol.environment import environment
 from ampcontrol.protocol.ipd.device import IpdDevice
