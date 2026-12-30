@@ -286,23 +286,36 @@ class ObservedAmp:
 
     def _adopt_remembered_eq(self, current):
         """current: values read with the remembered bands. Returns whether the amplifier still has
-        exactly the group EQ of the last run."""
-        wanted = self.remembered_eq["werte"]
-        if not all(self.is_same(name, current.get(name), value) for name, value in wanted.items()):
+        the group EQ of the last run, or a step before it if the program crashed while sending."""
+        found = self._find_remembered_values(current)
+        if not any(value for name, value in found.items() if name.startswith("eqdb")):
             return False
         with self.lock:
-            self.wanted.update(wanted)
-            self.confirmed.update(wanted)
+            self.wanted.update(found)
+            self.confirmed.update(found)
             self.initial.update(self.remembered_eq["start"])
+            self.needs_group_eq = found != self.remembered_eq["werte"]
         return True
+
+    def _find_remembered_values(self, current):
+        """Empty if one of the values is not from us."""
+        start = self.remembered_eq["start"]
+        possible = self.remembered_eq.get("moeglich", {})
+        found = {}
+        for name, value in self.remembered_eq["werte"].items():
+            candidates = [value, *possible.get(name, ()), start.get(name, value)]
+            matches = [v for v in candidates if self.is_same(name, current.get(name), v)]
+            if not matches:
+                return {}
+            found[name] = matches[0]
+        return found
 
     def _finish_first_reading(self):
         if self._was_read:
             return
         self._was_read = True
-        has_group_eq = any(name.startswith("eqdb") for name in self.wanted)
         if self.controller:
-            self.controller.amp_was_read(self, has_group_eq=has_group_eq)
+            self.controller.amp_was_read(self)
 
     def was_only_renamed(self, current):
         """If our EQ values are still in their bands, the preset was saved, not loaded."""
