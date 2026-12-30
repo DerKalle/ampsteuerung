@@ -1,9 +1,13 @@
 # Änderungen
 
-## 3.5 (30.12.2026)
+## 3.6 (30.12.2026)
+- Gruppen-EQ nach einem Absturz: Hat die Endstufe inzwischen ein anderes Preset, bietet das Programm den EQ jetzt an, statt ihn zu vergessen.
+- Auch ein EQ, der erst kurz vor dem Absturz geändert wurde, wird nach dem Neustart erkannt.
+
+## 3.5 (nicht einzeln veröffentlicht, in 3.6 enthalten)
 - Texte: „Ganz sichern“ heißt jetzt „Alle Presets sichern“. Aus „der Amp“ und „der IPD“ werden „die Endstufe“ und „die IPD“.
 
-## 3.4 (nicht einzeln veröffentlicht, in 3.5 enthalten)
+## 3.4 (nicht einzeln veröffentlicht, in 3.6 enthalten)
 - Gruppen-EQ: Das Programm kennt ihn nach einem Neustart oder Absturz wieder. Bisher zeigte es ihn flach an, und ein neuer EQ kam noch einmal obendrauf.
 - Öffnen direkt nach einem Auftrag: Statt „unbekannter Wert“ steht dort jetzt, dass die Werte noch gelesen werden.
 - Rückfrage bei mehr als 6 dB: Bei einigen Low-Shelf-Arten der CVR stand die falsche Frequenz dabei.

@@ -17,6 +17,9 @@ import time
 _CVR_MAGIC = 0xD903
 _CVR_MODEL = 0x194
 _CVR_PART_SIZE = 450
+_CVR_LAST_HEADER_BYTE = 0x39
+_CVR_RECEIVED = struct.pack("<HhBhBBB", _CVR_MAGIC, _CVR_MODEL, 0, 450, 1, 1, 0x39)
+"""Sent back at once for every packet except the question for the identity."""
 _CVR_SYNC_SIZE = 2687
 _CVR_NAME = slice(2160, 2192)
 _CVR_SLOTS = 40
@@ -81,12 +84,14 @@ class CvrSimulator:
             return []
         function, control, channel, segment = message[1:5]
         content = message[10:-3]
+        if function == _IDENTITY:
+            return self._answer(function, self._read(function))
         if function == _SLOTS:
-            return self._use_slot(control, content)
+            return [_CVR_RECEIVED, *self._use_slot(control, content)]
         if control == _WRITE:
             self._write(function, channel, segment, message[9], content)
-            return []
-        return self._answer(function, self._read(function))
+            return [_CVR_RECEIVED]
+        return [_CVR_RECEIVED, *self._answer(function, self._read(function))]
 
     def _use_slot(self, control, content):
         if control != _WRITE:
@@ -141,8 +146,8 @@ class CvrSimulator:
 
     def _read(self, function):
         if function == _IDENTITY:
-            firmware = b"V1.1.9-106119-DSP-3004".ljust(32, b"\0")
-            return firmware + self.device_name.ljust(32, b"\0") + bytes(11)
+            firmware = b"00000000-106119-DSP-3004".ljust(32, b"\0")
+            return firmware + self.device_name.ljust(32, b"\0") + bytes(15)
         if function == _READINGS:
             return self._create_readings()
         if function == _SYNC:
@@ -177,14 +182,25 @@ class CvrSimulator:
 
     @staticmethod
     def _answer(function, content):
-        message = bytes([0x55, function, 1, 0, 0, 0, 0, 0, 0, 0]) + content
+        origin = 3 if function == _IDENTITY else 0x20
+        message = bytes([0x55, function, 1, origin, 0x0A, 0, 0, 0, 0, 0]) + content
         message += struct.pack(">H", len(message) + 3)
         message += bytes([sum(message) & 255])
         starts = range(0, len(message), _CVR_PART_SIZE)
         parts = [message[start : start + _CVR_PART_SIZE] for start in starts]
         size = len(parts[-1])
         return [
-            struct.pack("<HhBhBBB", _CVR_MAGIC, _CVR_MODEL, len(parts), size, number, 0, 0) + part
+            struct.pack(
+                "<HhBhBBB",
+                _CVR_MAGIC,
+                _CVR_MODEL,
+                len(parts),
+                size,
+                number,
+                0,
+                _CVR_LAST_HEADER_BYTE,
+            )
+            + part
             for number, part in enumerate(parts, 1)
         ]
 

@@ -5,6 +5,7 @@ Knows no protocol. It only sets wanted values of the amplifiers, which check the
 and read them back.
 """
 
+import contextlib
 import copy
 import json
 import math
@@ -116,6 +117,21 @@ class Controller:
 
     def _send(self, values):
         """Set wanted values {(amp id, name): value}. Returns German fault texts."""
+        if not any(name.startswith("eq") for _, name in values):
+            return self._set_wanted_values(values)
+        # The observers need the lock to send. So the file always knows the EQ before the amplifier
+        # has it, even if the program crashes right now.
+        with contextlib.ExitStack() as locks:
+            for id_ in dict.fromkeys(id_ for id_, _ in values):
+                if id_ in self.amps:
+                    locks.enter_context(self.amps[id_].lock)
+            self._eq_memory.note_values(self.amps)
+            faults = self._set_wanted_values(values)
+            with contextlib.suppress(OSError):  # A full disk, the recorder reports it
+                self._eq_memory.store(self.groups, self.amps)
+        return faults
+
+    def _set_wanted_values(self, values):
         faults = []
         for (id_, name), value in values.items():
             amp = self.amps.get(id_)
@@ -378,16 +394,18 @@ class Controller:
             self.log("Gruppen-EQ neu gesendet")
         _raise_faults(faults)
 
-    def amp_was_read(self, amp, *, has_group_eq):
-        """First reading of an amplifier. has_group_eq: from the last run of the program."""
+    def amp_was_read(self, amp):
+        """First reading of an amplifier. Its groups get back the EQ of the last run, also if the
+        amplifier does not have it any more. Then the page offers to send it."""
         with self.lock:
+            had_group_eq = self._eq_memory.recall_amp(amp_id(amp)) is not None
             self._eq_memory.mark_as_read(amp_id(amp))
             own_groups = {
                 name: group
                 for name, group in self.groups.items()
                 if set(group["kanaele"]) & set(channel_ids(amp))
             }
-            for name, group in own_groups.items() if has_group_eq else ():
+            for name, group in own_groups.items() if had_group_eq else ():
                 remembered = self._eq_memory.recall_group(name)
                 if remembered and not group["eq_benutzt"]:
                     copy_eq(remembered, group)

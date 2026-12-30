@@ -469,6 +469,78 @@ def test_restart_with_group_eq():
         check("but the EQ is offered", is_offered, [amp.needs_group_eq for amp in amps])
 
 
+class Restarts:
+    """One CVR and a program that crashes and starts again."""
+
+    def __init__(self, network, simulator):
+        self._network = network
+        self._folder = tempfile.mkdtemp()
+        self._simulator = simulator
+        self.start()
+
+    def start(self):
+        self.controller = Controller(self._folder)
+        self.amp = ObservedCvr(CVR_IP)
+        self.controller.add_amp(self.amp)
+        self.observe()
+
+    def observe(self):
+        observe(self._network, self.amp, 6)
+
+    def set_level(self, db):
+        self.controller.change_group_eq("Alle", {"band": 0, "hz": 200, "db": db, "q": 1})
+
+    def shown_level(self):
+        return self.controller.groups["Alle"]["A"][0]["db"]
+
+    def levels(self):
+        """Levels of all bands at the first input that are not flat."""
+        bands = cvr.read_raw_filters(bytes(self._simulator.settings), "in", 0)
+        return [round(band.db, 1) for band in bands if band.is_on and band.db]
+
+
+def test_crash_and_other_preset():
+    simulator = CvrSimulator(cvr_settings(), 0)
+    with scene("crash, then another preset", {CVR_IP: simulator}) as network:
+        program = Restarts(network, simulator)
+        settings = bytes(simulator.settings)
+        original = program.levels()
+        program.set_level(-3)
+        program.observe()
+        simulator.settings = bytearray(settings)
+        program.start()
+        check("nothing was sent", bytes(simulator.settings) == settings)
+        check("the group shows its EQ", program.shown_level() == -3, program.shown_level())
+        check("the EQ is offered", program.amp.needs_group_eq)
+        program.controller.send_eq_again()
+        program.observe()
+        check("and arrives on request", program.levels() == [*original, -3], program.levels())
+
+
+def test_crash_right_after_a_change():
+    simulator = CvrSimulator(cvr_settings(), 0)
+    with scene("crash right after a change", {CVR_IP: simulator}) as network:
+        program = Restarts(network, simulator)
+        original = program.levels()
+        program.set_level(-3)
+        program.observe()  # Without write_files(), which is only called every second
+        program.start()
+        is_known = program.shown_level() == -3 and not program.amp.needs_group_eq
+        check("an EQ that has just arrived is known", is_known, program.shown_level())
+        program.set_level(-6)  # Crash before it is sent
+        program.start()
+        check("the older EQ is still there", program.levels() == [*original, -3], program.levels())
+        check("the new one is offered", program.shown_level() == -6 and program.amp.needs_group_eq)
+        program.controller.send_eq_again()
+        program.observe()
+        check("and replaces the older one", program.levels() == [*original, -6], program.levels())
+        program.set_level(0)  # Crash before it is sent
+        program.start()
+        program.controller.send_eq_again()
+        program.observe()
+        check("flat, nothing is left over", program.levels() == original, program.levels())
+
+
 def test_low_shelves():
     before = [cvr.channel_values(cvr.neutral_channel()) for _ in range(cvr.CHANNELS)]
     for type_ in ("Low Shelf", "GenLow", "BWLowShelf", "BesLowShelf"):
@@ -686,6 +758,8 @@ def main():
             test_ipd_values,
             test_ipd_standby,
             test_restart_with_group_eq,
+            test_crash_and_other_preset,
+            test_crash_right_after_a_change,
             test_low_shelves,
             test_saved_states,
             test_borrowed_amp,
