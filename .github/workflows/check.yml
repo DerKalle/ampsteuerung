@@ -47,9 +47,11 @@ jobs:
           python-version: "3.13"
       # The runner has Chrome already
       - run: pip install playwright
-      - run: python3 web/build.py
-        env:
-          OUTPUT_FOLDER: ${{ runner.temp }}
+      # The download page shows the checksums of the packages. The demo does not need real ones
+      - run: |
+          mkdir packages
+          touch packages/Ampsteuerung_{Windows.exe,Linux.sh,Mac.zip,Android.apk,Quelltext.zip}
+          OUTPUT_FOLDER=packages python3 web/build.py
       - name: Tests with a browser
         run: |
           for t in $(grep -l "^from browser" test/t_*.py); do
