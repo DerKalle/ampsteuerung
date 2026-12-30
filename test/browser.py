@@ -20,7 +20,7 @@ class Browser:
             viewport={"width": width, "height": height}, has_touch=is_phone, is_mobile=is_phone
         )
         page = context.new_page()
-        page.on("pageerror", lambda error: self.errors.append(str(error)))
+        page.on("pageerror", lambda error: self.errors.append(error.stack))
         return page
 
 

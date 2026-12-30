@@ -6,7 +6,7 @@ import { runCommand } from './commands.js';
 import { currentJob, isJob, startJob } from './jobs.js';
 import { readLiveDocument, readLiveStatus, startLive, writeLive } from './live.js';
 import { updateReadings } from './readings.js';
-import { copy, findAmp, isCvr, readState, redoCount, rig, undoCount } from './rig.js';
+import { copy, findAmp, isCvr, readState, rig, undoCount } from './rig.js';
 import { createPreset, readBypassedBands, TEMPLATES } from './settings.js';
 
 const VERSION = '__VERSION__';
@@ -65,7 +65,6 @@ function readRig() {
       gruppen: rig.groups,
       log: rig.log,
       zurueck: undoCount(),
-      vor: redoCount(),
       staende: Object.keys(rig.savedStates),
       sperre: rig.isLocked,
       alles_stumm: rig.mutedByAll !== null,

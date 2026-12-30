@@ -110,8 +110,14 @@ class ObservedCvr(ObservedAmp):
         if self.band_map and is_other_name and not self.was_only_renamed(self._read_values(data)):
             self.band_map = {}
             self.forget_values()
-        if not self.band_map:
+        if not self.band_map and not self._recall_bands(data):
             self.set_free_bands({c: self._find_free_bands(data, c) for c in range(cvr.CHANNELS)})
+
+    def _recall_bands(self, data):
+        self.band_map = self._remembered_bands() or {}
+        if self.band_map and not self._adopt_remembered_eq(self._read_values(data)):
+            self.band_map = {}
+        return bool(self.band_map)
 
     @staticmethod
     def _find_free_bands(data, channel):
@@ -179,6 +185,7 @@ class ObservedCvr(ObservedAmp):
         self.readings["weg"] = routing
         self.is_sub = [output["sub"] for output in routing]
         self._settings_time = time.perf_counter()
+        self._finish_first_reading()
 
     # ---------- One round ----------
 

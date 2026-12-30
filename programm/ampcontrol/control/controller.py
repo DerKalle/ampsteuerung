@@ -15,6 +15,7 @@ import time
 from ..errors import UserError
 from ..limits import GROUP_EQ_BANDS
 from ..storage import write_json
+from .eq_memory import EqMemory
 from .groups import (
     Rig,
     amp_id,
@@ -66,6 +67,7 @@ class Controller:
         self._opened_before_mute_all = None
         self._groups_path = os.path.join(folder, "gruppen.json")
         self.groups = self._load_groups()
+        self._eq_memory = EqMemory(os.path.join(folder, "gruppen_eq.json"))
 
     # ---------- Amplifiers ----------
 
@@ -74,6 +76,7 @@ class Controller:
         with self.lock:
             self.amps[amp_id(amp)] = amp
             amp.controller = self
+            amp.remembered_eq = self._eq_memory.recall_amp(amp_id(amp))
             if list(self.groups) == [_DEFAULT_GROUP]:
                 channels = self.groups[_DEFAULT_GROUP]["kanaele"]
                 channels += [channel for channel in channel_ids(amp) if channel not in channels]
@@ -91,7 +94,7 @@ class Controller:
     def preset_changed(self, amp):
         """The amplifier loaded another preset. Old values are void, nothing is sent by itself."""
         with self.lock:
-            for step in self.history.undo_steps + self.history.redo_steps:
+            for step in self.history.steps:
                 for group in step.groups.values():
                     forget_base_levels(group, amp)
             for group in self.groups.values():
@@ -105,9 +108,11 @@ class Controller:
         with self.lock:
             self.journal.add(text, replace=replace)
 
-    def write_log(self, *, now=False):
+    def write_files(self, *, now=False):
+        """Called every second and at the end."""
         with self.lock:
             self.journal.write(now=now)
+            self._eq_memory.store(self.groups, self.amps)
 
     def _send(self, values):
         """Set wanted values {(amp id, name): value}. Returns German fault texts."""
@@ -148,12 +153,11 @@ class Controller:
         """Level or mute of one channel. name: "gain/0", "mute/0" ..."""
         with self.lock:
             amp = self.amps[id_]
-            undo_steps, redo_steps = self.history.snapshot()
+            earlier_steps = self.history.snapshot()
             is_new = self._record([(id_, name)], f"{id_} {name}", can_merge=True)
             fault = amp.set_wanted(name, value)
             if fault:
-                self.history.undo_steps = undo_steps
-                self.history.redo_steps = redo_steps
+                self.history.steps = earlier_steps
                 raise UserError(fault)
             self._forget_opened([(id_, name)])
             if name.startswith("gain"):
@@ -374,6 +378,31 @@ class Controller:
             self.log("Gruppen-EQ neu gesendet")
         _raise_faults(faults)
 
+    def amp_was_read(self, amp, *, has_group_eq):
+        """First reading of an amplifier. has_group_eq: from the last run of the program."""
+        with self.lock:
+            self._eq_memory.mark_as_read(amp_id(amp))
+            own_groups = {
+                name: group
+                for name, group in self.groups.items()
+                if set(group["kanaele"]) & set(channel_ids(amp))
+            }
+            for name, group in own_groups.items() if has_group_eq else ():
+                remembered = self._eq_memory.recall_group(name)
+                if remembered and not group["eq_benutzt"]:
+                    copy_eq(remembered, group)
+                    self.log(f"{name}: Gruppen-EQ vom letzten Mal übernommen")
+            self._mark_missing_eq()
+
+    def _mark_missing_eq(self):
+        """The page offers to send the group EQ to amplifiers that do not have it yet."""
+        for group in self.groups.values():
+            has_eq = group["ein"] and any(band["db"] for band in group[group["seite"]])
+            for id_, _ in self.amps.group_eq_places(group) if has_eq else ():
+                amp = self.amps[id_]
+                if amp.current and not any(name.startswith("eqdb") for name in amp.wanted):
+                    amp.needs_group_eq = True
+
     # ---------- Changes made at the amplifier ----------
 
     def adopt_change(self, amp, name, old_value, new_value):
@@ -430,24 +459,13 @@ class Controller:
 
     def undo(self):
         with self.lock:
-            if not self.history.undo_steps:
+            if not self.history.steps:
                 raise UserError("nichts zum Zurücknehmen")
-            step = self.history.undo_steps.pop()
-            faults = self._restore_step(step, self.history.redo_steps, "Zurückgenommen")
+            step = self.history.steps.pop()
+            faults = self._restore_step(step)
         _raise_faults(faults)
 
-    def redo(self):
-        with self.lock:
-            if not self.history.redo_steps:
-                raise UserError("nichts zum Wiederholen")
-            step = self.history.redo_steps.pop()
-            faults = self._restore_step(step, self.history.undo_steps, "Wiederholt")
-        _raise_faults(faults)
-
-    def _restore_step(self, step, opposite_steps, title):
-        opposite = self._create_step(step.label)
-        opposite.values = self._wanted_values(step.values)
-        opposite_steps.append(opposite)
+    def _restore_step(self, step):
         self._opened_before_mute_all = step.opened_before_mute_all
         self.groups = step.groups
         faults = self._send(
@@ -458,7 +476,7 @@ class Controller:
             }
         )
         self._save_groups()
-        self.log(f"{title}: {step.label}")
+        self.log(f"Zurückgenommen: {step.label}")
         return faults
 
     # ---------- Groups ----------
@@ -488,16 +506,6 @@ class Controller:
             self.log("Gruppen: " + ", ".join(sizes))
         _raise_faults(faults)
 
-    def reset_all(self):
-        """Everything as it was when the program started."""
-        with self.lock:
-            keys = [(id_, name) for id_, amp in self.amps.items() for name in amp.initial]
-            self._record(keys, "Alles zurückstellen")
-            for amp in self.amps.values():
-                amp.reset()
-            self.groups = {n: new_group(group["kanaele"]) for n, group in self.groups.items()}
-            self.log("Alles auf den Stand vom Programmstart")
-
     # ---------- Saved states ----------
 
     def save_state(self, name):
@@ -526,8 +534,7 @@ class Controller:
             return {
                 "gruppen": copy.deepcopy(self.groups),
                 "log": self.journal.recent(),
-                "zurueck": len(self.history.undo_steps),
-                "vor": len(self.history.redo_steps),
+                "zurueck": len(self.history.steps),
                 "staende": self.saved_states.names(),
                 "sperre": self.keeps_own_values,
                 "alles_stumm": self._opened_before_mute_all is not None,

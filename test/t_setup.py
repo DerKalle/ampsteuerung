@@ -5,6 +5,9 @@ from browser import fill, open_browser, setup_scripts
 from checks import check, finish
 from program import CVR, URL, post, running_program, value, wait_until
 
+from ampcontrol.formats import cvr, ipd
+from ampcontrol.formats.common import PresetError
+
 READ_TRIM = "setupPage.editor.preset.kanaele[0].trim"
 READ_TRIM_IN_AMP = """async () => {
   const request = { method: "POST", headers: { "X-Amp": "1" }, body: "{}" };
@@ -200,6 +203,54 @@ def test_curves(setup):
     check("mixer at -6 dB is in the curve", is_close(level, -6), level)
 
 
+def put_limit(channel, name, value):
+    """Set the value that this limit of the page (limits.js) belongs to."""
+    bands = {"frequency": "hz", "eqLevel": "db", "quality": "q"}
+    if name in bands:
+        channel["eq"][0][bands[name]] = value
+    elif name == "crossover":
+        channel["hp"]["hz"] = value
+    elif name == "level":
+        channel["trim"] = channel["volume"] = value
+    elif name == "mixer":
+        channel["mix"][0]["db"] = value
+    elif name in channel["schutz"]:
+        channel["schutz"][name] = value
+    else:
+        assert name in channel, f"unknown limit {name}"
+        channel[name] = value
+
+
+def is_accepted(amp, name, value):
+    if amp == "CVR":
+        channel = cvr.neutral_channel()
+        put_limit(channel, name, value)
+    else:
+        preset = ipd.neutral_preset()
+        put_limit(preset["kanaele"][0], name, value)
+    try:
+        if amp == "CVR":
+            cvr.channel_values(channel, check_limiters=False)
+        else:
+            ipd.preset_values(preset)
+    except PresetError:
+        return False
+    return True
+
+
+def test_limits(page):
+    limits = page.evaluate("async () => (await import('/ui/setup/limits.js')).LIMITS")
+    refused = [
+        (amp, name, value)
+        for amp, ranges in limits.items()
+        for name, ends in ranges.items()
+        for value in ends.values()
+        if not is_accepted(amp, name, value)
+    ]
+    check("the program accepts everything that the page can set", not refused, refused)
+    check("the check notices wrong limits", not is_accepted("CVR", "delay", 21))
+
+
 def main():
     with running_program(), open_browser() as browser:
         page = browser.open_page(width=1400, height=950)
@@ -211,6 +262,7 @@ def main():
         test_unsaved_preset(setup)
         test_amps(setup)
         test_curves(setup)
+        test_limits(page)
     finish()
 
 

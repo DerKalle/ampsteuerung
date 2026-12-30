@@ -2,7 +2,7 @@ name: Check
 
 on:
   push:
-    branches: [main, refactor]
+    branches: [main, next]
   pull_request:
 
 permissions:
@@ -33,6 +33,28 @@ jobs:
       - name: Tests without a browser
         run: |
           for t in $(grep -L "^from browser" test/t_*.py); do
+            echo "== $t"
+            python3 "$t"
+          done
+
+  user-interface:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      # The runner has Chrome already
+      - run: pip install playwright
+      # The download page shows the checksums of the packages. The demo does not need real ones
+      - run: |
+          mkdir packages
+          touch packages/Ampsteuerung_{Windows.exe,Linux.sh,Mac.zip,Android.apk,Quelltext.zip}
+          OUTPUT_FOLDER=packages python3 web/build.py
+      - name: Tests with a browser
+        run: |
+          for t in $(grep -l "^from browser" test/t_*.py); do
             echo "== $t"
             python3 "$t"
           done

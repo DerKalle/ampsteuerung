@@ -1,5 +1,12 @@
 # Änderungen
 
+## 3.4 (30.12.2026)
+- Gruppen-EQ: Das Programm kennt ihn nach einem Neustart oder Absturz wieder. Bisher zeigte es ihn flach an, und ein neuer EQ kam noch einmal obendrauf.
+- Öffnen direkt nach einem Auftrag: Statt „unbekannter Wert“ steht dort jetzt, dass die Werte noch gelesen werden.
+- Rückfrage bei mehr als 6 dB: Bei einigen Low-Shelf-Arten der CVR stand die falsche Frequenz dabei.
+- Android: Die App erlaubt unverschlüsselte Verbindungen nur noch zu sich selbst.
+- Hinweis für Mac, wie beim Aktualisieren die eigenen Daten erhalten bleiben.
+
 ## 3.3 (30.12.2026)
 **Wichtig für die Sicherheit, bitte aktualisieren.**
 - „Alles stumm“ und Gruppen-Mute gelten jetzt auch, während das Setup gerade überträgt, lädt, speichert oder einschaltet und während ein IPD in den Standby geht. Bisher konnte der Amp danach wieder aufgehen.

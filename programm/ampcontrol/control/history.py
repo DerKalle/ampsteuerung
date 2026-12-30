@@ -1,5 +1,5 @@
 # Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
-"""Undo and redo."""
+"""Undo."""
 
 import copy
 import time
@@ -24,14 +24,12 @@ class Step:
 
 class History:
     def __init__(self):
-        self.undo_steps = []
-        self.redo_steps = []
+        self.steps = []
 
     def record(self, step, values):
         """Remember the values before an action. Returns False if it continues the last step."""
-        self.redo_steps.clear()
         step.clock = time.monotonic()
-        last = self.undo_steps[-1] if self.undo_steps else None
+        last = self.steps[-1] if self.steps else None
         is_same = (
             last
             and last.can_merge
@@ -44,19 +42,18 @@ class History:
             last.values = {**values, **last.values}  # The oldest value counts
             return False
         step.values = dict(values)
-        self.undo_steps.append(step)
-        del self.undo_steps[:-_MAX_STEPS]
+        self.steps.append(step)
+        del self.steps[:-_MAX_STEPS]
         return True
 
     def clear(self):
-        self.undo_steps.clear()
-        self.redo_steps.clear()
+        self.steps.clear()
 
     def forget_amp(self, amp_id):
         """After a preset change the old values of this amplifier mean nothing any more."""
-        for step in self.undo_steps + self.redo_steps:
+        for step in self.steps:
             step.values = {key: value for key, value in step.values.items() if key[0] != amp_id}
 
     def snapshot(self):
         """Copy, to restore it if an action turns out to be impossible."""
-        return copy.copy(self.undo_steps), copy.copy(self.redo_steps)
+        return copy.copy(self.steps)

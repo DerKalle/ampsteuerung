@@ -222,19 +222,38 @@ class ObservedIpd(ObservedAmp):
             if self._keep_bands():
                 return
             self.forget_values()
-        self.set_free_bands(self._find_free_bands())
-        addresses = _level_addresses()
-        for place, bands in self.band_map.items():
-            for index, band in enumerate(bands):
-                for kind, member in _BAND_MEMBERS.items():
-                    addresses[f"{kind}/{place}/{index}"] = (Block.EQ, member, place, band)
-        current = self._read_current(addresses)
+        addresses, current = self._recall_bands()
+        if not current:
+            self.set_free_bands(self._find_free_bands())
+            addresses = self._list_addresses()
+            current = self._read_current(addresses)
         with self.lock:
             self._addresses = addresses
             self._names = {address: name for name, address in addresses.items()}
             self.current = current
         self._known_preset = self.preset
         self._is_set_up = True
+        self._finish_first_reading()
+
+    def _list_addresses(self):
+        """{value name: address}"""
+        addresses = _level_addresses()
+        for place, bands in self.band_map.items():
+            for index, band in enumerate(bands):
+                for kind, member in _BAND_MEMBERS.items():
+                    addresses[f"{kind}/{place}/{index}"] = (Block.EQ, member, place, band)
+        return addresses
+
+    def _recall_bands(self):
+        """Returns (addresses, values) if the group EQ of the last run is still there."""
+        self.band_map = self._remembered_bands() or {}
+        if self.band_map:
+            addresses = self._list_addresses()
+            current = self._read_current(addresses)
+            if self._adopt_remembered_eq(current):
+                return addresses, current
+            self.band_map = {}
+        return {}, {}
 
     def _read_current(self, addresses):
         values = self._read(addresses.values())

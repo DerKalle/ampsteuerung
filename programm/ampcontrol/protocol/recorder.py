@@ -98,8 +98,8 @@ def record(get_amps, controller, folder, stop_event):
     with open(path, "w", encoding="utf-8") as file:
         file.write(_HEADER)
         while not stop_event.wait(1.0):
-            controller.write_log()
             try:
+                controller.write_files()
                 for amp in get_amps():
                     if not amp.is_borrowed:
                         _record_amp(amp, controller, watchers, file)

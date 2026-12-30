@@ -453,11 +453,9 @@ const inputsOf = (amp, index) =>
 // ---------- States and undo ----------
 
 const undoStates = [];
-const redoStates = [];
 let lastChange = { key: '', time: 0 };
 
 const undoCount = () => undoStates.length;
-const redoCount = () => redoStates.length;
 
 const readState = () =>
   JSON.stringify({
@@ -484,7 +482,6 @@ function recordUndoStep(key = '') {
     undoStates.splice(0, undoStates.length - MAX_UNDO_STEPS);
   }
   lastChange = { key, time };
-  redoStates.length = 0;
 }
 
 /** Throws if there is nothing to undo. */
@@ -492,13 +489,12 @@ function undo() {
   if (!undoStates.length) {
     throw Error('nichts zum Zurücknehmen');
   }
-  redoStates.push(readState());
   restoreState(undoStates.pop());
   lastChange.key = '';
   log('Zurückgenommen');
 }
 
-return { copy, isCvr, flatEq, createGroup, rig, log, findAmp, findAmpByIp, reachableChannels, inputsOf, undoCount, redoCount, readState, restoreState, recordUndoStep, undo };
+return { copy, isCvr, flatEq, createGroup, rig, log, findAmp, findAmpByIp, reachableChannels, inputsOf, undoCount, readState, restoreState, recordUndoStep, undo };
 })();
 const module6 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
@@ -1346,10 +1342,10 @@ const { runCommand } = module1;
 const { currentJob, isJob, startJob } = module2;
 const { readLiveDocument, readLiveStatus, startLive, writeLive } = module3;
 const { updateReadings } = module6;
-const { copy, findAmp, isCvr, readState, redoCount, rig, undoCount } = module7;
+const { copy, findAmp, isCvr, readState, rig, undoCount } = module7;
 const { createPreset, readBypassedBands, TEMPLATES } = module8;
 
-const VERSION = '3.3';
+const VERSION = '3.4';
 /** Requests to the real web server. */
 const REAL_REQUESTS = /^(feedback\.php|index\.html|https?:)/;
 const DIFFERENT_STATE = 'Pegel, Mute oder EQ weichen vom gemerkten Stand ab';
@@ -1405,7 +1401,6 @@ function readRig() {
       gruppen: rig.groups,
       log: rig.log,
       zurueck: undoCount(),
-      vor: redoCount(),
       staende: Object.keys(rig.savedStates),
       sperre: rig.isLocked,
       alles_stumm: rig.mutedByAll !== null,

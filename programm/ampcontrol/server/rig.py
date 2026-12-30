@@ -254,7 +254,7 @@ class Rig:
     def shut_down(self, *, reset):
         """Close all connections. Returns the names of amplifiers that could not be reset."""
         failed = self._reset_values() if reset else []
-        self.controller.write_log(now=True)
+        self.controller.write_files(now=True)
         self.store()
         self.stop_event.set()
         for amp in self.amps:

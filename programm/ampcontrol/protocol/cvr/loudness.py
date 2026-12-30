@@ -11,6 +11,8 @@ _LOWEST_HZ = 20
 _HIGHEST_HZ = 20000
 _POINTS_PER_OCTAVE = 12
 _BANDS = range(1, cvr.EQ_BANDS + 1)
+_LOW_SHELVES = ("Low Shelf", "GenLow", "BWLowShelf", "BesLowShelf")
+"""The last three have slightly different curves, close enough for this question."""
 _FLAT_DB = 0.1
 """Below this difference the change is the same at all frequencies."""
 
@@ -51,7 +53,7 @@ def _band_level(code, frequency, hz, db, q):
     if type_ == "Glocke":
         numerator, denominator = _peaking(amplitude, w, q)
     else:
-        side = 1 if type_ == "Low Shelf" else -1
+        side = 1 if type_ in _LOW_SHELVES else -1
         numerator, denominator = _shelf(amplitude, w, q, side)
     z = cmath.rect(1, -2 * math.pi * frequency / _SAMPLE_RATE)
 
