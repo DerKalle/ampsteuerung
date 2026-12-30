@@ -38,7 +38,7 @@ function ampEntry(amp) {
       { class: 'row', style: 'margin-top:5px' },
       amp.amp === 'CVR' ? action('Live …', openLiveDialog, 'primary') : null,
       action('Preset laden …', openSlotDialog),
-      action('Ganz sichern …', openBackupDialog),
+      action('Alle Presets sichern …', openBackupDialog),
       action('Einstellungen …', openSettingsDialog),
     ),
   );
@@ -68,7 +68,7 @@ export function editAmp(amp) {
     amp.name || amp.ip,
     explanation(
       'Live: ',
-      'EQ, Delay, Trim und Mute gehen sofort in den Amp. Gain, Weichen und Limiter sind gesperrt.',
+      'EQ, Delay, Trim und Mute gehen sofort in die Endstufe. Gain, Weichen und Limiter sind gesperrt.',
     ),
     explanation('In Ruhe: ', 'Du änderst eine Kopie und überträgst sie am Schluss.'),
     [

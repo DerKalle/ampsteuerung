@@ -74,7 +74,7 @@ class IpdLink:
             except socket.timeout:
                 return
             if not data:
-                raise ConnectionError("Amp hat die Verbindung geschlossen")
+                raise ConnectionError("Endstufe hat die Verbindung geschlossen")
             yield list(self._buffer.add(data))
 
     def send_once(self, build_packet):
@@ -109,7 +109,7 @@ class IpdLink:
                 return values
             pause = self._pause_s * (1 + min(attempt, 4))
             self._next_packet_time = time.perf_counter() + pause
-        raise ConnectionError("Amp nimmt das Paket nicht an")
+        raise ConnectionError("Endstufe nimmt das Paket nicht an")
 
     def read(self, addresses, rounds):
         """{address: bytes}. Raises ConnectionError if a value does not come."""

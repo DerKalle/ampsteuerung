@@ -1,6 +1,9 @@
 # Änderungen
 
-## 3.4 (30.12.2026)
+## 3.5 (30.12.2026)
+- Texte: „Ganz sichern“ heißt jetzt „Alle Presets sichern“. Aus „der Amp“ und „der IPD“ werden „die Endstufe“ und „die IPD“.
+
+## 3.4 (nicht einzeln veröffentlicht, in 3.5 enthalten)
 - Gruppen-EQ: Das Programm kennt ihn nach einem Neustart oder Absturz wieder. Bisher zeigte es ihn flach an, und ein neuer EQ kam noch einmal obendrauf.
 - Öffnen direkt nach einem Auftrag: Statt „unbekannter Wert“ steht dort jetzt, dass die Werte noch gelesen werden.
 - Rückfrage bei mehr als 6 dB: Bei einigen Low-Shelf-Arten der CVR stand die falsche Frequenz dabei.
@@ -9,7 +12,7 @@
 
 ## 3.3 (30.12.2026)
 **Wichtig für die Sicherheit, bitte aktualisieren.**
-- „Alles stumm“ und Gruppen-Mute gelten jetzt auch, während das Setup gerade überträgt, lädt, speichert oder einschaltet und während ein IPD in den Standby geht. Bisher konnte der Amp danach wieder aufgehen.
+- „Alles stumm“ und Gruppen-Mute gelten jetzt auch, während das Setup gerade überträgt, lädt, speichert oder einschaltet und während eine IPD in den Standby geht. Bisher konnte die Endstufe danach wieder aufgehen.
 - Speichern auf einen Platz: Geht dabei etwas schief, sind die Ausgänge danach stumm statt offen.
 - Gruppen-EQ: Wer schnell das Band wechselt und „+“ oder „−“ drückt, verstellt nicht mehr das neue Band mit dem Wert des alten.
 - Setup, Live: „Rückgängig“ öffnet keine Ausgänge mehr, die inzwischen jemand stummgeschaltet hat.
@@ -22,11 +25,11 @@
 - Kurze WLAN-Aussetzer brechen die Anzeige eines laufenden Auftrags nicht mehr ab.
 - Falsches Passwort: Warten muss nur das Gerät, das sich vertippt hat. Fremde Webseiten können das Programm nicht mehr über Umwege ansprechen.
 - Linux: Das Update verlangt, dass das Programm vorher beendet ist.
-- Kleinere Fehler in Anzeige, Verlauf und EQ-Kurve des IPD behoben. Danke an REVIEW für die gründliche Prüfung.
+- Kleinere Fehler in Anzeige, Verlauf und EQ-Kurve der IPD behoben. Danke an REVIEW für die gründliche Prüfung.
 
 ## 3.2 (29.12.2026)
 - Programmcode komplett neu geordnet: kleine Module, englische Namen und Kommentare. Aussehen und Bedienung bleiben gleich, Gruppen, Einstellungen und Presets gelten weiter.
-- Live im Setup: Änderungen mit Pfeiltasten und Mausrad gehen sofort in den Amp, vorher erst mit der nächsten anderen Änderung.
+- Live im Setup: Änderungen mit Pfeiltasten und Mausrad gehen sofort in die Endstufe, vorher erst mit der nächsten anderen Änderung.
 - CVR: Preset laden geht etwas schneller, der Stand wird vorher nur noch einmal statt viermal gelesen.
 - Linux: Beim Aktualisieren verschwinden Dateien älterer Versionen, die es nicht mehr gibt.
 
@@ -41,4 +44,4 @@
 - Flake für Nix und NixOS, Datenordner wählbar (`AMPSTEUERUNG_DATEN`).
 
 ## Mitmachen
-Fehler und Vorschläge gern als Issue oder Pull-Request. Jeder Beitrag wird gelesen und getestet; was die Verbindung zu den Amps betrifft, vor der Veröffentlichung auch an einem echten Amp. Beiträge stehen unter derselben Lizenz wie das Projekt (AGPL-3.0 oder neuer).
+Fehler und Vorschläge gern als Issue oder Pull-Request. Jeder Beitrag wird gelesen und getestet; was die Verbindung zu den Amps betrifft, vor der Veröffentlichung auch an einer echten Endstufe. Beiträge stehen unter derselben Lizenz wie das Projekt (AGPL-3.0 oder neuer).

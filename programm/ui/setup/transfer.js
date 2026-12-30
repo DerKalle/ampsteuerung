@@ -1,5 +1,5 @@
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
-// Dialog "In den Amp": sends the preset, optionally to a preset slot.
+// Dialog "In die Endstufe": sends the preset, optionally to a preset slot.
 
 import { $ } from '../shared/dom.js';
 import { ampChoices, amps } from './amps.js';
@@ -27,13 +27,13 @@ import {
 
 const MAX_SLOT_NAME_LENGTH = { CVR: 24, IPD: 16 };
 const SEND_WARNING =
-  'Während der Übertragung sind alle Ausgänge stumm. Der bisherige Stand des Amps wird vorher ' +
+  'Während der Übertragung sind alle Ausgänge stumm. Der bisherige Stand der Endstufe wird vorher ' +
   'gesichert.';
 const SAVE_WARNING =
-  'Beim Speichern lädt der Amp Presets und kann dabei kurz offen sein. Bitte Lautsprecher ' +
+  'Beim Speichern lädt die Endstufe Presets und kann dabei kurz offen sein. Bitte Lautsprecher ' +
   'abziehen oder das Signal wegnehmen. Danach sind alle Ausgänge stumm.';
 const MUTE_CHOICES = [
-  ['vorher', 'Mute wie vorher am Amp'],
+  ['vorher', 'Mute wie vorher an der Endstufe'],
   ['stumm', 'Stumm lassen'],
   ['preset', 'Wie im Preset'],
 ];
@@ -66,7 +66,10 @@ function showSuccess(result, slotText) {
   const mutedText = open && muted ? ', stumm: ' + muted : '';
   const outputs = open ? 'Offen: ' + open + mutedText : 'Alle Ausgänge stumm';
   closeDialog();
-  showMessage(`Im Amp angekommen${slotText}, ${result.geprueft} Werte geprüft. ${outputs}`, true);
+  showMessage(
+    `In der Endstufe angekommen${slotText}, ${result.geprueft} Werte geprüft. ${outputs}`,
+    true,
+  );
 }
 
 function showWarnings(result) {
@@ -76,7 +79,7 @@ function showWarnings(result) {
     .map((open, i) => `${channelLabel(i, amp)} ${open ? 'offen' : 'stumm'}`)
     .join(', ');
   showDialog(
-    'Im Amp angekommen',
+    'In der Endstufe angekommen',
     build(
       'p',
       {},
@@ -175,8 +178,8 @@ class TransferDialog {
     this.progress.hide();
     const differences = findDifferences(answer.preset, this.expectedResult(answer.preset));
     const summary = differences.length
-      ? `${differences.length} Werte ändern sich (Amp → Preset)`
-      : 'Im Amp steht schon genau dieses Preset';
+      ? `${differences.length} Werte ändern sich (Endstufe → Preset)`
+      : 'In der Endstufe steht schon genau dieses Preset';
     this.differences.replaceChildren(build('b', {}, summary), differenceList(differences));
   }
 
@@ -216,13 +219,13 @@ class TransferDialog {
 
   open() {
     const destinations = [
-      ['now', 'Nur übertragen (gilt, bis am Amp ein anderes Preset geladen wird)'],
-      ['slot', 'Auf einem Presetplatz im Amp speichern'],
+      ['now', 'Nur übertragen (gilt, bis an der Endstufe ein anderes Preset geladen wird)'],
+      ['slot', 'Auf einem Presetplatz in der Endstufe speichern'],
     ];
     const choose = guarded((destination) => this.chooseDestination(destination));
     this.slotFields = fieldGrid(
       labelled('Platz', this.slot),
-      labelled('Name im Amp', this.slotName),
+      labelled('Name in der Endstufe', this.slotName),
     );
     this.slotFields.hidden = true;
     this.muteChoice = build(
@@ -232,7 +235,7 @@ class TransferDialog {
       ...radioGroup('mute', MUTE_CHOICES, (value) => (this.mute = value)),
     );
     showDialog(
-      `„${editor.preset.name}“ in den Amp`,
+      `„${editor.preset.name}“ in die Endstufe`,
       labelled('Amp', this.target),
       build('div', {}, ...radioGroup('destination', destinations, choose)),
       this.slotFields,

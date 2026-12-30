@@ -143,7 +143,7 @@ class ObservedIpd(ObservedAmp):
             if is_accepted:
                 return values
             time.sleep(0.002)
-        raise ConnectionError("Amp nimmt nichts an")
+        raise ConnectionError("Endstufe nimmt nichts an")
 
     def _ask(self, address):
         return self._exchange(read_packet(address))
@@ -416,7 +416,7 @@ class ObservedIpd(ObservedAmp):
         with self.lock:
             self.mutes_before_standby = self.mute_watch.apply(mutes_before)
         self._switch_to_standby()
-        return "" if self.is_standby else "der IPD ist nicht in Standby gegangen"
+        return "" if self.is_standby else "die IPD ist nicht in Standby gegangen"
 
     def _confirm_mutes(self):
         for name in _MUTES:
@@ -525,7 +525,7 @@ class ObservedIpd(ObservedAmp):
         self.fault = str(error) or type(error).__name__
         if "timed out" in self.fault or NOT_CONNECTED in self.fault:
             self.fault += (
-                " - ist der IPD schon mit einem anderen Programm verbunden (z. B. IntelliDrive)?"
+                " - ist die IPD schon mit einem anderen Programm verbunden (z. B. IntelliDrive)?"
             )
         self._link.close()
         self._is_set_up = False

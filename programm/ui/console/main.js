@@ -105,7 +105,7 @@ $('#open-setup').onclick = () => (location.hash = 'setup');
 
 function statusText({ amps, alarmed, noticed, limiting }) {
   if (!amps.length) {
-    return app.state.sucht ? 'Suche Amps …' : 'Noch kein Amp gefunden';
+    return app.state.sucht ? 'Suche Amps …' : 'Noch keine Endstufe gefunden';
   }
   if (alarmed.length === 1) {
     return ampName(alarmed[0]) + ': ' + alarmed[0].alerts[0];

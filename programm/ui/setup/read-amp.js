@@ -16,8 +16,8 @@ import {
 } from './ui.js';
 
 const LOAD_WARNING =
-  'Der Amp schaltet auf das gewählte Preset um. Dabei kann er kurz offen sein: bitte ' +
-  'Lautsprecher abziehen oder das Signal wegnehmen. Danach ist er stumm. Was im Amp verändert ' +
+  'Die Endstufe schaltet auf das gewählte Preset um. Dabei kann sie kurz offen sein: bitte ' +
+  'Lautsprecher abziehen oder das Signal wegnehmen. Danach ist sie stumm. Was in der Endstufe verändert ' +
   'und nicht gespeichert ist, geht verloren.';
 
 export async function readAmp(amp) {
@@ -48,7 +48,7 @@ async function loadSlot(amp, slot, name, progress) {
   preset.name = name;
   openPreset(preset);
   selectAmp(amp.ip);
-  showMessage(`„${name}“ geladen, der Amp ist stumm`, true);
+  showMessage(`„${name}“ geladen, die Endstufe ist stumm`, true);
 }
 
 function slotButtons(names, loadedName, onChoose) {
@@ -107,7 +107,7 @@ function showSlots(amp, names, reported) {
     progress.node,
     hasPresets
       ? slotButtons(names, loadedName, choose)
-      : build('p', {}, 'In diesem Amp ist kein Preset gespeichert.'),
+      : build('p', {}, 'In dieser Endstufe ist kein Preset gespeichert.'),
     hasPresets && [
       'Preset auswählen',
       () => loadSlot(amp, chosen.slot, chosen.name, progress),

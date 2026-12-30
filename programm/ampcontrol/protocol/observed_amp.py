@@ -350,16 +350,16 @@ class ObservedAmp:
     def borrow(self, effect):
         """The amplifier belongs to a job of the setup. effect: one of CHANGES_..."""
         if self.is_borrowed:
-            raise RuntimeError("Mit diesem Amp läuft schon ein Auftrag")
+            raise RuntimeError("Mit dieser Endstufe läuft schon ein Auftrag")
         if self.is_preparing_standby:
-            raise RuntimeError("Der Amp geht gerade in den Standby, bitte kurz warten")
+            raise RuntimeError("Die Endstufe geht gerade in den Standby, bitte kurz warten")
         self.released.clear()
         self.mute_watch.start()
         self.is_borrowed = True
         borrowed = BorrowedAmp(self.mute_watch)
         try:
             if self.last_seen and not self.released.wait(20):
-                raise RuntimeError("Der Amp ist noch beschäftigt, bitte noch einmal versuchen")
+                raise RuntimeError("Die Endstufe ist noch beschäftigt, bitte noch einmal versuchen")
             yield borrowed
         finally:
             if effect != CHANGES_NOTHING:

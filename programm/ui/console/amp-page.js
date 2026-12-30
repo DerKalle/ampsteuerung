@@ -43,7 +43,7 @@ function createLoadField() {
   const input = element('input');
   Object.assign(input, { inputMode: 'decimal', maxLength: 5 });
   input.style.cssText = 'width:70px;min-height:36px';
-  input.title = 'Nur für die Wattanzeige, am Amp ändert sich nichts';
+  input.title = 'Nur für die Wattanzeige, an der Endstufe ändert sich nichts';
   input.onfocus = () => input.select();
   input.onchange = () => {
     const ohms = parseDecimal(input.value);
@@ -271,7 +271,7 @@ export function renderAmpPage(ampId) {
   const amp = findAmp(ampId);
   if (!amp) {
     view = null;
-    const gone = 'Diesen Amp gibt es nicht mehr';
+    const gone = 'Diese Endstufe gibt es nicht mehr';
     if ($('#page-amp').textContent !== gone) {
       $('#page-amp').replaceChildren(element('h1', '', gone));
     }

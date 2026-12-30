@@ -99,13 +99,13 @@ class Commands:
     def _require_amp(self, request):
         amp = self._rig.find_by_id(request.get("amp"))
         if not amp:
-            raise UserError("Amp gibt es nicht")
+            raise UserError("Endstufe gibt es nicht")
         return amp
 
     @staticmethod
     def _require_free(amp):
         if amp.is_borrowed:
-            raise UserError("Am Amp läuft gerade ein Auftrag aus dem Setup")
+            raise UserError("An der Endstufe läuft gerade ein Auftrag aus dem Setup")
 
     def _set_value(self, request):
         self._require_free(self._require_amp(request))
@@ -125,7 +125,7 @@ class Commands:
     def _remove_amp(self, request):
         amp = self._require_amp(request)
         if amp.last_seen and time.perf_counter() - amp.last_seen < _PRESENT_S:
-            raise UserError("Dieser Amp ist gerade da. Entfernen geht nur, wenn er fehlt")
+            raise UserError("Diese Endstufe ist gerade da. Entfernen geht nur, wenn sie fehlt")
         self._rig.remove(amp)
 
     def _add_amp(self, request):
@@ -153,7 +153,7 @@ class Commands:
 
     def _start_amp_job(self, path, request):
         if self._app.live.is_live(request.get("ip")):
-            raise UserError("Dieser Amp ist gerade live im Setup. Bitte erst Live beenden.")
+            raise UserError("Diese Endstufe ist gerade live im Setup. Bitte erst Live beenden.")
         address = amp_actions.parse_address(request)
         action, parameters, result_name = self._amp_jobs[path](request)
 
@@ -205,7 +205,7 @@ class Commands:
         preset = request["preset"]
         if preset["amp"] != request["amp"]:
             raise UserError(
-                f"Das ist ein {preset['amp']}-Preset, der Amp ist ein {request['amp']}. "
+                f"Das ist ein {preset['amp']}-Preset, die Endstufe ist eine {request['amp']}. "
                 "Bitte vorher umrechnen."
             )
         library.check_preset(preset)

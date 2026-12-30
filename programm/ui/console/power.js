@@ -9,13 +9,13 @@ const CVR_ON = 'Nach etwa 5 Sekunden gilt wieder der Stand von vor dem Ausschalt
 const CVR_STANDBY =
   'Alle Ausgänge werden sofort stumm. Das Netzwerk bleibt an, du kannst sie hier wieder wecken.';
 const IPD_ON =
-  'Er startet stumm und stellt nach etwa 10 Sekunden den Zustand von vorher wieder her. ' +
-  'Beim Einschalten knackt er hörbar.';
+  'Sie startet stumm und stellt nach etwa 10 Sekunden den Zustand von vorher wieder her. ' +
+  'Beim Einschalten knackt sie hörbar.';
 // Measured: without our preparation the output opens for about 2 s, even with mute stored
 const IPD_ON_UNPREPARED =
-  'Er wurde nicht hier in den Standby geschickt: Nach 5 bis 7 Sekunden kann der Ausgang trotz ' +
+  'Sie wurde nicht hier in den Standby geschickt: Nach 5 bis 7 Sekunden kann der Ausgang trotz ' +
   'Mute rund 2 Sekunden offen sein. Bitte vorher das Signal wegnehmen.';
-const IPD_STANDBY = 'Er wird sofort stumm, der Standby folgt nach etwa 12 Sekunden.';
+const IPD_STANDBY = 'Sie wird sofort stumm, der Standby folgt nach etwa 12 Sekunden.';
 
 function outputLabel(amp, number) {
   if (!isCvr(amp)) {

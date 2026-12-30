@@ -5,7 +5,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Ampsteuerung Entwurf</title>
-    <meta name="robots" content="noindex,nofollow"><script src="demo.js?v=3.4-77cd9f"></script><script>window.AMP_SITE = {"version": "3.4", "setupUrl": "setup.html?v=3.4-77cd9f", "versionNote": "mit Beispieldaten. Es ist kein echter Amp verbunden.", "quitNote": "Hier auf der Webseite gibt es nichts zu beenden."};</script>
+    <meta name="robots" content="noindex,nofollow"><script src="demo.js?v=3.5-a8e76f"></script><script>window.AMP_SITE = {"version": "3.5", "setupUrl": "setup.html?v=3.5-a8e76f", "versionNote": "mit Beispieldaten. Es ist kein echter Amp verbunden.", "quitNote": "Hier auf der Webseite gibt es nichts zu beenden."};</script>
     <style>
 /* Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later */
 :root {
@@ -871,7 +871,7 @@ details[open] > summary::before {
         <section id="page-overview">
           
 <div class="notice small">
-  Entwurf 3.4 mit Beispieldaten: Es ist kein echter Amp verbunden, alles darf verstellt
+  Entwurf 3.5 mit Beispieldaten: Es ist kein echter Amp verbunden, alles darf verstellt
   werden. Monitor 3+4 fehlt absichtlich.
   <a href="download.html" style="color: var(--ac)">Programm für den echten Einsatz herunterladen</a>
 </div>
@@ -1014,7 +1014,7 @@ details[open] > summary::before {
     <dialog id="dialog"></dialog>
     <dialog id="feedback-dialog" aria-labelledby="feedback-title">
   <div class="row">
-    <h2 id="feedback-title">Feedback zum Entwurf 3.4</h2>
+    <h2 id="feedback-title">Feedback zum Entwurf 3.5</h2>
     <span class="spacer"></span><button id="feedback-close">Schließen</button>
   </div>
   <form id="feedback-form" style="margin-top: 12px">
@@ -1882,13 +1882,13 @@ const CVR_ON = 'Nach etwa 5 Sekunden gilt wieder der Stand von vor dem Ausschalt
 const CVR_STANDBY =
   'Alle Ausgänge werden sofort stumm. Das Netzwerk bleibt an, du kannst sie hier wieder wecken.';
 const IPD_ON =
-  'Er startet stumm und stellt nach etwa 10 Sekunden den Zustand von vorher wieder her. ' +
-  'Beim Einschalten knackt er hörbar.';
+  'Sie startet stumm und stellt nach etwa 10 Sekunden den Zustand von vorher wieder her. ' +
+  'Beim Einschalten knackt sie hörbar.';
 // Measured: without our preparation the output opens for about 2 s, even with mute stored
 const IPD_ON_UNPREPARED =
-  'Er wurde nicht hier in den Standby geschickt: Nach 5 bis 7 Sekunden kann der Ausgang trotz ' +
+  'Sie wurde nicht hier in den Standby geschickt: Nach 5 bis 7 Sekunden kann der Ausgang trotz ' +
   'Mute rund 2 Sekunden offen sein. Bitte vorher das Signal wegnehmen.';
-const IPD_STANDBY = 'Er wird sofort stumm, der Standby folgt nach etwa 12 Sekunden.';
+const IPD_STANDBY = 'Sie wird sofort stumm, der Standby folgt nach etwa 12 Sekunden.';
 
 function outputLabel(amp, number) {
   if (!isCvr(amp)) {
@@ -2021,8 +2021,8 @@ function askRemove(amp) {
     element(
       'p',
       'small',
-      'Er verschwindet aus der Übersicht und aus den Gruppen. ' +
-        'Taucht er wieder auf, findet ihn das Programm neu.',
+      'Sie verschwindet aus der Übersicht und aus den Gruppen. ' +
+        'Taucht sie wieder auf, findet das Programm sie neu.',
     ),
     ['Entfernen', () => post('/anlage/weg', { amp: amp.id }), 'primary'],
   );
@@ -2620,7 +2620,7 @@ function pendingTexts(amp) {
 
 function collectNotices(amp) {
   if (amp.leih) {
-    return ['Setup arbeitet gerade mit diesem Amp'];
+    return ['Setup arbeitet gerade mit dieser Endstufe'];
   }
   if (!amp.online) {
     return [];
@@ -2704,7 +2704,7 @@ function createLoadField() {
   const input = element('input');
   Object.assign(input, { inputMode: 'decimal', maxLength: 5 });
   input.style.cssText = 'width:70px;min-height:36px';
-  input.title = 'Nur für die Wattanzeige, am Amp ändert sich nichts';
+  input.title = 'Nur für die Wattanzeige, an der Endstufe ändert sich nichts';
   input.onfocus = () => input.select();
   input.onchange = () => {
     const ohms = parseDecimal(input.value);
@@ -2932,7 +2932,7 @@ function renderAmpPage(ampId) {
   const amp = findAmp(ampId);
   if (!amp) {
     view = null;
-    const gone = 'Diesen Amp gibt es nicht mehr';
+    const gone = 'Diese Endstufe gibt es nicht mehr';
     if ($('#page-amp').textContent !== gone) {
       $('#page-amp').replaceChildren(element('h1', '', gone));
     }
@@ -3615,8 +3615,8 @@ const { openDialog } = module5;
 const MAX_LIBRARY_BYTES = 2.8e6;
 const MAX_LISTED_FILES = 30;
 const NO_IPD_HELP =
-  'Kein IPD meldet sich. Falls einer eingeschaltet im Netz ist: Die Windows-Firewall blockiert ' +
-  'vermutlich pythonw.exe. In der Firewall zulassen oder die Adresse des IPD hier eintragen.';
+  'Keine IPD meldet sich. Falls eine eingeschaltet im Netz ist: Die Windows-Firewall blockiert ' +
+  'vermutlich pythonw.exe. In der Firewall zulassen oder die Adresse der IPD hier eintragen.';
 
 // ---------- End of the event ----------
 
@@ -3986,7 +3986,7 @@ $('#open-setup').onclick = () => (location.hash = 'setup');
 
 function statusText({ amps, alarmed, noticed, limiting }) {
   if (!amps.length) {
-    return app.state.sucht ? 'Suche Amps …' : 'Noch kein Amp gefunden';
+    return app.state.sucht ? 'Suche Amps …' : 'Noch keine Endstufe gefunden';
   }
   if (alarmed.length === 1) {
     return ampName(alarmed[0]) + ': ' + alarmed[0].alerts[0];

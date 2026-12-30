@@ -8,8 +8,8 @@ import { openDialog } from './widgets.js';
 const MAX_LIBRARY_BYTES = 2.8e6;
 const MAX_LISTED_FILES = 30;
 const NO_IPD_HELP =
-  'Kein IPD meldet sich. Falls einer eingeschaltet im Netz ist: Die Windows-Firewall blockiert ' +
-  'vermutlich pythonw.exe. In der Firewall zulassen oder die Adresse des IPD hier eintragen.';
+  'Keine IPD meldet sich. Falls eine eingeschaltet im Netz ist: Die Windows-Firewall blockiert ' +
+  'vermutlich pythonw.exe. In der Firewall zulassen oder die Adresse der IPD hier eintragen.';
 
 // ---------- End of the event ----------
 

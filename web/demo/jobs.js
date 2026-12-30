@@ -7,8 +7,8 @@ import { copy, findAmpByIp, isCvr, log, rig } from './rig.js';
 import { createPreset, readSettings, writeSettings } from './settings.js';
 
 export const ONLY_WITH_REAL_AMP =
-  'Das geht nur mit einem echten Amp. Hier auf der Webseite siehst du Beispieldaten.';
-const LIVE_IS_ACTIVE = 'Dieser Amp ist gerade live im Setup. Bitte erst Live beenden.';
+  'Das geht nur mit einer echten Endstufe. Hier auf der Webseite siehst du Beispieldaten.';
+const LIVE_IS_ACTIVE = 'Diese Endstufe ist gerade live im Setup. Bitte erst Live beenden.';
 
 const SLOT_COUNT = { CVR: 40, IPD: 100 };
 const SLOT_NAMES = {

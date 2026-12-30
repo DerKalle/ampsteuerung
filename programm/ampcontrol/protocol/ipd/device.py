@@ -48,7 +48,7 @@ _EMPTY_SLOT_LOADED = "Factory Default"
 
 _ALL_MUTED = dict.fromkeys(OUTPUT_MUTES, MUTED)
 _UNLINKED = dict.fromkeys(LINKS, b"\0")
-_BUSY_HINT = "IntelliDrive und Amp Live geschlossen? Der IPD nimmt nur eine Verbindung an."
+_BUSY_HINT = "IntelliDrive und Amp Live geschlossen? Die IPD nimmt nur eine Verbindung an."
 
 
 def _find_differences(current, wanted):
@@ -149,7 +149,7 @@ class IpdDevice(Device):
     @staticmethod
     def _not_accepted(differences):
         names = ", ".join(PRESET_ADDRESSES[address] for address in differences)
-        return UserError("Diese Werte nimmt der IPD nicht an: " + names[:300])
+        return UserError("Diese Werte nimmt die IPD nicht an: " + names[:300])
 
     def _write(self, wanted, text):
         """Send the differences and read everything back, until it is right."""
@@ -222,7 +222,7 @@ class IpdDevice(Device):
 
     def _check_access(self, *, to_save=False):
         if is_standby(self._read_fresh(STATUS)):
-            raise UserError("Der IPD ist im Standby. Bitte erst einschalten.")
+            raise UserError("Die IPD ist im Standby. Bitte erst einschalten.")
         rights = self._read_fresh(RIGHTS)[-1]
         if not rights & _MAY_CHANGE or (to_save and not rights & _MAY_SAVE):
             raise UserError(
@@ -258,7 +258,7 @@ class IpdDevice(Device):
             self._send(SLOT_NUMBER, _encode_slot(slot))
             if self._read_fresh(SLOT_NUMBER) == _encode_slot(slot):
                 return
-        raise UserError("Der IPD übernimmt die Platznummer nicht")
+        raise UserError("Die IPD übernimmt die Platznummer nicht")
 
     def load_slot(self, slot, *, mute="vorher"):
         """CAUTION: the IPD can be open for a moment."""
@@ -361,7 +361,7 @@ class IpdDevice(Device):
         A locked front panel can only be opened with its password, so the lock is not offered.
         """
         if lock is not None:
-            raise UserError("Die Sperre am IPD ist hier nicht eingebaut")
+            raise UserError("Die Sperre an der IPD ist hier nicht eingebaut")
         encoded = None if name is None else encode_device_name(name, TEXT_SIZE, b" ")
         for _ in range(4):
             current_name = decode_text(self._read_fresh(DEVICE_NAME))
@@ -369,7 +369,7 @@ class IpdDevice(Device):
                 return {"name": current_name, "sperre": None, "an": self._is_on()}
             self._send(DEVICE_NAME, encoded)
         raise UserError(
-            "Der IPD hat den Namen nicht übernommen (vielleicht fehlt ihm gerade das Recht dazu)"
+            "Die IPD hat den Namen nicht übernommen (vielleicht fehlt ihr gerade das Recht dazu)"
         )
 
     def _wait_until_mutes_are_stored(self):
@@ -378,7 +378,7 @@ class IpdDevice(Device):
         self._link.close()
         for step in range(_SAVING_MUTES_STEPS):
             remaining = _SAVING_MUTES_STEPS - step
-            text = f"Der IPD merkt sich „stumm“, noch {remaining} s"
+            text = f"Die IPD merkt sich „stumm“, noch {remaining} s"
             self.report(text, step / _SAVING_MUTES_STEPS)
             time.sleep(environment.ipd_pause_s / 3)
 
@@ -390,7 +390,7 @@ class IpdDevice(Device):
                     return
             except (UserError, OSError):
                 self._link.close()  # It closes the connection while switching
-        raise UserError("Der IPD hat nicht geschaltet")
+        raise UserError("Die IPD hat nicht geschaltet")
 
     def switch_power(self, *, turn_on=None):
         """On or standby. Muted afterwards. None: only read."""

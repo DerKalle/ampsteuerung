@@ -58,8 +58,8 @@ function askRemove(amp) {
     element(
       'p',
       'small',
-      'Er verschwindet aus der Übersicht und aus den Gruppen. ' +
-        'Taucht er wieder auf, findet ihn das Programm neu.',
+      'Sie verschwindet aus der Übersicht und aus den Gruppen. ' +
+        'Taucht sie wieder auf, findet das Programm sie neu.',
     ),
     ['Entfernen', () => post('/anlage/weg', { amp: amp.id }), 'primary'],
   );

@@ -58,7 +58,7 @@ function openToIpdDialog(source) {
   showDialog(
     'Für IPD umrechnen',
     note(
-      'Der IPD hat zwei Kanäle. Welche CVR-Kanäle sollen hinein? ' +
+      'Die IPD hat zwei Kanäle. Welche CVR-Kanäle sollen hinein? ' +
         'Die Eingangswahl kommt mit, Eingangs-EQ und Eingangs-Limiter nicht.',
     ),
     fieldGrid(...selects.map((select, i) => labelled('Kanal ' + channelLabel(i, 'IPD'), select))),
