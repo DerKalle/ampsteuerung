@@ -315,7 +315,8 @@ async function refreshHistory() {
 }
 
 setInterval(() => {
-  if (!$('#page-amp').hidden && app.state && !document.hidden) {
+  // The section is gone once the program was ended from this page
+  if ($('#page-amp')?.hidden === false && app.state && !document.hidden) {
     refreshHistory();
   }
 }, HISTORY_REFRESH_MS);

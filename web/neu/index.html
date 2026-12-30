@@ -5,7 +5,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Ampsteuerung Entwurf</title>
-    <meta name="robots" content="noindex,nofollow"><script src="demo.js?v=3.4-6fa9e0"></script><script>window.AMP_SITE = {"version": "3.4", "setupUrl": "setup.html?v=3.4-6fa9e0", "versionNote": "mit Beispieldaten. Es ist kein echter Amp verbunden.", "quitNote": "Hier auf der Webseite gibt es nichts zu beenden."};</script>
+    <meta name="robots" content="noindex,nofollow"><script src="demo.js?v=3.4-77cd9f"></script><script>window.AMP_SITE = {"version": "3.4", "setupUrl": "setup.html?v=3.4-77cd9f", "versionNote": "mit Beispieldaten. Es ist kein echter Amp verbunden.", "quitNote": "Hier auf der Webseite gibt es nichts zu beenden."};</script>
     <style>
 /* Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later */
 :root {
@@ -2976,7 +2976,8 @@ async function refreshHistory() {
 }
 
 setInterval(() => {
-  if (!$('#page-amp').hidden && app.state && !document.hidden) {
+  // The section is gone once the program was ended from this page
+  if ($('#page-amp')?.hidden === false && app.state && !document.hidden) {
     refreshHistory();
   }
 }, HISTORY_REFRESH_MS);
