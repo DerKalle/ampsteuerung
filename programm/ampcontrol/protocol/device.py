@@ -26,6 +26,18 @@ class Device:
     def __init__(self, ip, report=ignore_report):
         self.ip = ip
         self.report = report
+        self.muted_channels = frozenset
+        """Returns the outputs that somebody muted since the job began. They must not open."""
+
+    def _allowed_to_open(self, opened):
+        """opened: for each output whether it shall open."""
+        muted = self.muted_channels()
+        return [int(bool(is_open)) if i not in muted else 0 for i, is_open in enumerate(opened)]
+
+    def _check_may_open(self):
+        """Saving a slot opens the outputs for a moment, because it stores the mutes, too."""
+        if self.muted_channels():
+            raise UserError("Inzwischen wurde stummgeschaltet: nichts gespeichert, bleibt stumm")
 
     @contextlib.contextmanager
     def silent_reports(self):

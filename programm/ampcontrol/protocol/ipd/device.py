@@ -243,12 +243,13 @@ class IpdDevice(Device):
             "stumm": [False] * CHANNELS,
             "preset": [channel["offen"] for channel in preset["kanaele"]],
         }[mute]
+        opened = self._allowed_to_open(opened)
         self._write(_encode_mutes(opened), "Mute")
         return {
             "geschrieben": change_count,
             "geprueft": value_count,
             "sicherung": backup,
-            "offen": opened,
+            "offen": [bool(is_open) for is_open in opened],
             "warnungen": [],
         }
 
@@ -277,8 +278,15 @@ class IpdDevice(Device):
         # If the loaded preset is locked, the mutes stay as stored in the slot
         with contextlib.suppress(UserError):
             if mute != "preset":
-                self._write(mutes if mute == "vorher" else _ALL_MUTED, "Mute")
+                self._write(self._mutes_after_loading(mutes, mute), "Mute")
         return preset
+
+    def _mutes_after_loading(self, mutes, mute):
+        """mutes: {address: bytes} from before."""
+        if mute != "vorher":
+            return _ALL_MUTED
+        opened = [mutes[address] != MUTED for address in OUTPUT_MUTES]
+        return _encode_mutes(self._allowed_to_open(opened))
 
     def _rename(self, name, encoded_name):
         for _ in range(_ATTEMPTS):
@@ -304,13 +312,16 @@ class IpdDevice(Device):
         written = self._write_preset(preset, ipd.encode_preset(old_preset))
         # The slot stores the mutes, too. So they have to be right for a moment
         opened = [channel["offen"] for channel in preset["kanaele"]]
-        self._write(_encode_mutes(opened), "Mute fürs Speichern")
-        self._rename(name, encoded_name)
-        if self._read_fresh(SLOT_NUMBER) != _encode_slot(slot):
-            raise UserError("Die Platznummer stimmt nicht mehr, nichts gespeichert")
-        self.report(f"Speichern auf Platz {slot}", 0.9)
-        self._press(SAVE_SLOT)
-        self._mute()
+        self._check_may_open()
+        try:
+            self._write(_encode_mutes(opened), "Mute fürs Speichern")
+            self._rename(name, encoded_name)
+            if self._read_fresh(SLOT_NUMBER) != _encode_slot(slot):
+                raise UserError("Die Platznummer stimmt nicht mehr, nichts gespeichert")
+            self.report(f"Speichern auf Platz {slot}", 0.9)
+            self._press(SAVE_SLOT)
+        finally:
+            self._mute()
         check_saved(old_names, self.read_slot_names(), slot, name)
         self._check_slot(preset, slot)
         return {
@@ -326,8 +337,10 @@ class IpdDevice(Device):
 
     def _check_slot(self, preset, slot):
         """Load the slot again and compare everything."""
-        stored = ipd.encode_preset(self.load_slot(slot, mute="preset"))
-        self._mute()
+        try:
+            stored = ipd.encode_preset(self.load_slot(slot, mute="preset"))
+        finally:
+            self._mute()
         differences = _find_differences(stored, ipd.encode_preset(preset))
         if differences:
             raise UserError(f"Der Platz enthält {len(differences)} andere Werte als das Preset")

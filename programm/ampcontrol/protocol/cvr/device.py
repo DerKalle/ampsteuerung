@@ -156,6 +156,7 @@ class CvrDevice(Device):
         self.report("Ausgänge stumm", 0)
         self._mute()
         _, written = self._write(wanted, "Schreiben")
+        opened = self._allowed_to_open(opened)
         self._write([{"open": is_open} for is_open in opened], "Mute")
         for values, is_open in zip(wanted, opened):
             values["open"] = is_open
@@ -258,9 +259,13 @@ class CvrDevice(Device):
     def load_slot(self, slot, *, mute="vorher"):
         """CAUTION: the CVR opens its outputs as stored in the slot until they are muted again."""
         opened = self._read_mutes()
-        preset = self._describe(self._load(slot))
+        try:
+            preset = self._describe(self._load(slot))
+        except (UserError, OSError):
+            self._mute()  # Nobody knows what is loaded now
+            raise
         if mute != "preset":
-            wanted = opened if mute == "vorher" else [0] * cvr.CHANNELS
+            wanted = self._allowed_to_open(opened) if mute == "vorher" else [0] * cvr.CHANNELS
             self._write([{"open": is_open} for is_open in wanted], "Mute")
         return preset
 
@@ -280,12 +285,14 @@ class CvrDevice(Device):
         # The slot stores the mutes, too. So they have to be right for a moment
         opened = [{"open": int(bool(channel["offen"]))} for channel in preset["kanaele"]]
         self.report(f"Speichern auf Platz {slot}", 0.9)
-        self._write(opened, "Mute fürs Speichern")
-        self._connection.send(self.ip, packets.build_save_slot(slot, encoded_name))
-        self._wait_until_idle()
-        new_names = self.read_slot_names()
-        self._mute()
-        check_saved(old_names, new_names, slot, name)
+        self._check_may_open()
+        try:
+            self._write(opened, "Mute fürs Speichern")
+            self._connection.send(self.ip, packets.build_save_slot(slot, encoded_name))
+            self._wait_until_idle()
+        finally:
+            self._mute()
+        check_saved(old_names, self.read_slot_names(), slot, name)
         self._check_slot(preset, slot)
         return {
             **result,
@@ -297,8 +304,10 @@ class CvrDevice(Device):
 
     def _check_slot(self, preset, slot):
         """Load the slot again and compare everything."""
-        loaded = self.load_slot(slot, mute="preset")
-        self._mute()
+        try:
+            loaded = self.load_slot(slot, mute="preset")
+        finally:
+            self._mute()
         data = base64.b64decode(loaded["basis"])
         differences = find_differences(data, preset_values(preset))
         if differences:

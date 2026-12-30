@@ -180,7 +180,8 @@ class Controller:
             values = {}
             for channel in self.groups[name]["kanaele"]:
                 amp, index = self.amps.channel(channel)
-                if amp and f"mute/{index}" in amp.current:
+                # Right after a job the settings are not known yet, but muting must work
+                if amp and (f"mute/{index}" in amp.current or (is_muted and amp.last_seen)):
                     values[(amp_id(amp), f"mute/{index}")] = 1 if is_muted else 0
             self._record(values, f"mute {name}")
             self._forget_opened(values)
@@ -205,6 +206,9 @@ class Controller:
             current = self._mute_values()
             opened = {key for key, is_muted in current.items() if not is_muted}
             values = dict.fromkeys(current, 1)
+            for id_, amp in self.amps.items():
+                if amp.last_seen:  # Also right after a job, when the settings are not known yet
+                    values.update({(id_, name): 1 for name in amp.mute_names()})
             self._record(values, "alles stumm")
             # A second press finds nothing open and must not forget the first one
             self._opened_before_mute_all = opened or self._opened_before_mute_all or set()
