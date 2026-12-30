@@ -416,6 +416,55 @@ def test_ipd_standby():
         check("on, and open as before", ipd_outputs(simulator) == [True, False])
 
 
+def test_restart_with_group_eq():
+    """The program ends without taking its EQ back. The next start must know it."""
+    cvr, ipd = CvrSimulator(cvr_settings(), 0), IpdSimulator(ipd_settings(), 0)
+    with scene("restart with group EQ", {CVR_IP: cvr}, {IPD_IP: ipd}) as network:
+        folder = tempfile.mkdtemp()
+
+        def start():
+            controller = Controller(folder)
+            amps = [ObservedCvr(CVR_IP), ObservedIpd(IPD_IP)]
+            for amp in amps:
+                controller.add_amp(amp)
+                observe(network, amp, 6)
+            return controller, amps
+
+        def settle(controller, amps):
+            for amp in amps:
+                observe(network, amp, 15)
+            controller.write_files()
+
+        controller, amps = start()
+        settings = bytes(cvr.settings), dict(ipd.settings)
+        controller.change_group_eq("Alle", {"band": 0, "hz": 200, "db": -5, "q": 1})
+        settle(controller, amps)
+        with_eq = bytes(cvr.settings), dict(ipd.settings)
+        controller, amps = start()
+        band = controller.groups["Alle"]["A"][0]
+        check("the group shows its EQ", (band["hz"], band["db"]) == (200, -5), band)
+        settle(controller, amps)
+        check("nothing was sent", (bytes(cvr.settings), dict(ipd.settings)) == with_eq)
+        controller.change_group_eq("Alle", {"band": 0, "db": 0})
+        settle(controller, amps)
+        levels = [amp.current[f"eqdb/{place}/0"] for amp in amps for place in (0, 1)]
+        check("flat again, not twice", levels == [0, 0, 0, 0], levels)
+        controller.change_group_eq("Alle", {"band": 0, "db": -5})
+        settle(controller, amps)
+        controller, amps = start()
+        controller.reset_all()
+        settle(controller, amps)
+        is_original = bytes(cvr.settings) == settings[0] and dict(ipd.settings) == settings[1]
+        check("everything as before the first start", is_original)
+        controller.change_group_eq("Alle", {"band": 0, "db": -5})
+        settle(controller, amps)
+        cvr.settings = bytearray(settings[0])
+        controller, amps = start()
+        is_offered = amps[0].needs_group_eq and not amps[1].needs_group_eq
+        check("an amplifier with another state is not touched", bytes(cvr.settings) == settings[0])
+        check("but the EQ is offered", is_offered, [amp.needs_group_eq for amp in amps])
+
+
 def test_borrowed_amp():
     simulator = CvrSimulator(cvr_settings(), 0)
     with scene("job of the setup during the observation", {CVR_IP: simulator}) as network:
@@ -603,6 +652,7 @@ def main():
             test_missing_cvr_keeps_its_name,
             test_ipd_values,
             test_ipd_standby,
+            test_restart_with_group_eq,
             test_borrowed_amp,
             test_mute_all_before_standby,
             test_muted_after_failed_save,

@@ -15,6 +15,7 @@ import time
 from ..errors import UserError
 from ..limits import GROUP_EQ_BANDS
 from ..storage import write_json
+from .eq_memory import EqMemory
 from .groups import (
     Rig,
     amp_id,
@@ -66,6 +67,7 @@ class Controller:
         self._opened_before_mute_all = None
         self._groups_path = os.path.join(folder, "gruppen.json")
         self.groups = self._load_groups()
+        self._eq_memory = EqMemory(os.path.join(folder, "gruppen_eq.json"))
 
     # ---------- Amplifiers ----------
 
@@ -74,6 +76,7 @@ class Controller:
         with self.lock:
             self.amps[amp_id(amp)] = amp
             amp.controller = self
+            amp.remembered_eq = self._eq_memory.recall_amp(amp_id(amp))
             if list(self.groups) == [_DEFAULT_GROUP]:
                 channels = self.groups[_DEFAULT_GROUP]["kanaele"]
                 channels += [channel for channel in channel_ids(amp) if channel not in channels]
@@ -105,9 +108,11 @@ class Controller:
         with self.lock:
             self.journal.add(text, replace=replace)
 
-    def write_log(self, *, now=False):
+    def write_files(self, *, now=False):
+        """Called every second and at the end."""
         with self.lock:
             self.journal.write(now=now)
+            self._eq_memory.store(self.groups, self.amps)
 
     def _send(self, values):
         """Set wanted values {(amp id, name): value}. Returns German fault texts."""
@@ -373,6 +378,31 @@ class Controller:
             faults = self._send(values)
             self.log("Gruppen-EQ neu gesendet")
         _raise_faults(faults)
+
+    def amp_was_read(self, amp, *, has_group_eq):
+        """First reading of an amplifier. has_group_eq: from the last run of the program."""
+        with self.lock:
+            self._eq_memory.mark_as_read(amp_id(amp))
+            own_groups = {
+                name: group
+                for name, group in self.groups.items()
+                if set(group["kanaele"]) & set(channel_ids(amp))
+            }
+            for name, group in own_groups.items() if has_group_eq else ():
+                remembered = self._eq_memory.recall_group(name)
+                if remembered and not group["eq_benutzt"]:
+                    copy_eq(remembered, group)
+                    self.log(f"{name}: Gruppen-EQ vom letzten Mal übernommen")
+            self._mark_missing_eq()
+
+    def _mark_missing_eq(self):
+        """The page offers to send the group EQ to amplifiers that do not have it yet."""
+        for group in self.groups.values():
+            has_eq = group["ein"] and any(band["db"] for band in group[group["seite"]])
+            for id_, _ in self.amps.group_eq_places(group) if has_eq else ():
+                amp = self.amps[id_]
+                if amp.current and not any(name.startswith("eqdb") for name in amp.wanted):
+                    amp.needs_group_eq = True
 
     # ---------- Changes made at the amplifier ----------
 

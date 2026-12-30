@@ -12,7 +12,7 @@ import copy
 
 _FLAT_BAND = {"hz": 1000, "db": 0.0, "q": 1.4}
 _FLAT_FREQUENCIES = (100, 400, 1600, 6400)
-_EQ_FIELDS = ("A", "B", "seite", "ein", "eq_benutzt")
+EQ_FIELDS = ("A", "B", "seite", "ein", "eq_benutzt")
 _IPD_PEAKING_TYPE = 128
 _CVR_PEAKING_TYPE = 0
 
@@ -163,5 +163,5 @@ def _band_values(amp, band, place):
 
 
 def copy_eq(source, target):
-    for name in _EQ_FIELDS:
+    for name in EQ_FIELDS:
         target[name] = copy.deepcopy(source[name])

@@ -100,6 +100,8 @@ class ObservedAmp:
         self.input_eq_hint = ""
         self.needs_group_eq = False  # A new preset was loaded, so the group EQ is gone
         self.is_eq_changed_outside = False
+        self.remembered_eq = None  # From the last run, see control/eq_memory.py
+        self._was_read = False
 
         # Changes made at the amplifier
         self.outside_change = None  # (German text, time)
@@ -273,6 +275,32 @@ class ObservedAmp:
                 for place, bands in free_bands.items()
                 if len(bands) < GROUP_EQ_BANDS
             ]
+
+    def _remembered_bands(self):
+        """{input: bands} of the group EQ from the last run, or None."""
+        if self._was_read or not self.remembered_eq:
+            return None
+        return {int(place): bands for place, bands in self.remembered_eq["baender"].items()}
+
+    def _adopt_remembered_eq(self, current):
+        """current: values read with the remembered bands. Returns whether the amplifier still has
+        exactly the group EQ of the last run."""
+        wanted = self.remembered_eq["werte"]
+        if not all(self.is_same(name, current.get(name), value) for name, value in wanted.items()):
+            return False
+        with self.lock:
+            self.wanted.update(wanted)
+            self.confirmed.update(wanted)
+            self.initial.update(self.remembered_eq["start"])
+        return True
+
+    def _finish_first_reading(self):
+        if self._was_read:
+            return
+        self._was_read = True
+        has_group_eq = any(name.startswith("eqdb") for name in self.wanted)
+        if self.controller:
+            self.controller.amp_was_read(self, has_group_eq=has_group_eq)
 
     def was_only_renamed(self, current):
         """If our EQ values are still in their bands, the preset was saved, not loaded."""

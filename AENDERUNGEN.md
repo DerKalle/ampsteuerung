@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.4 (in Arbeit)
+- Gruppen-EQ: Das Programm kennt ihn nach einem Neustart oder Absturz wieder. Bisher zeigte es ihn flach an, und ein neuer EQ kam noch einmal obendrauf.
+
 ## 3.3 (30.12.2026)
 **Wichtig für die Sicherheit, bitte aktualisieren.**
 - „Alles stumm“ und Gruppen-Mute gelten jetzt auch, während das Setup gerade überträgt, lädt, speichert oder einschaltet und während ein IPD in den Standby geht. Bisher konnte der Amp danach wieder aufgehen.
