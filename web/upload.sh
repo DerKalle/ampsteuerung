@@ -17,6 +17,8 @@ fi
 if ! ssh-keygen -F "$SFTP_HOST" -f "$KNOWN_HOSTS" > /dev/null 2>&1; then
   echo "::error::The key of the server is not in web/known_hosts. It says it is:"
   ssh-keyscan "$SFTP_HOST" 2> /dev/null | ssh-keygen -lf -
+  echo "Compare them with a second source, then add the matching lines:"
+  ssh-keyscan "$SFTP_HOST" 2> /dev/null
   exit 1
 fi
 
