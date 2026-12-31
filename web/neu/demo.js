@@ -1345,7 +1345,7 @@ const { updateReadings } = module6;
 const { copy, findAmp, isCvr, readState, rig, undoCount } = module7;
 const { createPreset, readBypassedBands, TEMPLATES } = module8;
 
-const VERSION = '3.7';
+const VERSION = '3.8';
 /** Requests to the real web server. */
 const REAL_REQUESTS = /^(feedback\.php|index\.html|https?:)/;
 const DIFFERENT_STATE = 'Pegel, Mute oder EQ weichen vom gemerkten Stand ab';

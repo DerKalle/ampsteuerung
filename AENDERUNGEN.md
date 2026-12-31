@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.8 (31.12.2026)
+- „Alle Presets sichern“, Laden und Speichern an der CVR sind deutlich schneller: Das Programm wartet nur noch, bis die Endstufe wirklich fertig ist.
+- Geht der Speicherbefehl im Netzwerk verloren, versucht es das Programm noch einmal, statt einen Fehler zu melden.
+- „Wieder öffnen“ nach einem Neustart: klappt auch, wenn das Programm direkt nach „Alles stumm“ abstürzt.
+
 ## 3.7 (31.12.2026)
 - „Alles stumm“: „Wieder öffnen“ funktioniert auch nach einem Neustart des Programms, bis zu 12 Stunden lang und nur mit demselben Preset.
 - Ein angebotener Gruppen-EQ bleibt auch nach mehreren Neustarts angeboten.
