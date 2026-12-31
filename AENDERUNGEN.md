@@ -1,6 +1,6 @@
 # Änderungen
 
-## 3.7 (in Arbeit)
+## 3.7 (31.12.2026)
 - „Alles stumm“: „Wieder öffnen“ funktioniert auch nach einem Neustart des Programms, bis zu 12 Stunden lang und nur mit demselben Preset.
 - Ein angebotener Gruppen-EQ bleibt auch nach mehreren Neustarts angeboten.
 - Handys im WLAN: Die laufende Anzeige braucht nur noch einen Bruchteil der Daten.
