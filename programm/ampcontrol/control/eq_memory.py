@@ -49,8 +49,16 @@ class EqMemory:
         try:
             with open(self._path, encoding="utf-8") as file:
                 content = json.load(file)
-            return {"gruppen": dict(content["gruppen"]), "amps": dict(content["amps"])}
-        except (OSError, ValueError, KeyError, TypeError):
+            amps = {
+                id_: {**entry, **{key: dict(entry[key]) for key in ("baender", "werte", "start")}}
+                for id_, entry in content["amps"].items()
+            }
+            groups = {
+                name: {key: group[key] for key in EQ_FIELDS}
+                for name, group in content["gruppen"].items()
+            }
+            return {"gruppen": groups, "amps": amps}
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
             return {"gruppen": {}, "amps": {}}  # First start or damaged file
 
     def recall_amp(self, id_):

@@ -19,6 +19,7 @@ from simulators import CvrSimulator, IpdSimulator
 from virtual_network import VirtualNetwork
 
 from ampcontrol.control.controller import Controller
+from ampcontrol.control.eq_memory import EqMemory
 from ampcontrol.control.mute_memory import MuteMemory
 from ampcontrol.control.saved_states import SavedStates
 from ampcontrol.errors import UserError
@@ -548,8 +549,7 @@ def test_open_again_after_restart():
 
         def restart_muted():
             program.controller.mute_all()
-            program.observe()
-            program.controller.write_files()
+            program.observe()  # Without write_files(), which is only called every second
             program.start()
 
         def can_open_again():
@@ -582,6 +582,15 @@ def test_open_again_after_restart():
         check("remembered on the same day", MuteMemory(path).recall_opened())
         with mock.patch("time.time", return_value=network.now + 13 * 3600):
             check("forgotten the next day", not MuteMemory(path).recall_opened())
+            program.controller.mute_all()
+            check("a second press counts again", MuteMemory(path).recall_opened())
+        with open(path, "w", encoding="utf-8") as file:
+            json.dump({"zeit": network.now, "amps": {CVR_ID: 5}}, file)
+        check("a wrong file does not stop the start", not MuteMemory(path).recall_opened())
+        path = f"{program.folder}/gruppen_eq.json"
+        with open(path, "w", encoding="utf-8") as file:
+            json.dump({"gruppen": {"Alle": 5}, "amps": {CVR_ID: 5}}, file)
+        check("neither with the EQ", EqMemory(path).recall_amp(CVR_ID) is None)
 
 
 def test_crash_right_after_a_change():

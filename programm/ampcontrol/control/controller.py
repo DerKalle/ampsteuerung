@@ -238,6 +238,8 @@ class Controller:
             # A second press finds nothing open and must not forget the first one
             self._opened_before_mute_all = opened or self._opened_before_mute_all or set()
             faults = self._send(values)
+            with contextlib.suppress(OSError):  # A full disk, the recorder reports it
+                self._mute_memory.store(self._opened_before_mute_all, self.amps, is_new=True)
             self.log("Alles stumm")
         _raise_faults(faults)
 
