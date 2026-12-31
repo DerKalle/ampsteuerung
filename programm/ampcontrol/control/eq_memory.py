@@ -6,9 +6,11 @@ the next start would take these bands for a part of the preset, show a flat grou
 one on top of it.
 
 File: {"gruppen": {name: EQ fields},
-       "amps": {id: {"baender": {input: [band]}, "werte", "start", "moeglich": {name: [value]}}}}
+       "amps": {id: {"baender": {input: [band]}, "werte", "start", "moeglich": {name: [value]},
+                       "fehlt"}}}
 "werte" are the wanted values, "start" the ones from before the group EQ. "moeglich" are values that
 can still be in the amplifier, because it has not confirmed the wanted one yet.
+"fehlt": the page offers to send the group EQ, because the amplifier does not have it.
 """
 
 import json
@@ -16,6 +18,7 @@ import json
 from ..storage import write_json
 from .groups import EQ_FIELDS
 
+_MISSING_EQ = {"baender": {}, "werte": {}, "start": {}, "moeglich": {}, "fehlt": True}
 _MAX_POSSIBLE_VALUES = 50
 """Of one value, while somebody moves a slider and the amplifier does not answer."""
 
@@ -70,17 +73,18 @@ class EqMemory:
             self._note_values(id_, amp)
 
     def _describe_amp(self, id_, amp):
-        """None if the amplifier has no group EQ."""
+        """None if the amplifier neither has a group EQ nor should have one."""
         wanted = _eq_values(amp.wanted)
         possible = self._note_values(id_, amp)
         if not any(any(values) for name, values in possible.items() if name.startswith("eqdb")):
-            return None
+            return dict(_MISSING_EQ) if amp.needs_group_eq else None
         start = {name: value for name, value in _eq_values(amp.initial).items() if name in wanted}
         return {
             "baender": amp.band_map_for_file(),
             "werte": wanted,
             "start": start,
             "moeglich": {name: values for name, values in possible.items() if len(values) > 1},
+            "fehlt": amp.needs_group_eq,
         }
 
     def store(self, groups, amps):

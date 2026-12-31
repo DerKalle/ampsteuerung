@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.7 (in Arbeit)
+- „Alles stumm“: „Wieder öffnen“ funktioniert auch nach einem Neustart des Programms, bis zu 12 Stunden lang und nur mit demselben Preset.
+- Ein angebotener Gruppen-EQ bleibt auch nach mehreren Neustarts angeboten.
+- Handys im WLAN: Die laufende Anzeige braucht nur noch einen Bruchteil der Daten.
+
 ## 3.6 (30.12.2026)
 - Gruppen-EQ nach einem Absturz: Hat die Endstufe inzwischen ein anderes Preset, bietet das Programm den EQ jetzt an, statt ihn zu vergessen.
 - Auch ein EQ, der erst kurz vor dem Absturz geändert wurde, wird nach dem Neustart erkannt.
