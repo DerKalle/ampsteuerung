@@ -27,6 +27,8 @@ QUERIES = {
 }
 WRITES = {
     "write_trim_-3dB": packets.build_setting("trim", 0, -3),
+    "load_slot": packets.build_load_slot(40),
+    "save_slot": packets.build_save_slot(5, b"REVIEW Test A"),
     "write_mute_channel_1": packets.build_setting("open", 0, 0),
 }
 

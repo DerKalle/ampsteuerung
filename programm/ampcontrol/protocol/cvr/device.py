@@ -20,6 +20,7 @@ _ATTEMPTS = 4
 _PACKET_PAUSE_S = 0.004
 _PACKETS_PER_BURST = 12
 _BURST_PAUSE_S = 0.02
+_BUSY_START_S = 0.3
 _MAX_SLOT_NAME_LENGTH = 24
 _DEVICE_NAME_SIZE = 32
 _ALL_MUTED = [{"open": 0}] * cvr.CHANNELS
@@ -242,9 +243,13 @@ class CvrDevice(Device):
         raise UserError("Die CVR liefert ihre Platznamen nicht")
 
     def _wait_until_idle(self):
-        """The CVR does not answer while it loads or saves. Take whatever arrives."""
-        for _ in self._connection.receive(time.time() + environment.cvr_pause_s):
+        """The CVR answers questions only after it has loaded (1.2 s) or saved (0.9 s, both
+        measured, REVIEW R-113). So the first answer tells that it has finished."""
+        pause = min(_BUSY_START_S, environment.cvr_pause_s)
+        for _ in self._connection.receive(time.time() + pause):
             pass
+        wait = environment.cvr_pause_s
+        self._connection.request(self.ip, Function.ALL_SETTINGS, wait=wait, attempts=1)
 
     def _load(self, slot):
         for _ in range(3):
@@ -288,11 +293,10 @@ class CvrDevice(Device):
         self._check_may_open()
         try:
             self._write(opened, "Mute fürs Speichern")
-            self._connection.send(self.ip, packets.build_save_slot(slot, encoded_name))
-            self._wait_until_idle()
+            new_names = self._save(slot, encoded_name)
         finally:
             self._mute()
-        check_saved(old_names, self.read_slot_names(), slot, name)
+        check_saved(old_names, new_names, slot, name)
         self._check_slot(preset, slot)
         return {
             **result,
@@ -301,6 +305,16 @@ class CvrDevice(Device):
             "alt": backup,
             "offen": [False] * cvr.CHANNELS,
         }
+
+    def _save(self, slot, encoded_name):
+        """Returns the names of all slots afterwards. The command can get lost."""
+        for _ in range(3):
+            self._connection.send(self.ip, packets.build_save_slot(slot, encoded_name))
+            self._wait_until_idle()
+            names = self.read_slot_names()
+            if names[slot - 1] == decode_name(encoded_name):
+                break
+        return names
 
     def _check_slot(self, preset, slot):
         """Load the slot again and compare everything."""

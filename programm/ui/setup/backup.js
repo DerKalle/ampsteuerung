@@ -20,7 +20,7 @@ import {
 
 const DURATION = {
   IPD: 'Rund 13 Sekunden je Platz (gemessen: 42 Plätze in 9 Minuten).',
-  CVR: 'Rund 5 Sekunden je Platz (gemessen: 34 Plätze in 3 Minuten).',
+  CVR: 'Rund 2 Sekunden je Platz.',
 };
 
 // ---------- Backup ----------

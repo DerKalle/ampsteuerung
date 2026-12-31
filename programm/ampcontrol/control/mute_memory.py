@@ -29,8 +29,12 @@ class MuteMemory:
             with open(self._path, encoding="utf-8") as file:
                 content = json.load(file)
             if 0 <= time.time() - content["zeit"] < _MAX_AGE_S:
-                return {"zeit": content["zeit"], "amps": dict(content["amps"])}
-        except (OSError, ValueError, KeyError, TypeError):
+                amps = {
+                    id_: {"preset": str(entry["preset"]), "mutes": [str(m) for m in entry["mutes"]]}
+                    for id_, entry in content["amps"].items()
+                }
+                return {"zeit": content["zeit"], "amps": amps}
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
             pass  # First start or damaged file
         return {"zeit": 0, "amps": {}}
 
@@ -45,8 +49,8 @@ class MuteMemory:
             return set()
         return {name for name in entry["mutes"] if amp.current.get(name) == 1}
 
-    def store(self, opened, amps):
-        """Call often. Writes only if something changed."""
+    def store(self, opened, amps, *, is_new=False):
+        """Call often. Writes only if something changed. is_new: "all muted" was pressed now."""
         entries = {}
         for id_, name in sorted(opened or ()):
             amp = amps.get(id_)
@@ -54,8 +58,8 @@ class MuteMemory:
             if preset:
                 entry = entries.setdefault(id_, {"preset": preset, "mutes": []})
                 entry["mutes"].append(name)
-        if entries == self._last["amps"]:
+        if entries == self._last["amps"] and not is_new:
             return
-        start = self._last["zeit"] if self._last["amps"] else time.time()
+        start = time.time() if is_new else self._last["zeit"]
         self._last = {"zeit": start, "amps": entries}
         write_json(self._path, self._last)
