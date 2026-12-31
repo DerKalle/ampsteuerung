@@ -19,6 +19,7 @@ from simulators import CvrSimulator, IpdSimulator
 from virtual_network import VirtualNetwork
 
 from ampcontrol.control.controller import Controller
+from ampcontrol.control.mute_memory import MuteMemory
 from ampcontrol.control.saved_states import SavedStates
 from ampcontrol.errors import UserError
 from ampcontrol.formats import cvr
@@ -474,12 +475,12 @@ class Restarts:
 
     def __init__(self, network, simulator):
         self._network = network
-        self._folder = tempfile.mkdtemp()
+        self.folder = tempfile.mkdtemp()
         self._simulator = simulator
         self.start()
 
     def start(self):
-        self.controller = Controller(self._folder)
+        self.controller = Controller(self.folder)
         self.amp = ObservedCvr(CVR_IP)
         self.controller.add_amp(self.amp)
         self.observe()
@@ -515,6 +516,72 @@ def test_crash_and_other_preset():
         program.controller.send_eq_again()
         program.observe()
         check("and arrives on request", program.levels() == [*original, -3], program.levels())
+
+
+def test_offer_survives_restarts():
+    simulator = CvrSimulator(cvr_settings(), 0)
+    with scene("the offer survives restarts", {CVR_IP: simulator}) as network:
+        program = Restarts(network, simulator)
+        settings = bytes(simulator.settings)
+        program.set_level(-3)
+        program.observe()
+        simulator.settings = bytearray(settings)
+        for _ in range(3):
+            program.start()
+            program.controller.write_files()
+        is_offered = program.amp.needs_group_eq and program.shown_level() == -3
+        check("still offered after three restarts", is_offered, program.shown_level())
+        program.amp.reset()
+        program.controller.write_files()
+        program.start()
+        check("not after it was taken back", not program.amp.needs_group_eq)
+        check("nothing was sent", bytes(simulator.settings) == settings)
+
+
+def test_open_again_after_restart():
+    simulator = CvrSimulator(cvr_settings(), 0)
+    with scene("open again after a restart", {CVR_IP: simulator}) as network:
+        program = Restarts(network, simulator)
+        for channel, is_muted in enumerate((0, 0, 1, 0)):
+            program.controller.set_value(CVR_ID, f"mute/{channel}", is_muted)
+        program.observe()
+
+        def restart_muted():
+            program.controller.mute_all()
+            program.observe()
+            program.controller.write_files()
+            program.start()
+
+        def can_open_again():
+            return program.controller.describe()["alles_stumm"]
+
+        restart_muted()
+        check("still muted, nothing opens by itself", not any(cvr_outputs(simulator)))
+        check("opening is offered", can_open_again())
+        program.controller.open_again()
+        program.observe()
+        is_same = cvr_outputs(simulator) == [True, True, False, True]
+        check("opens only what was open", is_same, cvr_outputs(simulator))
+        restart_muted()
+        program.controller.set_value(CVR_ID, "mute/0", 1)
+        program.controller.open_again()
+        program.observe()
+        is_same = cvr_outputs(simulator) == [False, True, False, True]
+        check("muted by hand meanwhile stays muted", is_same, cvr_outputs(simulator))
+        program.controller.mute_all()
+        program.observe()
+        program.controller.write_files()
+        name = b"#07.Andere Boxen"
+        simulator.settings[2160:2192] = name.ljust(32, b"\0")
+        program.start()
+        check("not offered with another preset", not can_open_again())
+        program.controller.set_value(CVR_ID, "mute/0", 0)
+        program.observe()
+        restart_muted()
+        path = f"{program.folder}/alles_stumm.json"
+        check("remembered on the same day", MuteMemory(path).recall_opened())
+        with mock.patch("time.time", return_value=network.now + 13 * 3600):
+            check("forgotten the next day", not MuteMemory(path).recall_opened())
 
 
 def test_crash_right_after_a_change():
@@ -760,6 +827,8 @@ def main():
             test_restart_with_group_eq,
             test_crash_and_other_preset,
             test_crash_right_after_a_change,
+            test_offer_survives_restarts,
+            test_open_again_after_restart,
             test_low_shelves,
             test_saved_states,
             test_borrowed_amp,

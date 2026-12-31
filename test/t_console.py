@@ -1,6 +1,9 @@
 # Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 """One way through all pages of the program with mouse and phone."""
 
+import gzip
+import json
+import re
 import time
 import urllib.request
 
@@ -149,6 +152,13 @@ def test_network(page):
         is_open = answer.status == 200
     address = page.inner_text("#network-address")
     check("open for phones", is_open and "http://" in address, address)
+    url = re.search(r"http://[\d.]+:\d+", address)[0]
+    request = urllib.request.Request(url + "/stand", headers={"Accept-Encoding": "gzip"})
+    with urllib.request.urlopen(request) as answer:
+        sent = answer.read()
+    content = gzip.decompress(sent)
+    is_smaller = "amps" in json.loads(content) and len(sent) < len(content) / 3
+    check("compressed for phones", is_smaller, f"{len(sent)} of {len(content)} bytes")
 
 
 def test_phone(page):

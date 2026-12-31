@@ -1,6 +1,7 @@
 # Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 """HTTP interface: serves the pages and answers their requests."""
 
+import gzip
 import http.server
 import ipaddress
 import json
@@ -21,7 +22,10 @@ _UNKNOWN = {"fehler": "unbekannt"}
 _WRONG_HOST = {"fehler": "Bitte die Adresse öffnen, die das Programm anzeigt"}
 _LOCAL_DOMAINS = (".local", ".lan", ".home", ".home.arpa", ".internal", ".fritz.box")
 _SHUTDOWN_DELAY_S = 0.3
+_COMPRESSION_LEVEL = 1
+_MIN_COMPRESSED_BYTES = 1000
 _CONTENT_TYPES = {".css": "text/css", ".js": "text/javascript", ".html": "text/html"}
+_COMPRESSED_TYPES = ("application/json", *_CONTENT_TYPES.values())
 _INVALID_REQUEST_ERRORS = (
     KeyError,
     TypeError,
@@ -63,9 +67,14 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
         """session: token for a new cookie, '' deletes it."""
         if not isinstance(content, bytes):
             content = json.dumps(content, ensure_ascii=False).encode()
+        is_compressed = self._should_compress(content, content_type)
+        if is_compressed:
+            content = gzip.compress(content, _COMPRESSION_LEVEL)
         self.send_response(status)
         self.send_header("Content-Type", content_type + "; charset=utf-8")
         self.send_header("Content-Length", str(len(content)))
+        if is_compressed:
+            self.send_header("Content-Encoding", "gzip")
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         if session is not None:
@@ -74,6 +83,15 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             self.send_header("Set-Cookie", cookie)
         self.end_headers()
         self.wfile.write(content)
+
+    def _should_compress(self, content, content_type):
+        """The page polls several times per second, which is a lot for a weak WLAN."""
+        return (
+            len(content) >= _MIN_COMPRESSED_BYTES
+            and content_type in _COMPRESSED_TYPES
+            and "gzip" in (self.headers.get("Accept-Encoding") or "")
+            and not self.client_address[0].startswith("127.")
+        )
 
     @property
     def _session(self):

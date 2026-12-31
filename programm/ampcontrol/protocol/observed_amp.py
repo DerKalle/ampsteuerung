@@ -247,6 +247,7 @@ class ObservedAmp:
         """Want everything as it was before the program changed it."""
         with self.lock:
             self.mutes_before_standby = {}
+            self.needs_group_eq = False
             for name, value in self.initial.items():
                 self.send_again(name, value)
 
@@ -294,7 +295,8 @@ class ObservedAmp:
             self.wanted.update(found)
             self.confirmed.update(found)
             self.initial.update(self.remembered_eq["start"])
-            self.needs_group_eq = found != self.remembered_eq["werte"]
+            is_older = found != self.remembered_eq["werte"]
+            self.needs_group_eq = is_older or bool(self.remembered_eq.get("fehlt"))
         return True
 
     def _find_remembered_values(self, current):

@@ -29,6 +29,7 @@ from .groups import (
 )
 from .history import History, Step
 from .journal import Journal
+from .mute_memory import MuteMemory
 from .regrouping import check_selection, regroup
 from .saved_states import SavedStates
 
@@ -65,7 +66,8 @@ class Controller:
         self.history = History()
         self.keeps_own_values = False
         """True: changes made at the amplifier are overwritten instead of adopted."""
-        self._opened_before_mute_all = None
+        self._mute_memory = MuteMemory(os.path.join(folder, "alles_stumm.json"))
+        self._opened_before_mute_all = self._mute_memory.recall_opened() or None
         self._groups_path = os.path.join(folder, "gruppen.json")
         self.groups = self._load_groups()
         self._eq_memory = EqMemory(os.path.join(folder, "gruppen_eq.json"))
@@ -114,6 +116,7 @@ class Controller:
         with self.lock:
             self.journal.write(now=now)
             self._eq_memory.store(self.groups, self.amps)
+            self._mute_memory.store(self._opened_before_mute_all, self.amps)
 
     def _send(self, values):
         """Set wanted values {(amp id, name): value}. Returns German fault texts."""
@@ -411,6 +414,23 @@ class Controller:
                     copy_eq(remembered, group)
                     self.log(f"{name}: Gruppen-EQ vom letzten Mal übernommen")
             self._mark_missing_eq()
+            self._recall_mutes(amp)
+
+    def _recall_mutes(self, amp):
+        """Keep "open again" possible for outputs that are still muted as we left them."""
+        id_ = amp_id(amp)
+        mutes = self._mute_memory.take_mutes(id_, amp)
+        forgotten = {
+            key
+            for key in self._opened_before_mute_all or ()
+            if key[0] == id_ and key[1] not in mutes and key[1] not in amp.wanted
+        }
+        if forgotten:
+            self._forget_opened(forgotten)
+        with amp.lock:
+            for name in mutes:
+                amp.wanted.setdefault(name, 1)
+                amp.confirmed.setdefault(name, 1)
 
     def _mark_missing_eq(self):
         """The page offers to send the group EQ to amplifiers that do not have it yet."""
