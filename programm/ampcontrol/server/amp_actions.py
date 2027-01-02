@@ -4,7 +4,7 @@
 Meanwhile the observation of this amplifier pauses, all others go on.
 """
 
-import re
+import ipaddress
 from typing import Callable, NamedTuple, Union
 
 from ..errors import UserError
@@ -47,10 +47,22 @@ _ACTIONS = {
 }
 
 
+def _is_device_address(ip):
+    """Broadcasts would control every amplifier in the network at once."""
+    try:
+        address = ipaddress.IPv4Address(ip)
+    except ValueError:
+        return False
+    is_broadcast = ip.endswith((".0", ".255"))
+    return not (is_broadcast or address.is_multicast or address.is_reserved)
+
+
 def parse_address(request):
-    amp_type, ip = request.get("amp"), str(request.get("ip", ""))
-    if amp_type not in _DEVICES or not re.fullmatch(r"\d{1,3}(\.\d{1,3}){3}", ip):
+    amp_type, ip = request.get("amp"), str(request.get("ip") or "").strip()
+    if amp_type not in _DEVICES or not ip:
         raise UserError("Bitte eine Endstufe wählen")
+    if not _is_device_address(ip):
+        raise UserError("Das ist keine gültige IP-Adresse. Beispiel: 192.168.1.20")
     return amp_type, ip
 
 

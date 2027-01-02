@@ -2,6 +2,7 @@
 """The whole program without a browser: groups, jobs, live connection, restart, missing amps."""
 
 import contextlib
+import json
 import os
 import threading
 import time
@@ -207,6 +208,56 @@ def test_live_connection():
     post("/live/ende")
 
 
+# ---------- Groups and addresses by hand ----------
+
+
+def test_rename_group():
+    send("/gruppe/gain", gruppe=ALL, wert=-2)
+    before = values(CVR, "gain")
+    answer = post("/gruppe/name", gruppe=ALL, neu=" Saal ")
+    renamed = groups()
+    is_kept = list(renamed) == ["Saal"] and renamed["Saal"]["gain"] == -2
+    check("group renamed, level stays", is_kept and answer.get("ok"), renamed)
+    time.sleep(1)
+    check("nothing changes at the amplifiers", values(CVR, "gain") == before)
+    for name in ("Saal", "", "a<b", "x" * 25):
+        check(f"refused: {name[:5]!r}", "fehler" in post("/gruppe/name", gruppe="Saal", neu=name))
+    post("/undo")
+    check("undo gives the old name back", list(groups()) == [ALL], list(groups()))
+    send("/gruppe/gain", gruppe=ALL, wert=0)
+
+
+def test_wrong_addresses():
+    for ip in ("abc", "192.168.1.999", "255.255.255.255", "192.168.1.255", "224.0.0.1"):
+        answer = post("/anlage/ip", amp="CVR", ip=ip)
+        check(f"address {ip}", "IP-Adresse" in answer.get("fehler", ""), answer)
+    check("none of them was added", len(amps()) == 4, len(amps()))
+
+
+def post_mute_sent_at(sent_ms):
+    """Returns the answer to a mute with this time in its header."""
+    data = json.dumps({"amp": CVR_2, "p": "mute/2", "wert": 1}).encode()
+    headers = {"X-Amp": "1", "X-Amp-Zeit": str(sent_ms)}
+    try:
+        request = urllib.request.Request(URL + "/setzen", data, headers)
+        with urllib.request.urlopen(request) as answer:
+            return json.load(answer)
+    except urllib.error.HTTPError as error:
+        return json.load(error)
+
+
+def test_late_command():
+    """After a hang the old commands arrive all at once."""
+    before = value(CVR_2, "mute/2")
+    answer = post_mute_sent_at(state()["zeit"] - 5000)
+    time.sleep(1)
+    is_refused = "zu spät" in answer.get("fehler", "") and value(CVR_2, "mute/2") == before
+    check("a command from 5 s ago is refused", is_refused, answer)
+    answer = post_mute_sent_at(state()["zeit"])
+    check("a new one works", wait_until(lambda: value(CVR_2, "mute/2") == 1), answer)
+    send("/setzen", amp=CVR_2, p="mute/2", wert=before)
+
+
 # ---------- Files, access, end ----------
 
 
@@ -289,6 +340,9 @@ def main():
         test_overview()
         test_group_levels()
         test_mute_all()
+        test_rename_group()
+        test_wrong_addresses()
+        test_late_command()
         test_group_eq()
         test_jobs()
         test_live_connection()

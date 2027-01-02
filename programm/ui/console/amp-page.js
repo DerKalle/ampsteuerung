@@ -16,7 +16,7 @@ import {
 } from '../shared/dom.js';
 import { decibels, formatDecimal, oneDecimal, parseDecimal } from '../shared/format.js';
 import { drawHistory } from './history.js';
-import { ampStatusClass, channelTitle, toggleMute } from './overview.js';
+import { ampStatusClass, channelTitle, fullChannelName, toggleMute } from './overview.js';
 import { askPower } from './power.js';
 import { holdMaximum } from './readings.js';
 import { meter, slider, updateMuteButton } from './widgets.js';
@@ -222,11 +222,15 @@ function updateInputs(container, lines) {
 
 function updateChannel(parts, amp, channel) {
   setText(parts.title, channelTitle(amp, channel));
-  updateMuteButton(parts.mute, channel.muted, channel.pending);
+  updateMuteButton(parts.mute, {
+    target: fullChannelName(amp, channel),
+    muted: channel.muted,
+    pending: channel.pending,
+  });
   parts.mute.disabled = !app.unlocked || !amp.online;
   parts.output.classList.toggle('limiting', channel.limiting);
   parts.output.update(channel.outputLevel, channel.limiterMark, channel.averageMark);
-  const showStatus = channel.limiting || channel.overRms || channel.inactive;
+  const showStatus = channel.fault || channel.limiting || channel.overRms || channel.inactive;
   setText(parts.status, showStatus ? channel.statusText || '–' : 'Kein Limiter aktiv');
   setClass(parts.status, 'small ' + channel.statusClass);
   setText(parts.numbers.average, channel.averageText);
@@ -254,7 +258,7 @@ function presetText(amp) {
 }
 
 function powerLabel(amp) {
-  if (amp.vorb !== null) {
+  if (amp.isPreparingStandby) {
     return 'Standby abbrechen';
   }
   return amp.standby ? 'Einschalten' : 'In den Standby';
@@ -285,7 +289,8 @@ export function renderAmpPage(ampId) {
   setClass(view.dot, ampStatusClass(amp));
   setText(view.preset, presetText(amp));
   setText(view.power, powerLabel(amp));
-  view.power.disabled = !amp.online || !(app.unlocked || amp.standby);
+  const canSwitch = amp.online || amp.isPreparingStandby;
+  view.power.disabled = !canSwitch || !(app.unlocked || amp.standby);
   view.setup.disabled = !amp.online;
   const messages = [...amp.alerts, ...amp.notices].join(' · ');
   view.messages.hidden = !messages;
