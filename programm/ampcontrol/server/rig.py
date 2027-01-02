@@ -17,7 +17,7 @@ from ..protocol.environment import environment
 from ..protocol.ipd.announcements import IpdListener
 from ..protocol.ipd.observer import POWER_ON_COMMAND, ObservedIpd
 from ..protocol.observed_amp import UNKNOWN
-from ..storage import write_json
+from ..storage import describe_fault, sync_recent_files, try_all, write_json
 from .paths import DATA, read_json
 
 _SEARCH_SECONDS = 1.2
@@ -254,10 +254,20 @@ class Rig:
         return [amp.display_name() for amp, state in states if state["warten"] or state["fehler"]]
 
     def shut_down(self, *, reset):
-        """Close all connections. Returns the names of amplifiers that could not be reset."""
-        failed = self._reset_values() if reset else []
-        self.controller.write_files(now=True)
-        self.store()
+        """Close all connections, whatever happens before.
+
+        Returns the names of amplifiers that could not be reset, and why a file was not written.
+        """
+        try:
+            failed = self._reset_values() if reset else []
+            faults = try_all(
+                lambda: self.controller.write_files(now=True), self.store, sync_recent_files
+            )
+        finally:
+            self._close_connections()
+        return failed, describe_fault(faults[0]) if faults else ""
+
+    def _close_connections(self):
         self.stop_event.set()
         for amp in self.amps:
             amp.is_ended = True
@@ -265,4 +275,3 @@ class Rig:
             if amp.amp_type == "IPD":
                 amp.released.wait(3)
         self._connect_cvr.shut_down()
-        return failed

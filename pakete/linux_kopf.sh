@@ -29,11 +29,12 @@ if [ "$1" = weg ]; then
   exit 0
 fi
 
-python3 -c 'import sys; sys.exit(sys.version_info < (3, 8))' 2> /dev/null ||
+python3 -I -c 'import sys; sys.exit(sys.version_info < (3, 8))' 2> /dev/null ||
   fail "Python 3.8 oder neuer fehlt. Bitte über die Paketverwaltung installieren (python3)."
 
+# -I: never load a json.py that lies next to this file in the download folder
 is_running() {
-  python3 - << 'END' 2> /dev/null
+  python3 -I - << 'END' 2> /dev/null
 import json, urllib.request
 answer = urllib.request.urlopen("http://127.0.0.1:8770/wer", timeout=2)
 assert json.load(answer)["programm"] == "Ampsteuerung"

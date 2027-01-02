@@ -15,7 +15,7 @@ import time
 
 from ..errors import UserError
 from ..limits import GROUP_EQ_BANDS
-from ..storage import write_json
+from ..storage import try_all, write_json
 from .eq_memory import EqMemory
 from .groups import (
     Rig,
@@ -121,11 +121,15 @@ class Controller:
             self.journal.add(text, replace=replace)
 
     def write_files(self, *, now=False):
-        """Called every second and at the end."""
+        """Called every second and at the end. Raises the first fault after trying all files."""
         with self.lock:
             self.journal.write(now=now)
-            self._eq_memory.store(self.groups, self.amps)
-            self._mute_memory.store(self._opened_before_mute_all, self.amps)
+            faults = try_all(
+                lambda: self._eq_memory.store(self.groups, self.amps),
+                lambda: self._mute_memory.store(self._opened_before_mute_all, self.amps),
+            )
+        if faults:
+            raise faults[0]
 
     def _send(self, values):
         """Set wanted values {(amp id, name): value}. Returns German fault texts."""

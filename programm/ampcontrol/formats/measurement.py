@@ -14,33 +14,91 @@ LATENCY_MS = {"CVR": 1.778, "IPD": 0.537, "": 0.0}
 
 _CENTIMETRES_PER_MS = 34.3
 _MIN_ROWS = 20
+_MAX_HZ = 1e6
+_MAX_DB = 1000
+_EXPORT_HELP = (
+    "Bitte in REW neu exportieren: „Use computer's number format“ ausschalten und unter Export, "
+    "Set text delimiter, Tab oder Leerzeichen wählen."
+)
 _POINTS_PER_OCTAVE = 48
 _FREQUENCIES = [10 * 2 ** (i / _POINTS_PER_OCTAVE) for i in range(527)]
 
 
-def _parse_row(line):
-    """Return [Hz, dB, degrees], or None for comments and incomplete rows."""
-    line = line.strip()
-    if not line or not (line[0].isdigit() or line[0] == "."):
-        return None
-    has_separator = re.search(r"[;\t ]", line)  # Otherwise commas separate the columns
+def _starts_with_number(line):
+    return line[:1].isdigit() or line[:1] == "."
+
+
+def _split_row(line):
+    """The first three columns as text. Commas only separate them if nothing else does."""
+    has_separator = re.search(r"[;\t ]", line)
     columns = re.split(r"[;\t ]+", line) if has_separator else line.split(",")
-    texts = [text for text in (column.strip(", ") for column in columns) if text]
+    return [text for text in (column.strip(", ") for column in columns) if text][:3]
+
+
+def _parse_row(line):
+    """Return [Hz, dB, degrees], or None if the line is no complete row."""
+    texts = _split_row(line)
+    joined = "".join(texts)
+    if len(texts) < 3 or ("," in joined and "." in joined):  # One of them groups the thousands
+        return None
     try:
-        row = [float(text.replace(",", ".")) for text in texts[:3]]
+        frequency, level, phase = (float(text.replace(",", ".")) for text in texts)
     except ValueError:
         return None
-    return row if len(row) == 3 and row[0] > 0 else None
+    is_usable = 0 <= frequency <= _MAX_HZ and abs(level) <= _MAX_DB and math.isfinite(phase)
+    return [frequency, level, phase] if is_usable else None
+
+
+def _has_decimal_commas_as_separators(lines):
+    """Rows like 20,0,75,2,-12,3 or 1,234.5,75.2,-12.3, which cannot be read for certain."""
+    rows = [line.rstrip(", ") for line in lines if not re.search(r"[;\t ]", line)]
+    column_counts = {row.count(",") + 1 for row in rows}
+    has_points = any("." in row for row in rows)
+    return len(column_counts) > 1 or (not has_points and max(column_counts, default=0) > 3)
+
+
+def _looks_like_numbers(line):
+    texts = _split_row(line)
+    return len(texts) == 3 and all(re.fullmatch(r"[-+]?[\d.,']+", text) for text in texts)
+
+
+def _unreadable_row(line):
+    return PresetError(f"Diese Zeile ist nicht lesbar: „{line[:40]}“. {_EXPORT_HELP}")
+
+
+def _require_all_rows(lines, rows):
+    """A file that is only partly readable would give a wrong curve without any notice."""
+    first = next(index for index, row in enumerate(rows) if row)
+    for index, (line, row) in enumerate(zip(lines, rows)):
+        is_title = index < first and not _looks_like_numbers(line)  # For example a date
+        if not row and not is_title:
+            raise _unreadable_row(line)
+    if _has_decimal_commas_as_separators(lines[first:]):
+        raise PresetError(f"Komma trennt hier Spalten und Nachkommastellen. {_EXPORT_HELP}")
+    frequencies = [row[0] for row in rows[first:]]
+    if frequencies not in (sorted(frequencies), sorted(frequencies, reverse=True)):
+        raise PresetError(f"Die Frequenzen springen hin und her. {_EXPORT_HELP}")
 
 
 def _parse_text(text):
-    """REW: File, Export, Export measurement as text."""
-    rows = [_parse_row(line) for line in text.replace("\r", "\n").split("\n")]
-    rows = sorted(row for row in rows if row)
-    if len(rows) < _MIN_ROWS:
+    """REW: File, Export, Export measurement as text. Files with the ending .frd look the same."""
+    lines = [line.strip() for line in text.replace("\r", "\n").split("\n")]
+    lines = [line for line in lines if _starts_with_number(line)]
+    rows = [_parse_row(line) for line in lines]
+    unreadable = [line for line, row in zip(lines, rows) if not row and _looks_like_numbers(line)]
+    if len(unreadable) >= _MIN_ROWS:
+        raise _unreadable_row(unreadable[0])
+    if sum(1 for row in rows if row and row[0] > 0) < _MIN_ROWS:
         raise PresetError(
             "Keine REW-Messung mit Phase gefunden. In REW: File, Export, "
             "Export measurement as text, mit Phase."
+        )
+    _require_all_rows(lines, rows)
+    rows = sorted(row for row in rows if row and row[0] > 0)
+    if not any(phase for _, _, phase in rows):  # REW writes 0.0 if it has none
+        raise PresetError(
+            "Die Messung enthält keine Phase, überall steht 0. Bitte in REW mit „Measure“ (Sweep) "
+            "messen, nicht mit dem RTA, und neu exportieren."
         )
     return rows
 
@@ -48,15 +106,10 @@ def _parse_text(text):
 def _unwrap_phases(rows, delay_ms):
     """Continuous phase in degrees, with the given delay removed."""
     phases = []
-    turns = 0.0
     for frequency, _, phase in rows:
-        value = phase + 360 * frequency * delay_ms / 1000 + turns
-        while phases and value - phases[-1] > 180:
-            value -= 360
-            turns -= 360
-        while phases and value - phases[-1] < -180:
-            value += 360
-            turns += 360
+        value = phase + 360 * frequency * delay_ms / 1000
+        if phases:
+            value -= 360 * math.ceil((value - phases[-1] - 180) / 360)
         phases.append(value)
     return phases
 

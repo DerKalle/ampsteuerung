@@ -61,5 +61,6 @@ class MuteMemory:
         if entries == self._last["amps"] and not is_new:
             return
         start = time.time() if is_new else self._last["zeit"]
-        self._last = {"zeit": start, "amps": entries}
-        write_json(self._path, self._last)
+        content = {"zeit": start, "amps": entries}
+        write_json(self._path, content, is_durable=False)
+        self._last = content  # Not before, so that a failed write is repeated

@@ -119,7 +119,7 @@ function createPartList(parts) {
       build('button', { onclick: remove }, 'Weg'),
     );
   }
-  const files = build('input', { type: 'file', accept: '.txt', multiple: true });
+  const files = build('input', { type: 'file', accept: '.txt,.frd', multiple: true });
   files.onchange = async () => {
     for (const file of files.files) {
       parts.push({ name: file.name, text: await file.text(), anzahl: 1 });

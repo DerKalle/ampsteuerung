@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later -->
 <!-- The page comes from the program in the same phone, nothing else may be unencrypted. -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="false" />

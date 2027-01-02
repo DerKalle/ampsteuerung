@@ -53,12 +53,15 @@ function askRestoreAll() {
 $('#mute-all').onclick = () => ($('#mute-all').dataset.restore ? askRestoreAll() : askMuteAll());
 
 function quitResultText(result, restored) {
+  const unsaved = result.nicht_gespeichert;
+  const warning = unsaved ? ` Die letzten Änderungen sind nicht gespeichert: ${unsaved}.` : '';
   if (result.offen.length) {
-    return `Nicht zurückgestellt: ${result.offen.join(', ')}. Bitte am Gerät prüfen.`;
+    return `Nicht zurückgestellt: ${result.offen.join(', ')}. Bitte am Gerät prüfen.${warning}`;
   }
-  return restored
+  const state = restored
     ? 'Alle Amps stehen wieder wie beim Programmstart. Stumme Ausgänge sind stumm geblieben.'
     : 'Alle Amps behalten ihren jetzigen Stand.';
+  return state + warning;
 }
 
 async function quit(restore) {

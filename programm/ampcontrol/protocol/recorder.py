@@ -4,6 +4,8 @@
 import os
 import time
 
+from ..storage import describe_fault, sync_recent_files, try_all
+
 _MISSING_MS = 1500
 _LIMITER_DB = 3
 _LIMITER_SECONDS = 3
@@ -92,18 +94,39 @@ class _Watcher:
                 self._log(f" Kanal {channel + 1}: Limiter seit 3 s über 3 dB")
 
 
-def _record_amp(amp, controller, watchers, file):
+def _record_amp(amp, controller, watchers):
+    """Returns the row for the file, None for an amplifier that was never there."""
     state = amp.describe()
     age = state["alter_ms"]
     is_missing = age is None or age > _MISSING_MS
     second = amp.statistics.take_second()
     amp.statistics.update_history(second, state["mess"].get("temp"), is_missing=is_missing)
-    if age is None:  # Was never there
-        return
-    file.write(_create_row(amp, second, state))
+    if age is None:
+        return None
     if amp not in watchers:
         watchers[amp] = _Watcher(amp, controller, is_missing)
     watchers[amp].update(state["mess"], is_missing)
+    return _create_row(amp, second, state)
+
+
+class _CsvFile:
+    """Opened with the first rows, and again later if the disk was full."""
+
+    def __init__(self, folder):
+        self._path = os.path.join(folder, time.strftime("messwerte_%y%m%d_%H%M%S.csv"))
+        self._file = None
+
+    def write(self, text):
+        if not self._file:
+            file = open(self._path, "w", encoding="utf-8")  # noqa: SIM115  open until the end
+            self._file = file
+            text = _HEADER + text
+        self._file.write(text)
+        self._file.flush()
+
+    def close(self):
+        if self._file:
+            self._file.close()
 
 
 def record(get_amps, controller, folder, stop_event):
@@ -111,21 +134,18 @@ def record(get_amps, controller, folder, stop_event):
     while not get_amps():
         if stop_event.wait(1.0):
             return
-    path = os.path.join(folder, time.strftime("messwerte_%y%m%d_%H%M%S.csv"))
+    file = _CsvFile(folder)
     watchers = {}
     has_failed = False
-    with open(path, "w", encoding="utf-8") as file:
-        file.write(_HEADER)
-        while not stop_event.wait(1.0):
-            try:
-                controller.write_files()
-                for amp in get_amps():
-                    if not amp.is_borrowed:
-                        _record_amp(amp, controller, watchers, file)
-                file.flush()
-            except OSError as error:  # Mostly a full disk. Watching the amplifiers must go on
-                if not has_failed:
-                    controller.log(f"Aufzeichnung gestört: {error}")
-                has_failed = True
-            else:
-                has_failed = False
+    while not stop_event.wait(1.0):
+        amps = [amp for amp in get_amps() if not amp.is_borrowed]
+        rows = [_record_amp(amp, controller, watchers) for amp in amps]
+        text = "".join(row for row in rows if row)
+        # Mostly a full disk. Watching the amplifiers must go on
+        faults = try_all(
+            controller.write_files, sync_recent_files, lambda text=text: file.write(text)
+        )
+        if faults and not has_failed:
+            controller.log(f"Aufzeichnung gestört: {describe_fault(faults[0])}")
+        has_failed = bool(faults)
+    try_all(file.close)  # Writes the rest, which fails on a full disk

@@ -111,5 +111,6 @@ class EqMemory:
                 entries[id_] = entry
         content = json.loads(json.dumps({"gruppen": used, "amps": entries}))
         if content != self._last:
-            write_json(self._path, content)
+            # The amplifiers wait meanwhile, at every step of a slider
+            write_json(self._path, content, is_durable=False)
             self._last = content

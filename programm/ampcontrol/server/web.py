@@ -13,13 +13,29 @@ import traceback
 import urllib.parse
 
 from ..errors import UserError
+from ..storage import describe_fault
 from . import library, paths
 from .access import SESSION_SECONDS
 
 PROGRAM_NAME = "Ampsteuerung"
 _MAX_REQUEST_BYTES = 4_000_000
+_MAX_LOGIN_BYTES = 2000
+_CHUNK_BYTES = 16_000
+_SILENCE_S = 20
+"""A phone in a weak WLAN needs some seconds. Nobody may occupy a connection for ever."""
+_SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    # No other web site may show this page in a frame and lead clicks to its buttons. The setup is
+    # a frame of our own page
+    "X-Frame-Options": "SAMEORIGIN",
+    "Content-Security-Policy": (
+        "default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; "
+        "base-uri 'none'; form-action 'self'; frame-ancestors 'self'"
+    ),
+}
 _LOCKED = {"fehler": "Gesperrt. Bitte als Techniker anmelden."}
 _UNKNOWN = {"fehler": "unbekannt"}
+_ONLY_LOCAL = "Das Passwort lässt sich nur an dem Gerät ändern, auf dem das Programm läuft"
 _WRONG_HOST = {"fehler": "Bitte die Adresse öffnen, die das Programm anzeigt"}
 _TOO_LATE = {"fehler": "Nicht ausgeführt: Der Befehl kam zu spät an. Bitte noch einmal."}
 _MAX_COMMAND_AGE_S = 3
@@ -37,6 +53,16 @@ _INVALID_REQUEST_ERRORS = (
     AttributeError,
     OSError,
 )
+
+
+def _parse_request(body):
+    try:
+        request = json.loads(body or b"{}")
+    except (ValueError, RecursionError):
+        request = None
+    if not isinstance(request, dict):
+        raise UserError("Ungültige Anfrage")
+    return request
 
 
 def _find_ui_files():
@@ -60,6 +86,8 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
 
     protocol_version = "HTTP/1.1"
     app = None
+    timeout = _SILENCE_S
+    _has_answered = False
 
     def log_message(self, *_):
         """No access log."""
@@ -79,13 +107,30 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
         if is_compressed:
             self.send_header("Content-Encoding", "gzip")
         self.send_header("Cache-Control", "no-store")
-        self.send_header("X-Content-Type-Options", "nosniff")
+        for name, value in _SECURITY_HEADERS.items():
+            self.send_header(name, value)
         if session is not None:
             age = SESSION_SECONDS if session else 0
             cookie = f"technik={session}; HttpOnly; SameSite=Strict; Path=/; Max-Age={age}"
             self.send_header("Set-Cookie", cookie)
+        self._has_answered = True
         self.end_headers()
-        self.wfile.write(content)
+        # In pieces, because the time limit applies to each of them. A large file may take longer
+        for start in range(0, len(content), _CHUNK_BYTES):
+            self.wfile.write(content[start : start + _CHUNK_BYTES])
+
+    def _answer_or_explain(self, answer):
+        self._has_answered = False
+        try:
+            answer()
+        except UserError as error:
+            self._answer({"fehler": str(error)}, 400)
+        except _INVALID_REQUEST_ERRORS as error:
+            if self._has_answered:
+                raise  # The connection is broken, http.server closes it
+            if not isinstance(error, OSError):  # With a full disk the log cannot be written either
+                traceback.print_exc()
+            self._answer({"fehler": _describe_error(error)}, 400)
 
     def _should_compress(self, content, content_type):
         """The page polls several times per second, which is a lot for a weak WLAN."""
@@ -105,7 +150,10 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
     def _is_local_host(self):
         """A web site can point its own name to this computer (DNS rebinding) and would then count
         as our page. So only addresses and names from the local network are accepted."""
-        host = urllib.parse.urlsplit("//" + (self.headers.get("Host") or "")).hostname or ""
+        try:
+            host = urllib.parse.urlsplit("//" + (self.headers.get("Host") or "")).hostname or ""
+        except ValueError:
+            return False
         try:
             ipaddress.ip_address(host)
         except ValueError:
@@ -114,12 +162,24 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
 
     @property
     def _is_allowed(self):
-        return self.app.access.is_allowed(self._session)
+        return self.app.access.is_allowed(self._session, is_local=self._is_local_port)
+
+    @property
+    def _is_local_port(self):
+        """Only programs on this computer reach this port."""
+        return self.server is self.app.server
 
     # ---------- GET ----------
 
     def do_GET(self):  # noqa: N802  name required by http.server
-        url = urllib.parse.urlparse(self.path)
+        try:
+            url = urllib.parse.urlparse(self.path)
+        except ValueError:
+            self._answer(_UNKNOWN, 404)
+            return
+        self._answer_or_explain(lambda: self._answer_page(url))
+
+    def _answer_page(self, url):
         if not self._is_local_host:
             self._answer(_WRONG_HOST, 403)
         elif url.path in _UI_FILES:
@@ -130,12 +190,20 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
         elif url.path == "/wer":
             self._answer({"programm": PROGRAM_NAME, "version": self.app.version})
         elif url.path == "/zugang":
-            has_password = self.app.access.has_password
-            self._answer({"passwort": has_password, "frei": self._is_allowed})
+            self._answer(self._describe_access())
         elif self._is_allowed:
             self._answer_query(url)
         else:
             self._answer(_LOCKED, 401)
+
+    def _describe_access(self):
+        access = self.app.access
+        return {
+            "passwort": access.has_password,
+            "frei": self._is_allowed,
+            "lokal": self._is_local_port,
+            "beschaedigt": access.is_damaged,
+        }
 
     def _answer_query(self, url):
         app = self.app
@@ -176,49 +244,74 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
         """After a hang of this computer or of the network, old commands arrive all at once. The
         page has reported them as failed long ago, so they must not change anything now. It sends
         the time in our clock, because the clock of a phone can differ."""
-        sent_ms = self.headers.get("X-Amp-Zeit")
-        return bool(sent_ms) and time.time() - float(sent_ms) / 1000 > _MAX_COMMAND_AGE_S
+        sent_ms = re.match(r"[0-9]{1,15}", self.headers.get("X-Amp-Zeit") or "")
+        return bool(sent_ms) and time.time() - int(sent_ms[0]) / 1000 > _MAX_COMMAND_AGE_S
 
     def do_POST(self):  # noqa: N802  name required by http.server
+        """Nothing is stored before it is clear that the sender may send it."""
         is_too_late = self._is_too_late  # Before the body: a large file may take its time
-        length = int(self.headers.get("Content-Length") or 0)
-        body = self.rfile.read(min(length, _MAX_REQUEST_BYTES))
+        is_login = self.path == "/anmelden"
+        length = self._body_length(_MAX_LOGIN_BYTES if is_login else _MAX_REQUEST_BYTES)
         # Other web sites cannot send this header, so they cannot control the amplifiers
         is_from_page = self.headers.get("X-Amp") == "1" and self._is_local_host
-        if not is_from_page or length > _MAX_REQUEST_BYTES:
+        if length is None or not is_from_page:
             self.close_connection = True
             self._answer({"fehler": "nicht erlaubt"}, 403)
-            return
-        if is_too_late:
+        elif not is_login and not self._is_allowed:
+            self._skip_body(length)
+            self._answer(_LOCKED, 401)
+        elif is_too_late:
+            self._skip_body(length)
             self._answer(_TOO_LATE, 400)
-            return
-        try:
-            self._run_command(self.path, json.loads(body or b"{}"))
-        except UserError as error:
-            self._answer({"fehler": str(error)}, 400)
-        except _INVALID_REQUEST_ERRORS as error:
-            traceback.print_exc()
-            self._answer({"fehler": f"Ungültige Daten: {error or type(error).__name__}"}, 400)
+        else:
+            body = self.rfile.read(length)
+            self._answer_or_explain(lambda: self._run_command(self.path, _parse_request(body)))
+
+    def _body_length(self, limit):
+        """None if it is no number or too large."""
+        text = self.headers.get("Content-Length") or "0"
+        is_number = re.fullmatch(r"[0-9]{1,9}", text)
+        return int(text) if is_number and int(text) <= limit else None
+
+    def _skip_body(self, length):
+        """If a connection ends with unread data, the browser does not get the answer."""
+        while length > 0:
+            chunk = self.rfile.read(min(length, _CHUNK_BYTES))
+            if not chunk:
+                return
+            length -= len(chunk)
 
     def _run_command(self, path, request):
         access = self.app.access
         if path == "/anmelden":
-            session = access.log_in(str(request["passwort"]), self.client_address[0])
+            session = access.log_in(str(request.get("passwort")), self.client_address[0])
             self._answer({"ok": True}, session=session)
-        elif not self._is_allowed:
-            self._answer(_LOCKED, 401)
         elif path == "/abmelden":
             access.log_out(self._session)
             self._answer({"ok": True}, session="")
         elif path == "/passwort":
+            if not self._is_local_port:
+                raise UserError(_ONLY_LOCAL)
             self._answer({"ok": True}, session=access.set_password(str(request["neu"])))
         elif path == "/ende":
-            failed = self.app.shut_down(reset=bool(request.get("zurueck")))
-            self._answer({"ok": True, "offen": failed})
-            # A moment later, so that this answer still reaches the page
-            threading.Timer(_SHUTDOWN_DELAY_S, self.app.end_event.set).start()
+            self._end_program(reset=bool(request.get("zurueck")))
         else:
             self._answer(self.app.commands.run(path, request))
+
+    def _end_program(self, *, reset):
+        """Ends it in any case, also with a full disk or if the page is gone."""
+        try:
+            failed, fault = self.app.shut_down(reset=reset)
+            self._answer({"ok": True, "offen": failed, "nicht_gespeichert": fault})
+        finally:
+            # A moment later, so that this answer still reaches the page
+            threading.Timer(_SHUTDOWN_DELAY_S, self.app.end_event.set).start()
+
+
+def _describe_error(error):
+    if isinstance(error, OSError):
+        return describe_fault(error)
+    return f"Ungültige Daten: {error or type(error).__name__}"
 
 
 def _list_recordings():

@@ -223,7 +223,7 @@ def test_rename_group():
     check("nothing changes at the amplifiers", values(CVR, "gain") == before)
     for name in ("Saal", "", "a<b", "x" * 25):
         check(f"refused: {name[:5]!r}", "fehler" in post("/gruppe/name", gruppe="Saal", neu=name))
-    post("/undo")
+    undo()
     check("undo gives the old name back", list(groups()) == [ALL], list(groups()))
     send("/gruppe/gain", gruppe=ALL, wert=0)
 

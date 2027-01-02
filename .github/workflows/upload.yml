@@ -1,3 +1,5 @@
+# Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
+#
 # Uploads the pages of web/neu and the packages of a release to mcfadden.de/tools/ampsteuerung.
 #
 # Runs when a release is published, or by hand: Actions, "Upload", "Run workflow".
@@ -8,7 +10,8 @@
 # The SFTP user must see only the folder /tools/ampsteuerung. Without the secrets nothing happens.
 #
 # Never start it by pull_request: this repository is public, and foreign code must not get
-# access to the secrets.
+# access to the secrets. The actions are fixed to a commit, because a tag can be moved to other
+# code later.
 name: Upload
 
 on:
@@ -41,11 +44,11 @@ jobs:
     steps:
       # The scripts and the key of the server come from main, so that a correction there also works
       # for a release that exists already. The pages come from the release.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: main
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: refs/tags/${{ github.event.release.tag_name || inputs.tag }}
           path: release
