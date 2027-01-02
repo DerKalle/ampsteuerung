@@ -480,6 +480,10 @@ class Actions(World):
             bench = self.bench_of(id_)
             if bench.amp and bench.amp.wanted.get(name) == 1:
                 bench.may_open[int(name.split("/")[1])] = True
+        for bench in self.present:
+            if bench.is_missing:  # Mutes that wait for it are taken back, also for a new preset
+                was_open = zip(bench.may_open, bench.opened())
+                bench.may_open = [may_open or is_open for may_open, is_open in was_open]
         self.set_reopening(())
         self.controller.open_again()
 

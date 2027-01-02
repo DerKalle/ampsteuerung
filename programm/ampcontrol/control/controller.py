@@ -751,8 +751,8 @@ class Controller:
             self._record(values, f"Stand {name} geladen", can_merge=True)
             self.groups = groups
             self._replace_recalled_eq(old_groups)
-            self._forget_left_out(state.compared_ids)
             faults = self._send(values) + self._send_shown_eq(old_groups, {})
+            self._forget_left_out(state.compared_ids)
             self._save_groups()
             self.log(f"Stand geladen: {name} ({len(values)} Werte)")
         _raise_faults(faults)
@@ -767,14 +767,15 @@ class Controller:
                 group["eq_benutzt"] = True
 
     def _forget_left_out(self, compared_ids):
-        """Levels of the saved state do not fit to amplifiers that kept theirs, and the next step
-        of the group would make them jump."""
+        """Base levels of the saved state only fit to levels that are wanted here. Otherwise the
+        next step of the group would make them jump. It starts from the present level then."""
+
+        def is_wanted(channel):
+            amp, index = self.amps.channel(channel)
+            return amp and amp_id(amp) in compared_ids and f"gain/{index}" in amp.wanted
+
         for group in self.groups.values():
-            group["basis"] = {
-                channel: level
-                for channel, level in group["basis"].items()
-                if channel.rsplit("/", 1)[0] in compared_ids
-            }
+            group["basis"] = {c: level for c, level in group["basis"].items() if is_wanted(c)}
 
     def describe(self):
         """Part "regie" of the answer to /stand."""
