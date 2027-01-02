@@ -197,6 +197,13 @@ aside {
 #changes.unused {
   visibility: hidden;
 }
+input:disabled,
+select:disabled {
+  opacity: 0.5;
+}
+.crossover-frequency {
+  width: 92px;
+}
 .crossover-frequency input {
   width: 100%;
 }

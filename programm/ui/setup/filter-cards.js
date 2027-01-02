@@ -117,7 +117,7 @@ function crossoverRow(key, title) {
   return build(
     'div',
     { class: 'row', style: 'margin-top:7px' },
-    build('label', { class: 'row', style: 'width:104px' }, checkbox(path + '.an'), title),
+    build('label', { class: 'row', style: 'width:112px' }, checkbox(path + '.an'), title),
     build('span', { style: 'width:92px' }, type),
     build('span', { class: 'crossover-frequency' }, frequency),
     'Hz',

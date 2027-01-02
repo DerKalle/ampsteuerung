@@ -231,6 +231,7 @@ class TransferDialog {
         throw error;
       }
       this.showRisks(error.message.slice(LOUDER_ERROR.length).split('\n'));
+      mainDialogButton().scrollIntoView({ block: 'nearest' }); // Below the edge on a phone
       return;
     } finally {
       this.progress.hide();
