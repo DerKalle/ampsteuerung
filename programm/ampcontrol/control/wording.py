@@ -17,7 +17,10 @@ _OPENS, _LOUDER, _OTHER = range(3)
 def decimal(value, digits=1):
     """German notation without needless zeros."""
     rounded = round(value, digits) + 0.0  # No "-0"
-    return f"{rounded:.{digits}f}".rstrip("0").rstrip(".").replace(".", ",").replace("-", "−")
+    text = f"{rounded:.{digits}f}"
+    if "." in text:  # The zeros of 700 are needed
+        text = text.rstrip("0").rstrip(".")
+    return text.replace(".", ",").replace("-", "−")
 
 
 def signed_decibels(value):
