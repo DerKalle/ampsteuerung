@@ -241,7 +241,7 @@ class ObservedAmp:
                 self._latencies = [*self._latencies, latency_ms][-_MAX_LATENCIES:]
             else:
                 self._attempts[name] = self._attempts.get(name, 0) + 1
-                self._faults[name] = f"nicht bestaetigt ({self._attempts[name]}. Versuch)"
+                self._faults[name] = f"nicht bestätigt ({self._attempts[name]}. Versuch)"
 
     def reset(self):
         """Want everything as it was before the program changed it."""

@@ -219,6 +219,7 @@ class ObservedCvr(ObservedAmp):
             red=readings["begrenzung_db"],
             temp=readings["temperatur_c"],
             zustand=readings["zustand"],
+            stoerung=readings["stoerung"],
             clip=readings["eingang_clip"],
         )
         self.store_readings()
