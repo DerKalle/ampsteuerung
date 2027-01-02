@@ -175,7 +175,7 @@ class Commands:
 
     @staticmethod
     def _load_slot(request):
-        return "load", {"slot": int(request["platz"]), "mute": "stumm"}, "preset"
+        return "load", {"slot": int(request["platz"]), "mute": "stumm"}, None
 
     @staticmethod
     def _switch_power(request):

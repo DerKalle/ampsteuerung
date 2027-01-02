@@ -218,7 +218,7 @@ def check_whole_amp(device, preset):
     other["kanaele"][0]["delay"] = 9.0
     device.save_slot(other, 9, "X", replaced_name="Ten")
     result = restore_amp(device, backup=backup, slots=[9])
-    check("slot restored", result == {"gut": [9], "fehler": []}, result)
+    check("slot restored", result == {"gut": [9], "fehler": [], "offen": []}, result)
     is_back = device.read_slot_names()[8] == "Ten"
     loaded = comparable(device.load_slot(9, mute="stumm"))
     check("with its name and content", is_back and loaded == comparable(preset))

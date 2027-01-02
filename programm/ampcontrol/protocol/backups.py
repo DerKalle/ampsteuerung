@@ -3,15 +3,16 @@
 
 import os
 import re
-import struct
 import time
 
 from ..errors import UserError
 from ..formats.library import BACKUP_FORMAT, write_own_format
 from ..storage import write_file, write_json
+from .device import FAULTS
+from .environment import environment
 
 _MAX_FAILURES_IN_A_ROW = 3
-_FAILURES = (UserError, OSError, ValueError, struct.error, KeyError)
+_ENDED = "Das Programm wird beendet, der Rest fehlt"
 _MAX_SLOT_NAME_LENGTH = {"CVR": 24, "IPD": 16}
 
 
@@ -35,6 +36,9 @@ def _read_slots(device, slots, names, report):
     faults = []
     failures_in_a_row = 0
     for position, slot in enumerate(slots):
+        if environment.is_ending:
+            faults.append(_ENDED)
+            break
         name = names[slot - 1]
         progress = position / len(slots)
         report(f"Platz {slot} {name} ({position + 1} von {len(slots)})", progress)
@@ -43,7 +47,7 @@ def _read_slots(device, slots, names, report):
             preset["name"] = name
             presets[str(slot)] = preset
             failures_in_a_row = 0
-        except _FAILURES as error:
+        except FAULTS as error:
             faults.append(f"Platz {slot}: {error}")
             failures_in_a_row += 1
         if failures_in_a_row == _MAX_FAILURES_IN_A_ROW:
@@ -55,7 +59,8 @@ def _read_slots(device, slots, names, report):
 def back_up_amp(device, *, folder):
     """Write all used slots into one file.
 
-    The amplifier loads every slot for that and is muted afterwards.
+    The amplifier loads every slot for that and is muted afterwards. Only a locked preset does not
+    let us mute, so the result tells which outputs are open.
     """
     report = device.report
     names = device.read_slot_names()
@@ -69,7 +74,7 @@ def back_up_amp(device, *, folder):
         if active_slot:  # Otherwise the amplifier would show the slot that was read last
             device.load_slot(active_slot, mute="stumm")
         device.send_preset(previous, mute="stumm")
-    except _FAILURES as error:
+    except FAULTS as error:
         faults.append(f"Vorheriger Stand: {error}")
     content = {
         "format": BACKUP_FORMAT,
@@ -81,7 +86,12 @@ def back_up_amp(device, *, folder):
     timestamp = time.strftime("%y%m%d_%H%M%S")
     name = f"{device.amp_type}_{device.ip.replace('.', '-')}_{timestamp}.json"
     write_json(os.path.join(folder, name), content)
-    return {"datei": name, "anzahl": len(presets), "fehler": faults}
+    return {
+        "datei": name,
+        "anzahl": len(presets),
+        "fehler": faults,
+        "offen": device.find_open_outputs(),
+    }
 
 
 def restore_amp(device, *, backup, slots):
@@ -92,6 +102,9 @@ def restore_amp(device, *, backup, slots):
     written = []
     faults = []
     for position, slot in enumerate(slots):
+        if environment.is_ending:
+            faults.append(_ENDED)
+            break
         preset = backup["plaetze"][str(slot)]
         name = preset["name"]
         report(f"Platz {slot} {name} ({position + 1} von {len(slots)})", position / len(slots))
@@ -103,4 +116,4 @@ def restore_amp(device, *, backup, slots):
             written.append(slot)
         except (UserError, OSError) as error:
             faults.append(f"Platz {slot}: {error}")
-    return {"gut": written, "fehler": faults}
+    return {"gut": written, "fehler": faults, "offen": device.find_open_outputs()}
