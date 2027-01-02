@@ -124,7 +124,6 @@ class Bench:
     def rebase(self):
         """What is in the amplifier now is the new starting point."""
         self.epoch += 1
-        self.preset_count += 1
         self.values = self.read_values()
         self.bands = self.read_bands()
         self.eq_places = set()

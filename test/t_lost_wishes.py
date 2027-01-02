@@ -179,6 +179,20 @@ def test_newcomer_is_muted():
             check("the next one stays open", all(outputs()), outputs())
 
 
+def test_back_up_in_standby():
+    """Backing up promises that the outputs are muted afterwards."""
+    _, amp, context, outputs = start("CVR", "backed up in standby, then switched on")
+    with context as network:
+        rig = OneAmp(amp)
+        observe(network, amp, 3)
+        run_action(rig, amp, "power", turn_on=False)
+        run_action(rig, amp, "back_up", folder=AutomaticBackups.folder)
+        observe(network, amp, 3)
+        run_action(rig, amp, "power", turn_on=True)
+        observe(network, amp, 10)
+        check("muted", not any(outputs()), outputs())
+
+
 def test_open_again_knows_the_preset():
     simulator, amp, context, outputs = start("CVR", "open again after another preset")
     with context as network:
@@ -229,6 +243,26 @@ def test_saved_state_of_another_preset():
         controller.set_group_gain(ALL, -11)
         observe(network, amp, 3)
         check("one step down, no jump", read_level(simulator) == -31, read_level(simulator))
+
+
+def test_saved_eq_and_left_out_amp():
+    """An amplifier that is left out gets no filter of the saved state, the page offers it."""
+    simulator, amp, context, _ = start("CVR", "saved state with EQ, other preset")
+    with context as network:
+        controller = with_controller(amp)
+        observe(network, amp, 3)
+        controller.change_group_eq(ALL, EQ)
+        observe(network, amp, 3)
+        controller.save_state("Eins")
+        amp.reset()
+        observe(network, amp, 3)
+        simulator.settings[CVR_PRESET_NAME] = b"#07.Other".ljust(32, b"\0")
+        observe(network, amp, 3)
+        before = audible_bands(simulator, amp)
+        controller.load_state("Eins", controller.compare_state("Eins"))
+        observe(network, amp, 3)
+        check("nothing was sent", audible_bands(simulator, amp) == before)
+        check("but it is offered", amp.needs_group_eq)
 
 
 def test_same_preset_again():
@@ -458,9 +492,11 @@ def main():
             test_mute_several_amps,
             test_not_opened_any_more,
             test_newcomer_is_muted,
+            test_back_up_in_standby,
             test_open_again_knows_the_preset,
             test_open_again_after_a_change_by_hand,
             test_saved_state_of_another_preset,
+            test_saved_eq_and_left_out_amp,
             test_same_preset_again,
             test_state_while_sending,
             test_lowest_level,

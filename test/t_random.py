@@ -241,6 +241,7 @@ class World:
 
     def another_preset(self, bench):
         bench.rebase()
+        bench.preset_count += 1
         bench.eq = dict.fromkeys(range(bench.outputs), "missing")
         self.forget_reopening({(bench.id, f"mute/{c}") for c in range(bench.outputs)})
 
@@ -629,6 +630,9 @@ class Actions(World):
             tolerance = 0.6 if name.startswith("eqhz") else TOLERANCE
             if self.type == "IPD" and name.startswith("mute"):
                 continue  # It brings back its mutes a while after power-on
+            level = "eqdb/" + name.split("/", 1)[1]
+            if name.startswith("eq") and name != level and not values.get(level):
+                continue  # Nobody hears the frequency of a flat band
             is_known = None not in (value, current) and name not in changes
             if is_known and abs(current - value) > tolerance:
                 self.fail(f"undo: {bench.id} {name} is {current:g} instead of {value:g}")

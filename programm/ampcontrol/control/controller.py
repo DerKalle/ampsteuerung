@@ -543,7 +543,7 @@ class Controller:
                 for id_, place in self.amps.group_eq_places(group)
                 if not self.amps.wants_eq_of(group, id_, place)
                 and id_ not in restored_ids
-                and (not self.amps[id_].needs_group_eq or self.amps.has_group_eq(id_, place))
+                and self.amps.has_group_eq(id_, place)
             }
             group_values = self.amps.eq_values(group).items()
             values.update(

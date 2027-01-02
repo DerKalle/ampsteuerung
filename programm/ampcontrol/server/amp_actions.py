@@ -80,6 +80,9 @@ def _is_device_address(ip):
     return not (is_broadcast or address.is_multicast or address.is_reserved)
 
 
+_MUTE_AFTERWARDS = ("back_up", "restore")
+
+
 def parse_address(request):
     amp_type, ip = request.get("amp"), str(request.get("ip") or "").strip()
     if amp_type not in _DEVICES or not ip:
@@ -152,6 +155,8 @@ def run(rig, address, action, report, **parameters):
         return _work_at(address, work, report, parameters)
     if turns_on is False and not amp.is_standby:
         _remember_mutes(amp)
+    elif action in _MUTE_AFTERWARDS:
+        amp.mutes_before_job = None  # Muted afterwards, also when it is switched on later
     try:
         with amp.borrow(effect) as borrowed:
 
