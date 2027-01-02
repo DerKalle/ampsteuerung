@@ -221,6 +221,11 @@ _LOAD, _SAVE, _STANDBY, _ON = ((11, 26, 0, number) for number in (1, 2, 4, 5))
 _OUTPUT_LINK = (10, 25, 128, 2)
 _NOT_LINKED_BLOCKS = (1, 7, 8, 10, 14)
 _MAY_CHANGE = 2
+_ALL_RIGHTS = 0x0F
+_IPD_MUTES = ((7, 14, 128, 0), (7, 14, 129, 0))
+# Measured at the amplifier, see ampcontrol/protocol/observed_amp.py and ipd/observer.py
+_IGNORES_MUTES_S = 7
+_STORES_MUTES_AFTER_S = 9
 
 
 def _mask(data):
@@ -234,11 +239,38 @@ def _xor(data, start):
 
 
 class IpdSimulator:
-    def __init__(self, settings, refusals=0.1, name="IPD"):
+    def __init__(
+        self,
+        settings,
+        refusals=0.1,
+        name="IPD",
+        *,
+        late=0,
+        starts_slowly=False,
+        slot_rights=None,
+        ignored=(),
+    ):
+        """late: an answer carries the value that was asked so many packets before.
+        starts_slowly: after power-on it ignores mutes for 7 s. It starts with the settings that it
+        had after the last 9 s without packets.
+        slot_rights: {slot: rights} of locked presets. ignored: addresses that it does not take.
+        """
+        self.late = late
+        self.ignored = set(ignored)
+        self.cuts = []
+        """[(address, value, is it taken)]: the connection tears once at each of these packets."""
+        self.is_offline = False
+        self.open_seconds = 0.0
+        """So long an output was open, up to the last packet."""
+        self._starts_slowly = starts_slowly
+        self._slot_rights = slot_rights or {}
+        self._stored_settings = dict(settings)
+        self._last_packet_time = time.monotonic()
+        self._power_on_time = None
         self.settings = dict(settings)
         self.device_name = name.encode().ljust(16)
         self.violations = []
-        self.rights = 0x0F
+        self.rights = _ALL_RIGHTS
         self.is_standby = False
         self.preset_name = b"CA1215_Top80".ljust(16)
         self._refusals = refusals
@@ -249,8 +281,44 @@ class IpdSimulator:
 
     def connect(self):
         """New connection. Returns the function that answers its packets."""
+        if self.is_offline:
+            raise ConnectionRefusedError("offline")
         connection = _IpdConnection(self, self._refusals)
         return connection.handle
+
+    def store_slot(self, slot, name, settings):
+        self._slots[slot] = dict(settings)
+        self._slot_names[slot] = name.encode().ljust(16)
+
+    def slot_content(self, slot):
+        """(name, settings)"""
+        return self._slot_names[slot].decode().strip(), self._slots[slot]
+
+    def open_outputs(self):
+        return [not self.is_standby and self.settings[address] == b"\0" for address in _IPD_MUTES]
+
+    def note_packet(self):
+        now = time.monotonic()
+        pause = now - self._last_packet_time
+        if any(self.open_outputs()):
+            self.open_seconds += pause
+        if pause >= _STORES_MUTES_AFTER_S:
+            self._stored_settings = dict(self.settings)
+        self._last_packet_time = now
+
+    def switch_power(self, *, turn_on):
+        """Also for the button at the amplifier."""
+        if turn_on and self.is_standby and self._starts_slowly:
+            self.settings = dict(self._stored_settings)
+            self._power_on_time = time.monotonic()
+        self.is_standby = not turn_on
+
+    def _ignores(self, address):
+        is_starting = (
+            self._power_on_time is not None
+            and time.monotonic() - self._power_on_time < _IGNORES_MUTES_S
+        )
+        return address in self.ignored or (is_starting and address in _IPD_MUTES)
 
     def read(self, address):
         if address[:2] == (9, 16) and address[2]:
@@ -265,6 +333,8 @@ class IpdSimulator:
         return special.get(address) or self.settings[address]
 
     def write(self, address, value):
+        if self._ignores(address):
+            return
         is_pressed = value == b"\1"  # Commands are sent like a button: 1, then 0
         if address == _SLOT_NUMBER:
             self._slot = struct.unpack(">L", value)[0]
@@ -285,11 +355,12 @@ class IpdSimulator:
             self.settings = dict(self._slots.get(self._slot, self._factory_settings))
             factory_name = b"Factory Default".ljust(16)
             self.preset_name = self._slot_names.get(self._slot, factory_name)
+            self.rights = self._slot_rights.get(self._slot, _ALL_RIGHTS)
         elif address == _SAVE:
             self._slots[self._slot] = dict(self.settings)
             self._slot_names[self._slot] = self.preset_name
         else:
-            self.is_standby = address == _STANDBY
+            self.switch_power(turn_on=address == _ON)
 
     def _write_setting(self, address, value):
         self.settings[address] = value
@@ -310,8 +381,14 @@ class _IpdConnection:
         self._refusals = refusals
         self._random = random.Random(3)
         self._counter = 7
+        self._is_cut = False
+        self._questions = []
+        """[(address, value)] that were not answered yet."""
 
     def handle(self, data):
+        if self._is_cut:
+            raise ConnectionResetError("cut")
+        self._amp.note_packet()
         if data[:4] != b"\5DDJ" or _xor(data[:-1], 170) != data[-1]:
             self._amp.violations.append(data.hex())
             return b""
@@ -324,11 +401,23 @@ class _IpdConnection:
         address = tuple(address)
         content = self._create_levels()
         if operation == _READ:
-            content += self._pack(_VALUE, bytes(address) + self._amp.read(address))
+            self._questions.append((address, self._amp.read(address)))
         else:
-            self._amp.write(address, value)
+            self._write(address, value)
+        if len(self._questions) > self._amp.late:
+            answered, old_value = self._questions.pop(0)
+            content += self._pack(_VALUE, bytes(answered) + old_value)
         content += bytes([_CHECKSUM, _xor(content, 213)])
         return b"DDA" + _mask(content.ljust(36, b"\0")) + ending
+
+    def _write(self, address, value):
+        cut = next((cut for cut in self._amp.cuts if cut[:2] == (address, value)), None)
+        if not cut or cut[2]:
+            self._amp.write(address, value)
+        if cut:
+            self._amp.cuts.remove(cut)
+            self._is_cut = True
+            raise ConnectionResetError("cut")
 
     @staticmethod
     def _pack(operation, content):
