@@ -21,7 +21,14 @@ class Browser:
         )
         page = context.new_page()
         page.on("pageerror", lambda error: self.errors.append(error.stack))
+        page.on("console", self._note_violation)
         return page
+
+    def _note_violation(self, message):
+        is_violation = "Content Security Policy" in message.text
+        # A test lets a foreign page try to frame ours
+        if is_violation and "frame-ancestors" not in message.text:
+            self.errors.append(message.text)
 
 
 class Finger:
@@ -59,6 +66,15 @@ def fill(field, text):
     """Type into a field and leave it, as a user does."""
     field.fill(text)
     field.press("Tab")
+
+
+def wait_for(page, condition, seconds=30):
+    """Like wait_for_function of playwright, which our Content-Security-Policy forbids."""
+    for _ in range(seconds * 20):
+        if page.evaluate(condition):
+            return
+        page.wait_for_timeout(50)
+    raise TimeoutError(condition)
 
 
 def setup_scripts(page):

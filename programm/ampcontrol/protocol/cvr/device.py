@@ -13,7 +13,6 @@ from ..device import Device, check_saved, check_slot_is_free, encode_device_name
 from ..environment import environment
 from ..transfer_risks import find_risks, require_agreement
 from . import packets
-from .loudness import largest_increase
 from .packets import SLOT_NAME_FIELD_SIZE, SLOTS, Function
 from .readings import decode_identity, decode_name
 
@@ -59,20 +58,6 @@ def preset_values(preset, check_limiters=True):
     ]
 
 
-def _with_total_level(channels):
-    """Gain and volume moved into the trim: largest_increase is made for what can be changed
-    live, and that is only the trim."""
-    return [
-        {
-            **values,
-            "trim": values["trim"] + values["gain"] + values["volume"],
-            "gain": 0,
-            "volume": 0,
-        }
-        for values in channels
-    ]
-
-
 def _is_empty(channels):
     """Nobody has set anything yet, apart from names and mutes."""
     neutral = preset_values(cvr.neutral_preset())
@@ -81,23 +66,6 @@ def _is_empty(channels):
         for values, neutral_values in zip(channels, neutral)
         for field, value in neutral_values.items()
         if field not in ("name", "open")
-    )
-
-
-def _find_risks(data, preset, opened):
-    """data: settings of the amplifier before the transfer."""
-    wanted = preset_values(preset)
-    current = [
-        {field: cvr.read_raw(data, field, channel) for field in cvr.FIELDS}
-        for channel in range(cvr.CHANNELS)
-    ]
-    before, after = _with_total_level(current), _with_total_level(wanted)
-    return find_risks(
-        cvr.read_preset(data),
-        preset,
-        opened,
-        largest_increase=lambda output: largest_increase(before, after, output),
-        is_empty=_is_empty(wanted),
     )
 
 
@@ -206,7 +174,8 @@ class CvrDevice(Device):
             "stumm": [0] * cvr.CHANNELS,
             "preset": [values["open"] for values in wanted],
         }[mute]
-        require_agreement(_find_risks(before, preset, opened), agreed_risks)
+        risks = find_risks(cvr.read_preset(before), preset, opened, is_empty=_is_empty(wanted))
+        require_agreement(risks, agreed_risks)
         unwritable = self._find_unwritable_differences(preset, before)
         backup = store_preset(self.ip, cvr.read_preset(before), "vor_Uebertragung")
         for values in wanted:

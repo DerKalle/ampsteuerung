@@ -47,7 +47,6 @@ from .addresses import (
 )
 from .frames import write_packet
 from .link import IpdLink
-from .loudness import largest_increase
 
 _PACKET_PAUSE_S = 0.01
 _ADDRESSES_PER_READ = 40
@@ -336,13 +335,7 @@ class IpdDevice(Device):
             "stumm": [False] * CHANNELS,
             "preset": [channel["offen"] for channel in preset["kanaele"]],
         }[mute]
-        risks = find_risks(
-            before,
-            preset,
-            opened,
-            largest_increase=lambda output: largest_increase(before, preset, output),
-            is_empty=_is_empty(preset),
-        )
+        risks = find_risks(before, preset, opened, is_empty=_is_empty(preset))
         require_agreement(risks, agreed_risks)
         backup = store_preset(self.ip, before, "vor_Uebertragung")
         change_count, value_count = self._write_preset(preset, settings)

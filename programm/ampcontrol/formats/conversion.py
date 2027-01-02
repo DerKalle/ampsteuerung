@@ -8,16 +8,19 @@ What gets more than 6 dB louder is muted in the result.
 import math
 
 from . import cvr, ipd
-from .common import clamp, rounded_down
-from .comparison import (
-    LOUDER_LIMIT_DB,
-    Input,
-    Output,
-    describe_frequency,
-    find_largest_increase,
-)
+from .common import CHANNEL_LABELS, clamp, rounded_down
+from .comparison import LOUDER_LIMIT_DB, describe_frequency, find_largest_increase
 from .eq_conversion import convert_eq, describe_band, describe_number
-from .response import filter_frequencies, filter_response, slope_of
+from .response import slope_of
+from .signal_path import (
+    IPD_ANALOG_INPUTS,
+    MIXER_OFF_DB,
+    USUAL_CVR_GAIN,
+    active_inputs,
+    describe_channel,
+    describe_output,
+    total_level,
+)
 
 _CROSSOVER_TYPES = {"CVR": cvr.CROSSOVER_TYPES, "IPD": list(ipd.CROSSOVER_TYPES.values())}
 _CROSSOVER_NAMES = {"hp": "Hochpass", "lp": "Tiefpass"}
@@ -37,21 +40,16 @@ _IPD_MAX_TIME_MS = 10000
 _CVR_MIN_RMS_V = 1.0
 _CVR_MIN_PEAK_V = 1.5
 _CVR_MAX_DELAY_MS = 20
-_CVR_GAIN = 33.0
 _CVR_TRIM_RANGE = (-80, 18)
 _IPD_GAIN_RANGE = (-48, 12)
 _RELEASE_PRODUCT = 16000
 """Decay in ms times release in dB/s, so that both limiters recover equally fast."""
 _DEFAULT_LOWEST_HZ = 30.0
 
-_IPD_ANALOG_INPUTS = 2
-_MIXER_OFF_DB = {"CVR": -79.9, "IPD": -47.9}
-"""Below this the amplifiers mean "off"."""
 _IPD_MIXER_RANGE = (-47, 12)
 
 _MENTIONED_DIFFERENCE_DB = 1.0
 _AUDIBLE_RANGE_DB = 40
-_CHANNEL_LABELS = {"CVR": "1234", "IPD": "AB"}
 
 
 # ---------- Crossovers ----------
@@ -172,17 +170,6 @@ def _is_limit_too_high(limiter, converted):
 # ---------- Level ----------
 
 
-def _total_level(channel, amp):
-    """Gain from input to output in dB. Parts without a level get the usual one of the CVR."""
-    if amp == "CVR":
-        return channel.get("gain", _CVR_GAIN) + channel.get("trim", 0) + channel.get("volume", 0)
-    if "gain" not in channel:
-        return _CVR_GAIN
-    input_ = channel.get("ein", {})
-    make_up_gains = (side.get("schutz", {}).get("komp_gain", 0) for side in (channel, input_))
-    return ipd.FIXED_GAIN + channel["gain"] + input_.get("gain", 0) + sum(make_up_gains)
-
-
 def _convert_level(channel, target):
     if "gain" not in channel:
         if target == "IPD" and channel.get("trim"):
@@ -192,39 +179,18 @@ def _convert_level(channel, target):
         return {}, []
     if target == "CVR":
         # The CVR has no input level and no make-up gain, so they go into the trim
-        name, limits, offset = "Trim", _CVR_TRIM_RANGE, _CVR_GAIN
+        name, limits, offset = "Trim", _CVR_TRIM_RANGE, USUAL_CVR_GAIN
     else:
         name, limits, offset = "Gain", _IPD_GAIN_RANGE, ipd.FIXED_GAIN
-    wanted = _total_level(channel, "IPD" if target == "CVR" else "CVR") - offset
+    wanted = total_level(channel, "IPD" if target == "CVR" else "CVR") - offset
     level = rounded_down(clamp(wanted, *limits))
     notes = []
     if abs(wanted - level) > 0.05:
         notes.append(f"{name} {describe_number(wanted)} dB geht auf der {target} nicht")
-    return {"gain": _CVR_GAIN, "trim": level} if target == "CVR" else {"gain": level}, notes
+    return {"gain": USUAL_CVR_GAIN, "trim": level} if target == "CVR" else {"gain": level}, notes
 
 
 # ---------- Comparison ----------
-
-
-def _describe_output(channel, amp, inputs=None):
-    """inputs: {number: (level in dB, settings of this input)}. They are not in a single channel."""
-    own = filter_response(channel, amp)
-    frequencies = filter_frequencies(channel)
-    respond = own
-    inputs = inputs or {0: (0, channel.get("ein", {}) if amp == "CVR" else {})}
-    if amp == "IPD" and "ein" in channel:
-        # The EQ of an input belongs to the channel. It is behind the mixer
-        at_input = filter_response(channel["ein"], amp)
-        frequencies |= filter_frequencies(channel["ein"])
-
-        def respond(frequency):
-            return own(frequency) * at_input(frequency)
-
-    ways = {}
-    for number, (level, settings) in inputs.items():
-        frequencies |= filter_frequencies(settings)
-        ways[number] = Input(level, filter_response(settings, amp), settings.get("delay", 0))
-    return Output(_total_level(channel, amp), respond, ways, frequencies)
 
 
 def _describe_increase(increase, frequency, is_muted):
@@ -333,7 +299,7 @@ def convert_channel(channel, source, target):
     if source == target:
         return dict(channel), []
     result, notes = _convert_settings(channel, source, target)
-    before, after = _describe_output(channel, source), _describe_output(result, target)
+    before, after = describe_channel(channel, source), describe_channel(result, target)
     warnings = _mute_if_louder(result, before, after)
     warnings += _mute_if_unprotected(result, channel.get("schutz"))
     return result, warnings + notes + _describe_lost_inputs([channel.get("ein", {})])
@@ -342,22 +308,12 @@ def convert_channel(channel, source, target):
 # ---------- Preset ----------
 
 
-def _active_inputs(channel, amp):
-    """{number: dB} of the inputs that reach the output. Analog and AES carry the same signal."""
-    active = {}
-    for number, mixer in enumerate(channel["mix"]):
-        if mixer["an"] and mixer["db"] > _MIXER_OFF_DB[amp]:
-            way = number % _IPD_ANALOG_INPUTS if amp == "IPD" else number
-            active[way] = max(mixer["db"], active.get(way, mixer["db"]))
-    return active
-
-
 def _map_to_ipd(active):
     """Returns ({input of the CVR: input of the IPD}, notes)."""
-    missing = [number for number in active if number >= _IPD_ANALOG_INPUTS]
+    missing = [number for number in active if number >= IPD_ANALOG_INPUTS]
     names = " und ".join(str(number + 1) for number in missing)
     if missing and len(missing) == len(active):
-        mapping = {number: number - _IPD_ANALOG_INPUTS for number in active}
+        mapping = {number: number - IPD_ANALOG_INPUTS for number in active}
         new_names = " und ".join(str(number + 1) for number in mapping.values())
         return mapping, [f"Statt Eingang {names} jetzt {new_names}"]
     notes = [f"Eingang {names} fehlt, die IPD hat nur zwei"] if missing else []
@@ -366,13 +322,13 @@ def _map_to_ipd(active):
 
 def _convert_mixer(channel, source, target):
     """Returns (mixer, {old input: (new input, dB)}, notes)."""
-    active = _active_inputs(channel, source)
+    active = active_inputs(channel, source)
     mixer = [{"an": False, "db": 0.0} for _ in range(cvr.INPUTS)]
     if target == "CVR":
         routes = {number: (number, level) for number, level in active.items()}
         uses_aes = any(
-            way["an"] and way["db"] > _MIXER_OFF_DB[source]
-            for way in channel["mix"][_IPD_ANALOG_INPUTS:]
+            way["an"] and way["db"] > MIXER_OFF_DB[source]
+            for way in channel["mix"][IPD_ANALOG_INPUTS:]
         )
         notes = ["AES gibt es an der CVR nicht, jetzt analog"] if uses_aes else []
     else:
@@ -397,21 +353,16 @@ def _convert_output(preset, index, target):
     channel = channels[index]
     result, notes = _convert_settings(channel, source, target)
     result["mix"], routes, mixer_notes = _convert_mixer(channel, source, target)
-    active = _active_inputs(channel, source)
-    # The EQ of a CVR input is before the mixer, so it can belong to another channel
-    settings = {number: channels[number]["ein"] if source == "CVR" else {} for number in active}
     warnings = _mute_if_unprotected(result, channel["schutz"])
     if routes:
-        before = {number: (level, settings[number]) for number, level in active.items()}
         after = {number: (level, {}) for number, (_, level) in routes.items()}
         warnings += _mute_if_louder(
-            result,
-            _describe_output(channel, source, before),
-            _describe_output(result, target, after),
+            result, describe_output(preset, index), describe_channel(result, target, after)
         )
     is_open = channel["offen"] and channel["ein"].get("offen", True)
     result["offen"] = is_open and result.get("offen", True)
-    lost = _describe_lost_inputs(settings.values() if source == "CVR" else [channel["ein"]])
+    used = active_inputs(channel, source) if source == "CVR" else [index]
+    lost = _describe_lost_inputs([channels[number]["ein"] for number in used])
     return result, warnings + mixer_notes + notes + lost
 
 
@@ -423,6 +374,6 @@ def convert_preset(preset, target, indices):
     for channel, index in zip(converted["kanaele"], indices):
         result, channel_notes = _convert_output(preset, index, target)
         channel.update(result)
-        label = result["name"] or f"Kanal {_CHANNEL_LABELS[preset['amp']][index]}"
+        label = result["name"] or f"Kanal {CHANNEL_LABELS[preset['amp']][index]}"
         notes += [f"{label}: {note}" for note in channel_notes]
     return converted, list(dict.fromkeys(notes))

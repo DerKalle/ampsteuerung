@@ -8,10 +8,10 @@ import time
 
 from ...errors import UserError
 from ...formats import cvr
+from ...formats.comparison import LOUDER_LIMIT_DB
 from ..backups import store_preset
-from ..transfer_risks import LOUDER_ERROR, LOUDER_LIMIT_DB, describe_increase
+from ..transfer_risks import LOUDER_ERROR, describe_increase, largest_increase
 from .device import CvrDevice, find_differences, preset_values
-from .loudness import largest_increase
 from .readings import MIN_READINGS_SIZE, decode_readings
 
 _CHANGEABLE_FIELDS = re.compile(
@@ -153,6 +153,7 @@ class LiveConnection:
 
     @staticmethod
     def _check_loudness(before, after):
+        """before, after: presets."""
         increases = [
             (channel, *largest_increase(before, after, channel)) for channel in range(cvr.CHANNELS)
         ]
@@ -180,7 +181,7 @@ class LiveConnection:
             if not changes:
                 return self._revision
             if not is_confirmed:
-                self._check_loudness(before, after)
+                self._check_loudness(self._preset, preset)
             data = self._device.read_settings()
             if find_differences(data, _select(changes, before)):
                 self._adopt_changes(data)

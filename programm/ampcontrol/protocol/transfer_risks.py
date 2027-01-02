@@ -2,8 +2,10 @@
 """What can hurt loudspeakers or ears when a preset goes to an amplifier with open outputs."""
 
 from ..errors import UserError
+from ..formats.common import CHANNEL_LABELS
+from ..formats.comparison import LOUDER_LIMIT_DB, describe_frequency, find_largest_increase
+from ..formats.signal_path import describe_output, without_crossovers
 
-LOUDER_LIMIT_DB = 6.01
 LOUDER_ERROR = "LAUTER|"
 """Start of the error text that makes the page ask the user."""
 
@@ -12,20 +14,17 @@ _OFF_HZ = {"hp": 20, "lp": 19900}
 _SAME_FREQUENCY = 1.01
 _QUARTER_OCTAVE = 2**0.25
 """Moving a low pass of 24 dB per octave by this makes it 6 dB louder above."""
-_LABELS = {"CVR": "1234", "IPD": "AB"}
+_FROM_SILENCE_DB = 100
+"""More than this is only possible if the output had no input before."""
 _EMPTY_PRESET = "Das Preset ist leer: kein Hochpass, keine Trennung, Limiter nicht eingestellt"
-
-
-def _describe_hertz(frequency):
-    if frequency < 1000:
-        return f"{frequency:.0f} Hz"
-    return f"{frequency / 1000:.1f} kHz".replace(".", ",")
 
 
 def describe_increase(increase, frequency):
     """frequency: 0 if the change is the same everywhere."""
+    if increase > _FROM_SILENCE_DB:
+        return "bekommt jetzt ein Signal, vorher war kein Eingang gewählt"
     text = f"wird {increase:.0f} dB lauter"
-    return f"{text} (bei {_describe_hertz(frequency)})" if frequency else text
+    return f"{text} (bei {describe_frequency(frequency)})" if frequency else text
 
 
 # ---------- Crossovers ----------
@@ -65,8 +64,8 @@ def _describe_high_pass(before, after, output):
     if new * _SAME_FREQUENCY >= old:
         return None
     if not new:
-        return f"Hochpass {_describe_hertz(old)} fällt weg"
-    return f"Hochpass nur noch {_describe_hertz(new)} statt {_describe_hertz(old)}"
+        return f"Hochpass {describe_frequency(old)} fällt weg"
+    return f"Hochpass nur noch {describe_frequency(new)} statt {describe_frequency(old)}"
 
 
 def _describe_low_pass(before, after, output):
@@ -80,31 +79,38 @@ def _describe_low_pass(before, after, output):
     if new <= old * _QUARTER_OCTAVE:
         return None
     if new == float("inf"):
-        return f"Tiefpass {_describe_hertz(old)} fällt weg"
-    return f"Tiefpass erst bei {_describe_hertz(new)} statt {_describe_hertz(old)}"
+        return f"Tiefpass {describe_frequency(old)} fällt weg"
+    return f"Tiefpass erst bei {describe_frequency(new)} statt {describe_frequency(old)}"
 
 
 # ---------- Whole preset ----------
 
 
-def find_risks(before, after, opened, *, largest_increase, is_empty):
+def largest_increase(before, after, output):
+    """(dB, Hz) at an output, see find_largest_increase. before, after: presets."""
+    return find_largest_increase(describe_output(before, output), describe_output(after, output))
+
+
+def find_risks(before, after, opened, *, is_empty):
     """German lines for the user, one for each channel with a risk.
 
     before, after: presets. opened: for each output whether it will be open afterwards.
-    largest_increase: function (output) -> (dB, Hz). is_empty: nobody has set anything yet.
+    is_empty: nobody has set anything yet.
     """
+    # A missing high pass is told in words. In dB it would only hide how loud the rest gets
+    levels_before, levels_after = without_crossovers(before), without_crossovers(after)
     risks = [_EMPTY_PRESET] if is_empty and any(opened) else []
     for output, is_open in enumerate(opened):
         if not is_open:
             continue
-        increase, frequency = largest_increase(output)
+        increase, frequency = largest_increase(levels_before, levels_after, output)
         texts = [
             describe_increase(increase, frequency) if increase > LOUDER_LIMIT_DB else None,
             _describe_high_pass(before, after, output),
             _describe_low_pass(before, after, output),
         ]
         if any(texts):
-            label = _LABELS[after["amp"]][output]
+            label = CHANNEL_LABELS[after["amp"]][output]
             risks.append(f"Kanal {label}: {', '.join(filter(None, texts))}")
     return risks
 

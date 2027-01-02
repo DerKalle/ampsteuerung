@@ -96,8 +96,11 @@ export function delayField(path, limits) {
     : numberField({ ...range, label: 'Delay ms', step: 0.01, digits: 3 });
 }
 
-/** Select. Shows the current value even if it is not among the choices. */
-export function choiceInput(label, path, choices) {
+/**
+ * Select. Shows the current value even if it is not among the choices.
+ * @param onChoose called with the new value if more has to change than this value
+ */
+export function choiceInput(label, path, choices, onChoose = null) {
   const current = valueAt(path);
   const texts = choices.includes(current) ? choices : [...choices, current];
   return build(
@@ -106,6 +109,10 @@ export function choiceInput(label, path, choices) {
       disabled: isLocked(path),
       'aria-label': label,
       onchange() {
+        if (onChoose) {
+          onChoose(this.value);
+          return;
+        }
         changeValue(path, this.value);
         redraw();
       },

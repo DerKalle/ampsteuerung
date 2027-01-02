@@ -71,8 +71,7 @@ function bandRow(band, index) {
   const path = `${filterPrefix()}eq.${index}`;
   const label = `Band ${index + 1}`;
   const limits = LIMITS[amp];
-  const type = choiceInput(label + ' Typ', path + '.typ', EQ_TYPES[amp]);
-  type.onchange = () => changeBandType(path, type.value);
+  const changeType = (type) => changeBandType(path, type);
   const cells = [
     checkbox(path + '.an', {
       'aria-label': label + ' an',
@@ -80,7 +79,7 @@ function bandRow(band, index) {
         switchBand(path, index, this.checked);
       },
     }),
-    type,
+    choiceInput(label + ' Typ', path + '.typ', EQ_TYPES[amp], changeType),
     numberInput({ label: label + ' Frequenz', path: path + '.hz', ...limits.frequency, digits: 1 }),
     numberInput({
       label: label + ' Pegel',
