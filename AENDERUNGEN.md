@@ -1,5 +1,45 @@
 # Änderungen
 
+## 3.9 (02.01.2027)
+**Wichtig für die Sicherheit, bitte aktualisieren.** Das Programm wurde mit Tausenden zufälligen Bedienfolgen an simulierten Endstufen geprüft.
+
+Stummschalten, Gruppen, Rückgängig
+- Ein Mute geht nicht mehr verloren, auch nicht während eines Auftrags oder nach einer Unterbrechung. Alle Endstufen bekommen ihn sofort, nicht mehr eine nach der anderen.
+- „Alles stumm“ gilt auch für Endstufen, die erst danach gefunden oder eingeschaltet werden, und nennt die, die gerade nicht erreichbar sind.
+- Nach Stromausfall oder Netzwerkproblemen stellt das Programm Mutes und niedrigere Pegel wieder her und zeigt das an.
+- Beenden mit „Stand vom Programmstart“ öffnet keine Ausgänge mehr. Wird ein offener Ausgang dabei deutlich lauter, steht es vorher im Dialog.
+- „Rückgängig“ sagt, was es zurücknimmt, und fragt, bevor ein Ausgang aufgeht oder mehr als 6 dB lauter wird.
+- Kanäle umgruppieren ändert den Pegel nicht mehr. Gruppen lassen sich umbenennen.
+- Ein gemerkter Stand wird nur so geladen, wie er vorher angezeigt wurde.
+- Gruppen-EQ: kein kurz hörbarer alter Bandpegel mehr beim Zurücknehmen. Hat eine Endstufe noch den alten EQ, bietet das Programm den richtigen an.
+
+Übersicht
+- Antwortet das Programm 3 Sekunden nicht, wird die ganze Seite grau. Befehle werden dann gemeldet und nicht später nachgeholt.
+- Fehler der CVR (Schutzschaltung, Überlast, Gleichspannung, Netzteil) stehen je Kanal in Übersicht, Protokoll und Aufzeichnung.
+- Handy: Mute steht im Gruppendialog oben, die Zurück-Taste schließt zuerst den Dialog.
+- Unterschiede und Protokoll in verständlichem Deutsch, falsche IP-Adressen werden erkannt.
+
+Setup und Umrechnen
+- Übertragen warnt vorher, wenn es mehr als 6 dB lauter wird, ein Hochpass fehlt oder tiefer liegt, ein Tiefpass fehlt oder das Preset leer ist.
+- Umrechnen CVR ↔ IPD: Danach steht dabei, wo es wie viel lauter wäre. Ab 6 dB ist der Kanal im neuen Preset stumm. Das betrifft auf der IPD jeden CVR-Hochpass mit 36 oder 48 dB/Oktave.
+- Beim Umrechnen gehen Eingangsmischung, Absenkungen, Polarität, RMS-Attack und Hochpässe im EQ nicht mehr verloren. Limiter werden nie aufgerundet.
+- „Nach Regel setzen“ stellt die Aufholverstärkung der IPD auf 0.
+- Handy: EQ-Punkt erst antippen, dann ziehen. So verstellt Scrollen nichts mehr.
+- Eingaben gehen nicht mehr verloren, und jedes nicht gespeicherte Preset lässt sich zurückholen.
+- Messdateien: `.frd` geht auch. Dateien ohne Phase werden abgelehnt.
+
+IPD
+- Beim Laden und Speichern sind die Ausgänge deutlich kürzer offen. Reißt die Verbindung ab, schaltet das Programm stumm oder warnt.
+- Einschalten im Setup wartet, bis die Ausgänge sicher stumm sind (rund 12 Sekunden).
+- Gesperrte Presets: Das Programm zeigt, welche Ausgänge offen sind.
+- Diese Änderungen sind bisher nur am Simulator geprüft, nicht an einer echten IPD.
+
+Zugriff und Daten
+- Das Passwort lässt sich nur am Gerät ändern, auf dem das Programm läuft. Freigabe ausschalten trennt auch verbundene Handys.
+- Fremde Geräte im Netz können das Programm nicht mehr blockieren.
+- Zwei Programme mit denselben Daten sind nicht mehr möglich. Beschädigte Dateien werden beiseitegelegt statt überschrieben.
+- Beenden klappt auch bei voller Festplatte.
+
 ## 3.8 (31.12.2026)
 - „Alle Presets sichern“, Laden und Speichern an der CVR sind deutlich schneller: Das Programm wartet nur noch, bis die Endstufe wirklich fertig ist.
 - Geht der Speicherbefehl im Netzwerk verloren, versucht es das Programm noch einmal, statt einen Fehler zu melden.
