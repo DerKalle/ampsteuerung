@@ -85,6 +85,8 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
     """Subclassed by create_handler(), which sets `app`."""
 
     protocol_version = "HTTP/1.1"
+    # Head and content of an answer are two packets. Otherwise the second one waits for up to 40 ms
+    disable_nagle_algorithm = True
     app = None
     timeout = _SILENCE_S
     _has_answered = False
