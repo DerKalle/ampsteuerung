@@ -320,6 +320,8 @@ class ObservedIpd(ObservedAmp):
                 return  # It was meant for the outputs of the other preset
         format_, factor = VALUE_FORMATS[address[1]]
         self.take_unsent_mutes()  # The other one is sent in the next step
+        if not self.start_sending(name, wanted):
+            return
         self._exchange(write_packet(address, struct.pack(format_, int(round(wanted * factor)))))
         if name in _MUTES:
             self._ask(address)  # The first answer can still be from before

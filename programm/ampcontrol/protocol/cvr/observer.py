@@ -179,7 +179,7 @@ class ObservedCvr(ObservedAmp):
 
     def _read_settings(self, connection):
         """Without an answer everything stays as it was."""
-        sent_mutes = self.sent_mutes()
+        sent_names = self.sent_names()
         answer = connection.request(self.ip, Function.ALL_SETTINGS, wait=0.6, attempts=2)
         if not answer or len(answer.content) < cvr.SYNC_SIZE:
             return
@@ -188,7 +188,7 @@ class ObservedCvr(ObservedAmp):
         is_first_of_preset = not self.current
         with self.lock:
             self.current = self._read_values(data)
-            self.note_proof(sent_mutes)
+            self.note_proof(sent_names)
         self.is_standby = bool(data[cvr.STANDBY_OFFSET])
         self.insist_on_quiet_values()
         routing = [_read_routing(data, channel) for channel in range(cvr.CHANNELS)]
@@ -255,7 +255,7 @@ class ObservedCvr(ObservedAmp):
         for name, value in values.items():
             if self.is_borrowed:
                 return
-            if self.wanted.get(name) != value:
+            if not self.start_sending(name, value):
                 continue  # Somebody has just decided otherwise, an output must not open now
             connection.send(self.ip, self._build_packet(name, value))
             time.sleep(_PACKET_PAUSE_S)

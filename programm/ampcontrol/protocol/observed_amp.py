@@ -87,9 +87,10 @@ class ObservedAmp:
         self.confirmed = {}  # Wanted values that had arrived
 
         self._unsent_mutes = set()
-        self._unproven_mutes = set()
-        """Wanted after the last reading. What was read before proves nothing: somebody may have
-        opened the output meanwhile, or the answer to an earlier command got lost."""
+        self._unproven = set()
+        """Names of values that were sent and not read since, and of all new mutes. What was read
+        before proves nothing: an earlier command can have arrived meanwhile, or somebody opened
+        the output."""
         self._attempts = {}
         self._attempt_times = {}
         self._faults = {}
@@ -171,7 +172,7 @@ class ObservedAmp:
 
     def _is_reached(self, name):
         is_same = self.is_same(name, self.current.get(name), self.wanted[name])
-        return is_same and name not in self._unproven_mutes
+        return is_same and name not in self._unproven
 
     def wanted_or_current(self, name, default=None):
         return self.wanted.get(name, self.current.get(name, default))
@@ -238,15 +239,24 @@ class ObservedAmp:
         self._attempts[name] = 0
         self.confirmed.pop(name, None)
 
-    # ---------- Mutes are always sent ----------
+    # ---------- What was read must be newer than what was sent ----------
 
     def _require_proof(self, name):
         """A mute is sent at least once and only counts when it was read after that."""
-        for names in (self._unsent_mutes, self._unproven_mutes):
-            if self._is_wanted_mute(name):
-                names.add(name)
-            else:
-                names.discard(name)
+        if self._is_wanted_mute(name):
+            self._unsent_mutes.add(name)
+            self._unproven.add(name)
+        elif name in self._unsent_mutes:  # Taken back before it was sent
+            self._unsent_mutes.discard(name)
+            self._unproven.discard(name)
+
+    def start_sending(self, name, value):
+        """Call before sending. Returns False if something else is wanted by now."""
+        with self.lock:
+            if self.wanted.get(name) != value:
+                return False
+            self._unproven.add(name)
+            return True
 
     def take_unsent_mutes(self):
         """Names of the mutes to send now. Afterwards they count as sent."""
@@ -256,15 +266,15 @@ class ObservedAmp:
             self._unsent_mutes.difference_update(names)
         return names
 
-    def sent_mutes(self):
+    def sent_names(self):
         """Ask before reading and pass the answer to note_proof() afterwards."""
         with self.lock:
-            return self._unproven_mutes - self._unsent_mutes
+            return self._unproven - self._unsent_mutes
 
     def note_proof(self, names):
         """These were read after they had been sent, so `current` is up to date."""
         with self.lock:
-            self._unproven_mutes -= names
+            self._unproven -= names
 
     def _is_held_back(self, name):
         """In standby the IPD shows an older state, and no amplifier needs mutes."""
@@ -610,7 +620,7 @@ class ObservedAmp:
 
     def _forget_proofs(self):
         self._unsent_mutes.clear()
-        self._unproven_mutes.clear()
+        self._unproven.clear()
 
     def _note_power_on(self):
         """Hook for the IPD."""

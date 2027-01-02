@@ -307,6 +307,36 @@ def test_undo_of_a_saved_state():
         check("the group EQ is back", audible_bands(simulator, amp) == before)
 
 
+def take_back_while_sending(amp, name, value):
+    """Somebody wants another value exactly while the first one is on its way."""
+    send = amp.start_sending
+    was_taken_back = []
+
+    def start_sending(sent_name, sent_value):
+        is_sending = send(sent_name, sent_value)
+        if sent_name == name and not was_taken_back:
+            was_taken_back.append(True)
+            amp.set_wanted(name, value)
+        return is_sending
+
+    amp.start_sending = start_sending
+
+
+def test_undo_before_the_answer():
+    """The first value must not come back as if somebody had set it at the amplifier."""
+    for amp_type in ("CVR", "IPD"):
+        _, amp, context, _ = start(amp_type, "level taken back at once")
+        with context as network:
+            controller = with_controller(amp)
+            observe(network, amp, 3)
+            before = amp.current["gain/0"]
+            take_back_while_sending(amp, "gain/0", before)
+            controller.set_value(f"{amp_type} {amp.ip}", "gain/0", before - 10)
+            observe(network, amp, 5)
+            check("the first level is back", amp.current["gain/0"] == before, amp.current)
+            check("nobody else is blamed", amp.wanted["gain/0"] == before, amp.wanted)
+
+
 def test_same_preset_again():
     """It looks like a change by hand, and must not make the end louder than the start."""
     for amp_type in BOTH_TYPES:
@@ -541,6 +571,7 @@ def main():
             test_saved_state_of_another_preset,
             test_saved_eq_and_left_out_amp,
             test_undo_of_a_saved_state,
+            test_undo_before_the_answer,
             test_same_preset_again,
             test_state_while_sending,
             test_lowest_level,
