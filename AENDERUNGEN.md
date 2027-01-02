@@ -9,6 +9,7 @@ Stummschalten, Gruppen, Rückgängig
 - Nach Stromausfall oder Netzwerkproblemen stellt das Programm Mutes und niedrigere Pegel wieder her und zeigt das an.
 - Beenden mit „Stand vom Programmstart“ öffnet keine Ausgänge mehr. Wird ein offener Ausgang dabei deutlich lauter, steht es vorher im Dialog.
 - „Rückgängig“ sagt, was es zurücknimmt, und fragt, bevor ein Ausgang aufgeht oder mehr als 6 dB lauter wird.
+- Ein Wert, der sofort wieder zurückgenommen wird, kommt jetzt sicher zurück, auch bei langsamem Netzwerk.
 - Kanäle umgruppieren ändert den Pegel nicht mehr. Gruppen lassen sich umbenennen.
 - Ein gemerkter Stand wird nur so geladen, wie er vorher angezeigt wurde.
 - Gruppen-EQ: kein kurz hörbarer alter Bandpegel mehr beim Zurücknehmen. Hat eine Endstufe noch den alten EQ, bietet das Programm den richtigen an.
