@@ -505,16 +505,27 @@ class ObservedAmp:
             self.controller.mark_missing_eq()
 
     def was_only_renamed(self, current):
-        """If our EQ values are still in their bands, the preset was saved, not loaded."""
+        """If our EQ values are still in their bands, the preset was saved, not loaded. The levels
+        must fit, too: the group EQ can have been sent right after another preset was loaded."""
         used_places = {
             name.split("/", 1)[1]
             for name, value in self.wanted.items()
             if name.startswith("eqdb") and value
         }
+        known = {
+            **{name: value for name, value in self.current.items() if name.startswith("gain")},
+            **{name: value for name, value in self.confirmed.items() if name.startswith("gain")},
+        }
+        expected = {
+            **{name: value for name, value in known.items() if name not in self._unproven},
+            **{
+                name: value
+                for name, value in self.wanted.items()
+                if name.startswith("eq") and name.split("/", 1)[1] in used_places
+            },
+        }
         return bool(used_places) and all(
-            self.is_same(name, current.get(name), value)
-            for name, value in self.wanted.items()
-            if name.startswith("eq") and name.split("/", 1)[1] in used_places
+            self.is_same(name, current.get(name), value) for name, value in expected.items()
         )
 
     def _unconfirmed_mutes(self):
@@ -548,6 +559,7 @@ class ObservedAmp:
                 values.clear()
             self.current = {}
             self._forget_proofs()
+            self.mutes_before_job = None
             self.mutes_before_standby = {}
             self.is_eq_changed_outside = False
             for name in kept_mutes:

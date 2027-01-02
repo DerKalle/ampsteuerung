@@ -337,6 +337,29 @@ def test_undo_before_the_answer():
             check("nobody else is blamed", amp.wanted["gain/0"] == before, amp.wanted)
 
 
+def test_mutes_of_a_job_and_another_preset():
+    """Mutes that were kept for the time after standby belong to the preset of that time."""
+    _, amp, context, _ = start("IPD", "another preset after standby by a job")
+    with context as network:
+        observe(network, amp, 6)
+        amp.mutes_before_job = {"mute/0": 0, "mute/1": 0}
+        amp.forget_values()
+        check("they are forgotten", not amp.mutes_before_job, amp.mutes_before_job)
+
+
+def test_eq_right_after_another_preset():
+    """The EQ arrives in the new preset before its name is read. That is not a renamed preset."""
+    _, amp, context, _ = start("CVR", "group EQ right after another preset")
+    with context as network:
+        controller = with_controller(amp)
+        observe(network, amp, 3)
+        controller.change_group_eq(ALL, EQ)
+        observe(network, amp, 3)
+        levels = {**amp.current, "gain/0": amp.current["gain/0"] - 6}
+        check("saved with another name", amp.was_only_renamed(dict(amp.current)))
+        check("another preset has other levels", not amp.was_only_renamed(levels))
+
+
 def test_same_preset_again():
     """It looks like a change by hand, and must not make the end louder than the start."""
     for amp_type in BOTH_TYPES:
@@ -572,6 +595,8 @@ def main():
             test_saved_eq_and_left_out_amp,
             test_undo_of_a_saved_state,
             test_undo_before_the_answer,
+            test_mutes_of_a_job_and_another_preset,
+            test_eq_right_after_another_preset,
             test_same_preset_again,
             test_state_while_sending,
             test_lowest_level,
