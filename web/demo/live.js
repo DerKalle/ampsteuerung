@@ -1,12 +1,13 @@
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // The live connection of the setup page to one of the example amplifiers.
 
-import { decibelsOf, multiply } from '../../programm/ui/setup/complex.js';
+import { decibelsOf } from '../../programm/ui/setup/complex.js';
 import {
+  channelGain,
+  feedingInputs,
   filterResponse,
-  FREQUENCIES,
   inputResponse,
-  totalGain,
+  matrixGain,
 } from '../../programm/ui/setup/filters.js';
 import { updateReadings } from './readings.js';
 import { copy, findAmpByIp } from './rig.js';
@@ -15,6 +16,8 @@ import { readSettings, writeSettings } from './settings.js';
 const LOUDER_LIMIT_DB = 6.01;
 /** Below this difference the change is the same at all frequencies. */
 const FLAT_DB = 0.1;
+/** From 5 Hz to 20 kHz, 12 per octave. */
+const TEST_FREQUENCIES = Array.from({ length: 144 }, (_, i) => 5 * 2 ** (i / 12));
 const NOT_CONNECTED = 'Live ist beendet';
 
 /** { amp, revision, sent, original } or null */
@@ -59,10 +62,23 @@ export function endLive() {
 
 // ---------- Question before more than +6 dB ----------
 
-function levelAt(preset, index, f) {
-  const own = filterResponse(preset.kanaele[index], f, 'CVR');
-  const response = multiply(own, inputResponse(preset, index, f));
-  return totalGain(preset, index) + decibelsOf(response);
+/** Levels for the same signal on all inputs and for each input alone. */
+function levelsAt(preset, index, f) {
+  const { kanaele: channels } = preset;
+  const channel = channels[index];
+  const own = channelGain(channel, 'CVR') + decibelsOf(filterResponse(channel, f, 'CVR'));
+  const alone = feedingInputs(preset, index).map(
+    ({ input, factor }) =>
+      decibelsOf(filterResponse(channels[input].ein, f, 'CVR')) + 20 * Math.log10(factor),
+  );
+  const together = matrixGain(preset, index) + decibelsOf(inputResponse(preset, index, f));
+  return [together, ...alone].map((level) => own + level);
+}
+
+/** The inputs of an output cannot be changed live, so both lists belong to the same inputs. */
+function increaseAt(before, after, index, f) {
+  const old = levelsAt(before, index, f);
+  return Math.max(...levelsAt(after, index, f).map((level, i) => level - old[i]));
 }
 
 function describeFrequency(f) {
@@ -71,13 +87,13 @@ function describeFrequency(f) {
 
 /** Sentence about a channel that would get much louder, or ''. */
 function describeLouder(before, after, index) {
-  const changes = FREQUENCIES.map((f) => levelAt(after, index, f) - levelAt(before, index, f));
+  const changes = TEST_FREQUENCIES.map((f) => increaseAt(before, after, index, f));
   const largest = Math.max(...changes);
   if (largest <= LOUDER_LIMIT_DB) {
     return '';
   }
   const isFlat = largest - Math.min(...changes) < FLAT_DB;
-  const frequency = describeFrequency(FREQUENCIES[changes.indexOf(largest)]);
+  const frequency = describeFrequency(TEST_FREQUENCIES[changes.indexOf(largest)]);
   const where = isFlat ? '' : ` (bei ${frequency})`;
   return `Kanal ${index + 1} wird ${Math.round(largest)} dB lauter${where}`;
 }
