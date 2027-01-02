@@ -223,7 +223,7 @@ def test_muted_while_opening():
     """Somebody mutes while the last step of a job opens the outputs."""
     simulator = create_simulator()
     with device_scene("all muted while a job opens the outputs", simulator) as device:
-        preset = device.read_preset()
+        preset = edited(device.read_preset())  # An empty one would need a confirmation
         muted = set()
         device.muted_channels = lambda: muted
         write = simulator.write

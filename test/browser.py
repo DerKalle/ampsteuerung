@@ -25,7 +25,9 @@ class Browser:
         return page
 
     def _note_violation(self, message):
-        if "Content Security Policy" in message.text:
+        is_violation = "Content Security Policy" in message.text
+        # A test lets a foreign page try to frame ours
+        if is_violation and "frame-ancestors" not in message.text:
             self.errors.append(message.text)
 
 

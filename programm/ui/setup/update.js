@@ -2,7 +2,10 @@
 // Brings elements up to date without replacing them. A replaced element would lose the focus,
 // a half-typed number, or the click of somebody who is just pressing it.
 
-/** Attributes, properties and handlers each element was built with. */
+/**
+ * Attributes, properties and handlers each element was built with. What is set after build() is
+ * not in here and would get lost with the next update.
+ */
 const attributesOf = new WeakMap();
 /** The text that the page last wrote into a field. */
 const writtenTexts = new WeakMap();
