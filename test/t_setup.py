@@ -143,6 +143,23 @@ def test_amps(setup):
     check("clear labels", "Einstellungen …" in setup.text("#amps"))
 
 
+def test_outputs_after_a_job(setup):
+    """The page tells what was read back, because a locked preset can stay open."""
+    setup.run("setupPage.markSaved()")
+    setup.locator('#amps button:has-text("Preset laden")').first.click()
+    setup.locator('#dialog button:has-text("Alt5")').click(timeout=15000)
+    setup.locator("#load-slot").click()
+    setup.locator('#message:has-text("geladen")').wait_for(timeout=15000)
+    message = setup.text("#message")
+    check("muted after loading", message == "„Alt5“ geladen. Die Endstufe ist stumm.", message)
+    texts = setup.run(
+        "async () => { const { describeOutputs } = await import('/ui/setup/read-amp.js');"
+        " return [[1, 2], null].map((open) => describeOutputs({ amp: 'IPD' }, open)); }"
+    )
+    is_warned = "noch offen: Kanal A, B" in texts[0] and "können offen sein" in texts[1]
+    check("warning if outputs are open or nobody knows", is_warned, texts)
+
+
 def calculate(setup, expression):
     """Evaluate with the module filters.js as `f` and the shown preset as `preset`."""
     return setup.run(
@@ -261,6 +278,7 @@ def main():
         test_live_changes(setup)
         test_unsaved_preset(setup)
         test_amps(setup)
+        test_outputs_after_a_job(setup)
         test_curves(setup)
         test_limits(page)
     finish()

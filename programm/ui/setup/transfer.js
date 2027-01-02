@@ -30,8 +30,11 @@ const SEND_WARNING =
   'Während der Übertragung sind alle Ausgänge stumm. Der bisherige Stand der Endstufe wird vorher ' +
   'gesichert.';
 const SAVE_WARNING =
-  'Beim Speichern lädt die Endstufe Presets und kann dabei kurz offen sein. Bitte Lautsprecher ' +
-  'abziehen oder das Signal wegnehmen. Danach sind alle Ausgänge stumm.';
+  'Beim Speichern lädt die Endstufe Presets und kann dabei einige Sekunden offen sein. Bitte ' +
+  'Lautsprecher abziehen oder das Signal wegnehmen. Danach sind alle Ausgänge stumm.';
+const LOCKED_SLOT_WARNING =
+  ' Ein gesperrtes Preset lässt sich nicht überschreiben. Das zeigt sich erst beim Laden, und die ' +
+  'Endstufe bleibt dann offen, wenn es offen gespeichert ist.';
 const MUTE_CHOICES = [
   ['vorher', 'Mute wie vorher an der Endstufe'],
   ['stumm', 'Stumm lassen'],
@@ -154,7 +157,8 @@ class TransferDialog {
     this.toSlot = destination === 'slot';
     this.slotFields.hidden = !this.toSlot;
     this.muteChoice.hidden = this.toSlot;
-    this.warning.textContent = this.toSlot ? SAVE_WARNING : SEND_WARNING;
+    const lockedWarning = editor.preset.amp === 'IPD' ? LOCKED_SLOT_WARNING : '';
+    this.warning.textContent = this.toSlot ? SAVE_WARNING + lockedWarning : SEND_WARNING;
     if (this.toSlot) {
       await this.readSlots();
     } else {

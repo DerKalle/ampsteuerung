@@ -44,7 +44,7 @@ function loadSlot(amp, { platz: slot }) {
   writeSettings(amp, createPreset(amp.typ, amp.preset));
   muteAll(amp);
   log(`${amp.name}: Preset „${amp.preset}“ geladen`);
-  return { preset: copy(readSettings(amp)) };
+  return { preset: copy(readSettings(amp)), offen: openChannels(amp) };
 }
 
 function sendPreset(amp, { preset, mute }) {
