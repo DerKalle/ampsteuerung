@@ -5,7 +5,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Ampsteuerung Entwurf</title>
-    <meta name="robots" content="noindex,nofollow"><script src="demo.js?v=3.8-01586a"></script><script>window.AMP_SITE = {"version": "3.8", "setupUrl": "setup.html?v=3.8-01586a", "versionNote": "mit Beispieldaten. Es ist kein echter Amp verbunden.", "quitNote": "Hier auf der Webseite gibt es nichts zu beenden."};</script>
+    <meta name="robots" content="noindex,nofollow"><script src="demo.js?v=3.9-c7daee"></script><script>window.AMP_SITE = {"version": "3.9", "setupUrl": "setup.html?v=3.9-c7daee", "versionNote": "mit Beispieldaten. Es ist kein echter Amp verbunden.", "quitNote": "Hier auf der Webseite gibt es nichts zu beenden."};</script>
     <style>
 /* Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later */
 :root {
@@ -57,6 +57,7 @@ h2 {
   font-size: 18px;
   font-weight: 600;
   margin: 0;
+  overflow-wrap: anywhere;
 }
 p {
   margin: 0;
@@ -185,6 +186,7 @@ input[type='range']::-moz-range-thumb {
   border-bottom: 1px solid var(--ln);
 }
 #header strong {
+  flex: none;
   font-size: 18px;
   font-weight: 600;
 }
@@ -199,6 +201,16 @@ input[type='range']::-moz-range-thumb {
   text-align: left;
   padding: 0 6px;
   overflow: hidden;
+}
+#status span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#undo,
+#lock-toggle {
+  flex: none;
+  white-space: nowrap;
 }
 .dot {
   width: 11px;
@@ -541,14 +553,41 @@ dialog > * + * {
   display: grid;
   gap: 12px;
 }
+#connection-lost {
+  position: fixed;
+  inset: 6px auto auto 50%;
+  transform: translateX(-50%);
+  width: min(620px, 96vw);
+  margin: 0;
+  padding: 12px 18px;
+  border: 0;
+  border-radius: 8px;
+  background: #c62f25;
+  color: #fff;
+  box-shadow: 0 6px 30px #000;
+  pointer-events: none;
+}
+#connection-lost strong {
+  display: block;
+  font-size: 22px;
+}
+.disconnected :is(#header, #nav-amps, #main, #setup),
+.disconnected dialog > * {
+  filter: grayscale(1) opacity(0.5);
+}
+.disconnected #message {
+  top: 122px;
+}
 #message {
   position: fixed;
-  top: 66px;
   pointer-events: none;
   box-shadow: 0 4px 18px #000a;
-  left: 50%;
+  inset: 66px auto auto 50%;
   transform: translateX(-50%);
+  width: max-content;
   max-width: min(720px, 94vw);
+  border: 0;
+  margin: 0;
   background: #8f2f2d;
   color: #fff;
   border-radius: 8px;
@@ -632,9 +671,17 @@ details[open] > summary::before {
 #group-sheet {
   width: min(440px, calc(100vw - 16px));
 }
+#group-sheet .row:has(> .mute) {
+  flex-wrap: nowrap;
+}
 #group-sheet .gain-value {
-  font-size: 44px;
-  text-align: center;
+  font-size: clamp(32px, 10vw, 44px);
+  white-space: nowrap;
+}
+#group-sheet .mute {
+  min-width: 116px;
+  min-height: 56px;
+  font-size: 18px;
 }
 #group-sheet .stepper {
   grid-template-columns: 1fr 1fr;
@@ -701,10 +748,6 @@ details[open] > summary::before {
   }
   #header > .spacer {
     display: none;
-  }
-  #status span:last-child {
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
   h1 {
     font-size: 24px;
@@ -859,9 +902,7 @@ details[open] > summary::before {
         <a href="#uebersicht">Übersicht</a>
         <div id="nav-amps"></div>
         <a href="#gruppen">Gruppen</a><a href="#setup" class="desktop-only">Setup</a
-        ><a href="#programm"
-          ><span class="desktop-only">Programm</span><span class="phone-only">Mehr</span></a
-        >
+        ><a href="#programm">Programm</a>
 <a id="download-link" href="download.html">Laden</a>
 <button id="feedback-open">Feedback</button>
 
@@ -871,7 +912,7 @@ details[open] > summary::before {
         <section id="page-overview">
           
 <div class="notice small">
-  Entwurf 3.8 mit Beispieldaten: Es ist kein echter Amp verbunden, alles darf verstellt
+  Entwurf 3.9 mit Beispieldaten: Es ist kein echter Amp verbunden, alles darf verstellt
   werden. Monitor 3+4 fehlt absichtlich.
   <a href="download.html" style="color: var(--ac)">Programm für den echten Einsatz herunterladen</a>
 </div>
@@ -1012,9 +1053,10 @@ details[open] > summary::before {
       <iframe id="setup" title="Setup" hidden></iframe>
     </div>
     <dialog id="dialog"></dialog>
-    <dialog id="feedback-dialog" aria-labelledby="feedback-title">
+    <!-- Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later -->
+<dialog id="feedback-dialog" aria-labelledby="feedback-title">
   <div class="row">
-    <h2 id="feedback-title">Feedback zum Entwurf 3.8</h2>
+    <h2 id="feedback-title">Feedback zum Entwurf 3.9</h2>
     <span class="spacer"></span><button id="feedback-close">Schließen</button>
   </div>
   <form id="feedback-form" style="margin-top: 12px">
@@ -1056,7 +1098,11 @@ details[open] > summary::before {
 </dialog>
 
     <dialog id="group-sheet"></dialog>
-    <div id="message" role="alert" hidden></div>
+    <div id="connection-lost" role="alert" popover="manual" hidden>
+      <strong>Programm antwortet nicht</strong>
+      <div id="connection-lost-text"></div>
+    </div>
+    <div id="message" role="alert" popover="manual" hidden></div>
     <div id="access-prompt" hidden>
       <form id="access-form">
         <h2>Gesperrt</h2>
@@ -1146,6 +1192,27 @@ return { $, element, button, spacer, row, setText, setClass, rebuildIfChanged, r
 })();
 const module4 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
+// Notes that must stay visible while a dialog is open.
+
+/**
+ * Shows a node with the attribute popover="manual" above everything else, also above an open
+ * dialog. Setting `hidden` hides it again. Browsers without popovers show it below the dialog.
+ */
+function showOnTop(node) {
+  node.hidden = false;
+  if (!node.showPopover) {
+    return;
+  }
+  if (node.matches(':popover-open')) {
+    node.hidePopover(); // Shown again below, so that it gets above a dialog opened meanwhile
+  }
+  node.showPopover();
+}
+
+return { showOnTop };
+})();
+const module5 = (() => {
+// Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Requests used by the console and by the setup.
 
 const RETRIES = 20;
@@ -1173,7 +1240,8 @@ const module2 = (() => {
 // State shared by all pages, and the connection to the program.
 
 const { $, recall, remember } = module3;
-const { askPatiently } = module4;
+const { showOnTop } = module4;
+const { askPatiently } = module5;
 
 // Set by the public demo page (web/), empty in the real program.
 const SITE = window.AMP_SITE || {};
@@ -1185,6 +1253,10 @@ const DEFAULT_LOAD_OHMS = 8;
 const JOB_POLL_MS = 250;
 const SUCCESS_MESSAGE_MS = 3500;
 const ERROR_MESSAGE_MS = 9000;
+const COMMAND_TIMEOUT_MS = 2500;
+const SLOW_COMMAND_TIMEOUT_MS = 60000;
+/** These wait for the amplifiers or transfer files. */
+const SLOW_COMMANDS = ['/ende', '/anlage/suchen', '/bib/einlesen'];
 
 const app = {
   /** Last answer of /stand. The German field names in it are the wire format. */
@@ -1194,6 +1266,8 @@ const app = {
   showWatts: recall('einheit') !== 'V',
   loads: readLoads(),
   terminated: false,
+  /** Clock of the program minus clock of this device in ms, NaN in the demo. */
+  clockOffset: NaN,
   /** Set by main.js. Redraws the visible page from `state`. */
   render: () => {},
   /** Set by access.js. Shows the password prompt if the program is locked. */
@@ -1235,21 +1309,45 @@ function showMessage(text, success = false, duration = 0) {
   clearTimeout(messageTimer);
   const box = $('#message');
   box.textContent = text;
-  box.hidden = !text;
+  box.hidden = true;
   box.classList.toggle('success', success);
   if (text) {
+    showOnTop(box);
     const fallback = success ? SUCCESS_MESSAGE_MS : ERROR_MESSAGE_MS;
     messageTimer = setTimeout(() => (box.hidden = true), duration || fallback);
   }
 }
 
-/** Sends a command. Shows the error and returns null if it failed. */
+function commandHeaders() {
+  const headers = { 'Content-Type': 'application/json', 'X-Amp': '1' };
+  if (!isNaN(app.clockOffset)) {
+    // The program refuses commands that arrive after we have reported them as failed
+    headers['X-Amp-Zeit'] = Date.now() + app.clockOffset;
+  }
+  return headers;
+}
+
+function unansweredText(path, data) {
+  const isMute = /\/(mute|stumm)$/.test(path) || String(data.p).startsWith('mute/');
+  const command = isMute ? 'Mute ist' : 'Der Befehl ist';
+  return `${command} vermutlich nicht angekommen: Das Programm antwortet nicht`;
+}
+
+/**
+ * Sends a command. Shows the error and returns null if it failed. It is never repeated by itself:
+ * the amplifiers could be in another state by then.
+ */
 async function post(path, data = {}) {
+  const abort = new AbortController();
+  const isSlow = SLOW_COMMANDS.includes(path);
+  const timeout = isSlow ? SLOW_COMMAND_TIMEOUT_MS : COMMAND_TIMEOUT_MS;
+  const timer = setTimeout(() => abort.abort(), timeout);
   try {
     const response = await fetch(path, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Amp': '1' },
+      headers: commandHeaders(),
       body: JSON.stringify(data),
+      signal: abort.signal,
     });
     const answer = await response.json();
     if (response.status === 401) {
@@ -1261,8 +1359,10 @@ async function post(path, data = {}) {
     }
     return answer;
   } catch {
-    showMessage('Das Programm antwortet nicht');
+    showMessage(unansweredText(path, data));
     return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -1295,7 +1395,7 @@ async function runJob(path, data) {
 
 return { SITE, isTouchDevice, phoneLayout, app, loadOf, setLoad, setUnlocked, groups, findAmp, ampName, isCvr, channelKey, showMessage, post, runJob };
 })();
-const module6 = (() => {
+const module7 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Numbers and units as shown to the user (German notation).
 
@@ -1329,12 +1429,12 @@ const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 
 return { oneDecimal, decibels, toDecibels, watts, frequency, parseDecimal, formatDecimal, clamp };
 })();
-const module5 = (() => {
+const module6 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Controls used on several pages: dialog, slider, level meter, mute button.
 
 const { $, button, element, setText } = module3;
-const { clamp } = module6;
+const { clamp } = module7;
 
 const SEND_INTERVAL_MS = 50;
 /** After touching a control, readings from the amplifier do not move it for this long. */
@@ -1377,6 +1477,11 @@ function openDialog(title, ...content) {
   const actions = content.filter(Array.isArray);
   const body = content.filter((item) => !Array.isArray(item));
   const footer = element('div', 'row');
+  const confirmWithEnter = (event) => {
+    if (event.key === 'Enter' && event.target.matches('input')) {
+      footer.lastChild.click();
+    }
+  };
   footer.style.justifyContent = 'flex-end';
   footer.append(button('Abbrechen', () => dialog.close()));
   for (const [label, action, className] of actions) {
@@ -1387,6 +1492,7 @@ function openDialog(title, ...content) {
     };
     footer.append(button(label, run, className));
   }
+  dialog.onkeydown = confirmWithEnter;
   dialog.replaceChildren(element('h2', '', title), ...body, footer);
   if (!dialog.open) {
     dialog.showModal();
@@ -1399,6 +1505,17 @@ const GRAB_RADIUS_MOUSE = 14;
 const SCROLL_THRESHOLD = 10;
 const DRAG_THRESHOLD = 12;
 const TOUCH_SPEED = 0.5;
+/** 0: no effect */
+const KEY_DIRECTIONS = {
+  ArrowUp: 1,
+  ArrowRight: 1,
+  PageUp: 1,
+  ArrowDown: -1,
+  ArrowLeft: -1,
+  PageDown: -1,
+  Home: 0,
+  End: 0,
+};
 
 function startDrag(event, input) {
   const box = input.getBoundingClientRect();
@@ -1489,6 +1606,7 @@ function slider({ key, label, min, max, step }, send) {
     sendThrottled(Number(input.value));
   };
   input.oninput = () => change(input.value);
+  input.onkeydown = (event) => handleKey(event, input, change, step);
   const track = handleOnly(input, change);
   const minus = button('−', () => change(Number(input.value) - step));
   const plus = button('+', () => change(Number(input.value) + step));
@@ -1510,6 +1628,21 @@ function slider({ key, label, min, max, step }, send) {
     track.classList.toggle('disabled', disabled);
   };
   return root;
+}
+
+/**
+ * One key press is one step. Without this, "End" would jump to the loudest level at once. Both
+ * directions, because a lower balance or EQ value can also make something louder.
+ */
+function handleKey(event, input, change, step) {
+  const direction = KEY_DIRECTIONS[event.key];
+  if (direction === undefined || event.altKey || event.ctrlKey || event.metaKey) {
+    return;
+  }
+  event.preventDefault();
+  if (direction) {
+    change(Number(input.value) + direction * step);
+  }
 }
 
 function placeMark(mark, position, halfWidth) {
@@ -1549,7 +1682,11 @@ function meter(className) {
   return root;
 }
 
-function updateMuteButton(node, muted, pending, label = 'Mute') {
+/** @param {string} target what it mutes, for screen readers */
+function updateMuteButton(node, { target, muted, pending = false, label = 'Mute' }) {
+  if (node.getAttribute('aria-label') !== 'Mute ' + target) {
+    node.setAttribute('aria-label', 'Mute ' + target);
+  }
   node.classList.toggle('active', muted);
   let text = muted ? 'Stumm' : label;
   if (pending) {
@@ -1567,15 +1704,24 @@ const module1 = (() => {
 
 const { app, post, showMessage } = module2;
 const { $, element } = module3;
-const { openDialog } = module5;
+const { openDialog } = module6;
 
 const ACCESS_HELP =
   'Ein Passwort für alle Techniker: Mit ihm ist alles erlaubt, ohne ist die ganze Oberfläche ' +
   'gesperrt. Vergessen? Datei daten/zugang.json löschen und neu starten. Bitte keins nehmen, ' +
   'das du anderswo benutzt.';
 
+const ONLY_LOCAL_HELP =
+  'Das Passwort lässt sich nur an dem Gerät setzen, ändern oder entfernen, auf dem das Programm ' +
+  'läuft. So kann dort niemand ausgesperrt werden.';
+const DAMAGED_HELP =
+  'Die Passwortdatei ist beschädigt. Alle anderen Geräte sind gesperrt, bis du hier ein neues ' +
+  'Passwort setzt oder es entfernst.';
+
+let access = {};
+let wasDamageShown = false;
+
 async function checkAccess() {
-  let access;
   try {
     access = await (await fetch('/zugang')).json();
   } catch {
@@ -1591,6 +1737,10 @@ async function checkAccess() {
     $('#dialog').close();
     $('#access-password').value = '';
     $('#access-password').focus();
+  }
+  if (access.beschaedigt && access.lokal && !wasDamageShown) {
+    wasDamageShown = true;
+    openAccessDialog();
   }
 }
 
@@ -1650,32 +1800,47 @@ async function setPassword(password, repeated) {
   return true;
 }
 
-$('#access-settings').onclick = () => {
+/** Other devices can only lock themselves. */
+function openLockDialog() {
+  const actions = access.passwort ? [['Jetzt sperren', lockNow, 'primary']] : [];
+  openDialog('Zugang', element('p', 'small', ONLY_LOCAL_HELP), ...actions);
+}
+
+function openPasswordDialog() {
   const password = passwordInput('Neues Passwort');
   const repeated = passwordInput('Wiederholen');
-  const existingActions = [
-    ['Jetzt sperren', lockNow],
-    ['Passwort entfernen', removePassword],
-  ];
+  const lockAction = [['Jetzt sperren', lockNow]];
+  const removeAction = [['Passwort entfernen', removePassword]];
   openDialog(
     'Zugang',
-    element('p', 'small', ACCESS_HELP),
+    element('p', 'small', access.beschaedigt ? DAMAGED_HELP : ACCESS_HELP),
     password,
     repeated,
-    ...($('#access-settings').dataset.password ? existingActions : []),
+    ...(access.passwort && !access.beschaedigt ? lockAction : []),
+    ...(access.passwort ? removeAction : []),
     ['Setzen', () => setPassword(password.value, repeated.value), 'primary'],
   );
-};
+}
+
+function openAccessDialog() {
+  if (access.lokal) {
+    openPasswordDialog();
+  } else {
+    openLockDialog();
+  }
+}
+
+$('#access-settings').onclick = openAccessDialog;
 
 return { checkAccess };
 })();
-const module8 = (() => {
+const module9 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Charts of the last minutes or hours of one amplifier.
 
 const { app, isCvr, loadOf } = module2;
 const { element } = module3;
-const { clamp } = module6;
+const { clamp } = module7;
 
 /** The program stores one point every 5 s and numbers the points accordingly. */
 const SECONDS_PER_POINT = 5;
@@ -1870,13 +2035,13 @@ function drawHistory(container, amp, allPoints, minutes) {
 
 return { drawHistory };
 })();
-const module10 = (() => {
+const module11 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Switching amplifiers on and into standby. Always asks first.
 
 const { app, findAmp, isCvr, post, runJob, setUnlocked, showMessage } = module2;
 const { element } = module3;
-const { openDialog } = module5;
+const { openDialog } = module6;
 
 const CVR_ON = 'Nach etwa 5 Sekunden gilt wieder der Stand von vor dem Ausschalten.';
 const CVR_STANDBY =
@@ -1934,7 +2099,7 @@ function explanation(amp, on) {
 
 function askPower(ampId) {
   const amp = findAmp(ampId);
-  if (amp.vorb !== null) {
+  if (amp.isPreparingStandby) {
     post('/power', { amp: ampId, an: true }); // Standby is counting down: cancel it
     return;
   }
@@ -1960,7 +2125,57 @@ function askPower(ampId) {
 
 return { askPower };
 })();
-const module9 = (() => {
+const module12 = (() => {
+// Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
+// Undo. All devices share the steps, so the page says what will be taken back.
+
+const { app, post, showMessage } = module2;
+const { element } = module3;
+const { openDialog } = module6;
+
+function riskList(lines) {
+  const list = element('ul', 'log');
+  list.append(...lines.map((line) => element('li', '', line)));
+  return list;
+}
+
+/** The program refuses if this is not the newest step any more, or if it became louder. */
+async function takeBack({ nr, text, fragen }) {
+  if (await post('/undo', { nr, gefragt: fragen })) {
+    showMessage('Zurückgenommen: ' + text, true);
+  }
+}
+
+function undo() {
+  const step = app.state.regie.rueckgaengig;
+  if (!step) {
+    return;
+  }
+  if (!step.fragen.length) {
+    takeBack(step);
+    return;
+  }
+  openDialog(
+    'Rückgängig machen?',
+    element('p', '', 'Zuletzt: ' + step.text),
+    element('p', 'small', 'Das geht auf oder wird deutlich lauter:'),
+    riskList(step.fragen),
+    ['Zurücknehmen', () => takeBack(step), 'primary'],
+  );
+}
+
+function updateUndoButton(node) {
+  const step = app.state.regie.rueckgaengig;
+  const title = step ? 'Rückgängig: ' + step.text : 'Nichts zum Zurücknehmen';
+  node.disabled = !app.unlocked || !step;
+  if (node.title !== title) {
+    node.title = title;
+  }
+}
+
+return { riskList, undo, updateUndoButton };
+})();
+const module10 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Overview: one card per group and per amplifier.
 
@@ -1975,9 +2190,13 @@ const {
   setText,
   spacer,
 } = module3;
-const { decibels, oneDecimal } = module6;
-const { askPower } = module10;
-const { meter, openDialog, slider, updateMuteButton } = module5;
+const { decibels, oneDecimal } = module7;
+const { askPower } = module11;
+const { undo: takeBack, updateUndoButton } = module12;
+const { meter, openDialog, slider, updateMuteButton } = module6;
+
+/** The program refuses to remove an amplifier that was there so recently. */
+const REMOVABLE_AFTER_MS = 5000;
 
 let ampCards = {};
 let groupCards = {};
@@ -2012,6 +2231,10 @@ function ampStatusClass(amp) {
 
 const channelTitle = (amp, channel) =>
   (isCvr(amp) ? channel.index + 1 + ' ' : '') + channel.name;
+
+/** Name of a channel for screen readers. */
+const fullChannelName = (amp, channel) =>
+  `${ampName(amp)}, ${isCvr(amp) ? 'Kanal ' : ''}${channelTitle(amp, channel)}`;
 
 // ---------- Amplifiers ----------
 
@@ -2067,7 +2290,7 @@ function createAmpCard(amp) {
 }
 
 function updateChannelRow(view, amp, channel) {
-  view.root.hidden = !amp.online && !amp.leih;
+  view.root.hidden = !amp.online && !amp.leih && !amp.isPreparingStandby;
   setText(view.name, channelTitle(amp, channel));
   setText(view.status, channel.statusText || '–');
   const quietClass = channel.muted ? 'muted-text' : 'idle';
@@ -2075,8 +2298,17 @@ function updateChannelRow(view, amp, channel) {
   view.output.classList.toggle('limiting', channel.limiting);
   view.output.update(channel.outputLevel, channel.limiterMark, channel.averageMark);
   view.input.update(channel.inputLevel);
-  updateMuteButton(view.mute, channel.muted, channel.pending);
+  updateMuteButton(view.mute, {
+    target: fullChannelName(amp, channel),
+    muted: channel.muted,
+    pending: channel.pending,
+  });
   view.mute.disabled = !app.unlocked || !amp.online;
+}
+
+function isRemovable(amp) {
+  const isMissing = amp.alter_ms === null || amp.alter_ms > REMOVABLE_AFTER_MS;
+  return isMissing && !amp.leih && !amp.isPreparingStandby;
 }
 
 function updateAmpCard(view, amp) {
@@ -2087,7 +2319,7 @@ function updateAmpCard(view, amp) {
   const showTemperature = amp.online && amp.hottest;
   setText(view.temperature, showTemperature ? Math.round(amp.hottest) + ' °C' : '');
   view.root.classList.toggle('has-alerts', amp.alerts.length > 0);
-  view.remove.hidden = amp.online || amp.leih || !app.unlocked;
+  view.remove.hidden = !app.unlocked || !isRemovable(amp);
   view.powerOn.hidden = !amp.online || !amp.standby || amp.vorb !== null;
   view.messages.hidden = !(amp.alerts.length || amp.notices.length);
   setClass(view.messages, amp.alerts.length ? 'small danger' : 'small caution');
@@ -2200,6 +2432,8 @@ function createGroupCard(name) {
   };
 }
 
+const countChannels = (count) => count + (count === 1 ? ' Kanal' : ' Kanäle');
+
 function groupStatusText(summary) {
   if (summary.missing) {
     return `${summary.present.length} von ${summary.total} Kanälen da`;
@@ -2207,7 +2441,7 @@ function groupStatusText(summary) {
   if (summary.sending) {
     return 'sendet';
   }
-  return phoneLayout.matches ? '' : summary.total + ' Kanäle';
+  return phoneLayout.matches ? '' : countChannels(summary.total);
 }
 
 function groupDotClass(summary) {
@@ -2217,11 +2451,12 @@ function groupDotClass(summary) {
   return summary.missing || summary.sending ? 'dot warning' : 'dot';
 }
 
-function updateGroupMute(view, summary) {
+function updateGroupMute(view, summary, name) {
   const count = summary.present.length;
   const allMuted = count > 0 && summary.muted === count;
   const label = summary.muted ? `Mute (${summary.muted}/${count})` : 'Mute';
-  updateMuteButton(view.mute, allMuted, false, label);
+  const partly = summary.muted && !allMuted ? `, ${summary.muted} von ${count} stumm` : '';
+  updateMuteButton(view.mute, { target: 'Gruppe ' + name + partly, muted: allMuted, label });
   view.mute.disabled = !app.unlocked || !count;
   let mutedText = '';
   if (phoneLayout.matches && summary.muted) {
@@ -2230,7 +2465,7 @@ function updateGroupMute(view, summary) {
   setText(view.mutedText, mutedText);
 }
 
-function updateGroupCard(view, group) {
+function updateGroupCard(view, group, name) {
   const summary = summarizeGroup(group);
   const channels = summary.present.map((member) => member.channel);
   setClass(view.dot, groupDotClass(summary));
@@ -2240,7 +2475,7 @@ function updateGroupCard(view, group) {
     channels.some((channel) => channel.limiting),
   );
   view.level.update(Math.max(0, ...channels.map((channel) => channel.outputLevel)));
-  updateGroupMute(view, summary);
+  updateGroupMute(view, summary, name);
   view.gain.setValue(group.gain);
   view.gain.setDisabled(!app.unlocked || !channels.length);
   view.balance.setValue(group.balance || 0);
@@ -2259,7 +2494,7 @@ function renderGroups() {
     $('#groups').replaceChildren(...Object.values(groupCards).map((card) => card.root));
   });
   for (const name of names) {
-    updateGroupCard(groupCards[name], all[name]);
+    updateGroupCard(groupCards[name], all[name], name);
   }
 }
 
@@ -2267,7 +2502,7 @@ function renderGroups() {
 function openGroupSheet(name) {
   const dialog = $('#group-sheet');
   const card = createGroupCard(name);
-  const undo = button('↶ Rückgängig', () => post('/undo'));
+  const undo = button('↶ Rückgängig', takeBack);
   const lockNotice = row(
     button('Bedienen', () => setUnlocked(true), 'primary'),
     element('span', 'small', 'Gesperrt gegen versehentliches Verstellen'),
@@ -2284,12 +2519,13 @@ function openGroupSheet(name) {
       button('Fertig', () => dialog.close()),
     ),
     lockNotice,
+    // At the top, so that it can be reached without scrolling on every phone
+    row(card.gainText, spacer(), card.mute),
     card.level,
-    card.gainText,
     card.gain,
     card.balanceLabel,
     card.balance,
-    row(undo, spacer(), card.equalizer, card.mute),
+    row(undo, spacer(), card.equalizer),
   );
   groupSheet = { name, card, undo, lockNotice };
   dialog.showModal();
@@ -2305,9 +2541,9 @@ function renderGroupSheet() {
     $('#group-sheet').close();
     return;
   }
-  updateGroupCard(groupSheet.card, group);
+  updateGroupCard(groupSheet.card, group, groupSheet.name);
   groupSheet.lockNotice.hidden = app.unlocked;
-  groupSheet.undo.disabled = !app.unlocked || !app.state.regie.zurueck;
+  updateUndoButton(groupSheet.undo);
 }
 
 // ---------- Page ----------
@@ -2335,16 +2571,17 @@ function renderOverview() {
   renderAmps();
 }
 
-return { onOpenEqualizer, toggleMute, ampStatusClass, channelTitle, summarizeGroup, renderGroupSheet, renderOverview };
+return { onOpenEqualizer, toggleMute, ampStatusClass, channelTitle, fullChannelName, summarizeGroup, countChannels, renderGroupSheet, renderOverview };
 })();
-const module11 = (() => {
+const module13 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Turns the raw readings of an amplifier into what the pages show. Runs once per poll.
 
 const { app, channelKey, groups, isCvr, loadOf } = module2;
-const { oneDecimal, toDecibels, watts } = module6;
+const { oneDecimal, toDecibels, watts } = module7;
 
 const FRESH_READING_MS = 1500;
+const FAULT_VISIBLE_MS = 3000;
 const DBU_REFERENCE_VOLTS = 0.775;
 const NO_SIGNAL_DB = -99;
 /** Anything above this is a sensor that is not fitted. */
@@ -2360,6 +2597,8 @@ const METER_FALL_DB_PER_SECOND = 60;
 
 const holdHistory = {};
 const fallingLevels = {};
+/** Last fault of every channel: { text, time } */
+const lastFaults = {};
 
 /** Highest value of the last `duration` ms, so numbers stay readable. Meters run in real time. */
 function holdMaximum(key, value, duration) {
@@ -2382,6 +2621,16 @@ function fallingMaximum(key, value) {
   const level = Math.max(value, last.value - METER_FALL_DB_PER_SECOND * seconds);
   fallingLevels[key] = { value: level, time: now };
   return level;
+}
+
+/** A short fault stays a moment, so that it can be read. */
+function faultOf(key, reported) {
+  const now = performance.now();
+  if (reported) {
+    lastFaults[key] = { text: reported, time: now };
+  }
+  const last = lastFaults[key];
+  return last && now - last.time < FAULT_VISIBLE_MS ? last.text : '';
 }
 
 const inputPosition = (level) => (level - INPUT_FLOOR_DB) / INPUT_METER_RANGE_DB;
@@ -2503,6 +2752,9 @@ function statusOf(amp, channel) {
   if (!amp.online) {
     return '';
   }
+  if (channel.fault) {
+    return channel.fault;
+  }
   if (amp.standby) {
     return 'Standby';
   }
@@ -2512,7 +2764,7 @@ function statusOf(amp, channel) {
   if (channel.limiting) {
     return 'Limiter −' + oneDecimal(channel.reduction) + ' dB';
   }
-  return channel.overRms ? 'Dauerleistung über dem RMS-Limiter' : channel.signalText;
+  return channel.overRms ? 'über RMS-Limiter' : channel.signalText;
 }
 
 function readChannel(amp, index) {
@@ -2526,6 +2778,7 @@ function readChannel(amp, index) {
     muted,
     inactive,
     pending: Boolean(amp.warten['mute/' + index]),
+    fault: amp.online ? faultOf(key, (amp.mess.stoerung || [])[index]) : '',
     isSub: (amp.sub || [])[index],
     inputs: [],
     inputLevel: 0,
@@ -2548,7 +2801,9 @@ function readChannel(amp, index) {
   }
   channel.statusText = statusOf(amp, channel);
   channel.statusClass = '';
-  if (channel.limiting) {
+  if (channel.fault) {
+    channel.statusClass = 'danger';
+  } else if (channel.limiting) {
     channel.statusClass = 'limiter-text';
   } else if (channel.overRms) {
     channel.statusClass = 'caution';
@@ -2580,14 +2835,24 @@ function offlineText(amp) {
   return amp.alter_ms === null ? 'noch keine Verbindung' : 'keine Daten';
 }
 
+/** The CVR reports them per channel, for example "Kanal 1, 2: Überlast". */
+function channelFaultTexts(amp) {
+  const faults = [...new Set(amp.channels.map((channel) => channel.fault))].filter(Boolean);
+  return faults.map((fault) => {
+    const affected = amp.channels.filter((channel) => channel.fault === fault);
+    return `Kanal ${affected.map((channel) => channel.index + 1).join(', ')}: ${fault}`;
+  });
+}
+
 /** Problems that need the technician now. */
 function collectAlerts(amp) {
   if (!amp.online) {
-    return amp.leih ? [] : [offlineText(amp)];
+    return amp.leih || amp.isPreparingStandby ? [] : [offlineText(amp)];
   }
   const reopened = amp.wieder_offen || [];
   return [
     amp.mess.schutz && 'Schutzschaltung aktiv',
+    ...channelFaultTexts(amp),
     reopened.length > 0 &&
       `Preset gewechselt: Ausgang ${reopened.join(', ')} war stumm und ist jetzt offen`,
     clippingText(amp),
@@ -2622,13 +2887,14 @@ function collectNotices(amp) {
   if (amp.leih) {
     return ['Setup arbeitet gerade mit dieser Endstufe'];
   }
+  const standbyText = amp.vorb ? `Standby in ${amp.vorb} s` : 'Geht in den Standby';
   if (!amp.online) {
-    return [];
+    return amp.isPreparingStandby ? [standbyText] : [];
   }
   return [
     amp.fehler,
-    amp.vorb !== null && 'Standby in ' + amp.vorb + ' s',
-    amp.eq_neu && 'Anderes Preset, der Gruppen-EQ fehlt hier',
+    amp.isPreparingStandby && standbyText,
+    amp.eq_neu && 'Der Gruppen-EQ fehlt hier oder ist noch der alte',
     amp.eq_fremd && 'Eingangs-EQ weicht vom Gruppen-EQ ab',
     amp.eq_aus && usesGroupEq(amp) && amp.eq_aus,
     amp.fremd,
@@ -2649,6 +2915,8 @@ function evaluateAmp(amp) {
   const fresh = amp.alter_ms !== null && amp.alter_ms < FRESH_READING_MS;
   const temperatures = (amp.mess.temp || []).filter((t) => t < MAX_PLAUSIBLE_TEMPERATURE);
   amp.online = fresh && !amp.leih;
+  // The program leaves the IPD alone for 12 s before standby. No readings then is no fault
+  amp.isPreparingStandby = amp.vorb !== null;
   amp.hottest = Math.max(0, ...temperatures);
   amp.presetName = cleanPresetName(amp.preset);
   amp.channels = Array.from({ length: amp.kanaele }, (_, index) => readChannel(amp, index));
@@ -2658,7 +2926,7 @@ function evaluateAmp(amp) {
 
 return { holdMaximum, evaluateAmp };
 })();
-const module7 = (() => {
+const module8 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Page of a single amplifier.
 
@@ -2675,12 +2943,12 @@ const {
   setText,
   spacer,
 } = module3;
-const { decibels, formatDecimal, oneDecimal, parseDecimal } = module6;
-const { drawHistory } = module8;
-const { ampStatusClass, channelTitle, toggleMute } = module9;
-const { askPower } = module10;
-const { holdMaximum } = module11;
-const { meter, slider, updateMuteButton } = module5;
+const { decibels, formatDecimal, oneDecimal, parseDecimal } = module7;
+const { drawHistory } = module9;
+const { ampStatusClass, channelTitle, fullChannelName, toggleMute } = module10;
+const { askPower } = module11;
+const { holdMaximum } = module13;
+const { meter, slider, updateMuteButton } = module6;
 
 const HISTORY_REFRESH_MS = 5000;
 const PERIODS = [
@@ -2883,11 +3151,15 @@ function updateInputs(container, lines) {
 
 function updateChannel(parts, amp, channel) {
   setText(parts.title, channelTitle(amp, channel));
-  updateMuteButton(parts.mute, channel.muted, channel.pending);
+  updateMuteButton(parts.mute, {
+    target: fullChannelName(amp, channel),
+    muted: channel.muted,
+    pending: channel.pending,
+  });
   parts.mute.disabled = !app.unlocked || !amp.online;
   parts.output.classList.toggle('limiting', channel.limiting);
   parts.output.update(channel.outputLevel, channel.limiterMark, channel.averageMark);
-  const showStatus = channel.limiting || channel.overRms || channel.inactive;
+  const showStatus = channel.fault || channel.limiting || channel.overRms || channel.inactive;
   setText(parts.status, showStatus ? channel.statusText || '–' : 'Kein Limiter aktiv');
   setClass(parts.status, 'small ' + channel.statusClass);
   setText(parts.numbers.average, channel.averageText);
@@ -2915,7 +3187,7 @@ function presetText(amp) {
 }
 
 function powerLabel(amp) {
-  if (amp.vorb !== null) {
+  if (amp.isPreparingStandby) {
     return 'Standby abbrechen';
   }
   return amp.standby ? 'Einschalten' : 'In den Standby';
@@ -2946,7 +3218,8 @@ function renderAmpPage(ampId) {
   setClass(view.dot, ampStatusClass(amp));
   setText(view.preset, presetText(amp));
   setText(view.power, powerLabel(amp));
-  view.power.disabled = !amp.online || !(app.unlocked || amp.standby);
+  const canSwitch = amp.online || amp.isPreparingStandby;
+  view.power.disabled = !canSwitch || !(app.unlocked || amp.standby);
   view.setup.disabled = !amp.online;
   const messages = [...amp.alerts, ...amp.notices].join(' · ');
   view.messages.hidden = !messages;
@@ -2984,12 +3257,80 @@ setInterval(() => {
 
 return { onOpenSetup, closeAmpPage, renderAmpPage };
 })();
-const module13 = (() => {
+const module14 = (() => {
+// Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
+// Notices when the program does not answer. Then everything on the page is old and must look old.
+
+const { app } = module2;
+const { $, element, setText } = module3;
+const { showOnTop } = module4;
+
+const SILENCE_BEFORE_WARNING_MS = 3000;
+const CHECK_INTERVAL_MS = 250;
+/** A page in the background hardly polls. Coming back must not flash the warning. */
+const TIME_TO_CATCH_UP_MS = 1000;
+
+let lastAnswer = Date.now();
+let visibleSince = Date.now();
+let isLost = false;
+/** Open dialog when the warning was raised. One that opens later would cover it. */
+let dialogBelow = null;
+
+function noteAnswer() {
+  lastAnswer = Date.now();
+  if (isLost) {
+    isLost = false;
+    document.body.classList.remove('disconnected');
+    $('#connection-lost').hidden = true;
+  }
+}
+
+function showStatus() {
+  const node = $('#status');
+  const text = 'Das Programm antwortet nicht';
+  node.replaceChildren(element('span', 'dot error'), element('span', '', text));
+  node.dataset.signature = ''; // The next answer draws it again
+  node.classList.add('danger');
+}
+
+function warningText() {
+  const safety = 'Die Endstufen spielen weiter.';
+  if (!app.state) {
+    return safety;
+  }
+  const time = new Date(lastAnswer).toLocaleTimeString('de-DE');
+  return `Die Anzeige ist alt (Stand ${time}). ${safety}`;
+}
+
+function checkConnection() {
+  const now = Date.now();
+  const isCatchingUp = document.hidden || now - visibleSince < TIME_TO_CATCH_UP_MS;
+  if (app.terminated || isCatchingUp || now - lastAnswer < SILENCE_BEFORE_WARNING_MS) {
+    return;
+  }
+  const dialog = $('dialog[open]');
+  if (isLost && dialog === dialogBelow) {
+    return;
+  }
+  isLost = true;
+  dialogBelow = dialog;
+  document.body.classList.add('disconnected');
+  showStatus();
+  setText($('#connection-lost-text'), warningText());
+  showOnTop($('#connection-lost'));
+}
+
+document.addEventListener('visibilitychange', () => (visibleSince = Date.now()));
+setInterval(checkConnection, CHECK_INTERVAL_MS);
+
+return { noteAnswer };
+})();
+const module16 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Frequency response chart of the group EQ, with one draggable handle per band.
 
 const { isTouchDevice } = module2;
-const { clamp } = module6;
+const { clamp } = module7;
 
 const LOWEST_HERTZ = 20;
 const DECADES = 3; // 20 Hz to 20 kHz
@@ -3098,7 +3439,7 @@ function pointInChart(container, event) {
 
 return { MAX_GAIN_DB, xOfFrequency, frequencyAt, eqChartSvg, pointInChart };
 })();
-const module14 = (() => {
+const module17 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // CVR: the input EQ sits before the matrix. Everything fed by the same input gets the same EQ.
 
@@ -3151,28 +3492,29 @@ function bypassedInputs(group) {
 
 return { alsoAffectedChannels, bypassedInputs };
 })();
-const module12 = (() => {
+const module15 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Groups page: input EQ per group, and assignment of channels to groups.
 
 const { ampName, app, groups, post, showMessage } = module2;
 const { $, button, element, row, setClass, setText, spacer } = module3;
-const { eqChartSvg, frequencyAt, MAX_GAIN_DB, pointInChart, xOfFrequency } = module13;
-const { decibels, frequency, oneDecimal } = module6;
-const { alsoAffectedChannels, bypassedInputs } = module14;
-const { channelTitle, summarizeGroup } = module9;
-const { forgetTouch, openDialog, recentlyTouched, slider, throttle, touch } = module5;
+const { eqChartSvg, frequencyAt, MAX_GAIN_DB, pointInChart, xOfFrequency } = module16;
+const { decibels, frequency, oneDecimal } = module7;
+const { alsoAffectedChannels, bypassedInputs } = module17;
+const { channelTitle, countChannels, summarizeGroup } = module10;
+const { forgetTouch, openDialog, recentlyTouched, slider, throttle, touch } = module6;
 
 const BAND_COUNT = 4;
 const LOWEST_Q = 0.4;
 const Q_RATIO = 62.5; // 0.4 to 25
 const EQ_KEY = 'eq';
+const MAX_NAME_LENGTH = 24;
 
 let view = null;
 let selectedGroup = null;
 const selectedBands = {};
-/** Changes of the assignment, not sent yet: { newNames, groupOf: { channel: group } } */
-let assignment = null;
+/** Changes of the assignment, not sent yet. They survive a change of the page. */
+let assignment = createDraft();
 let assignmentOpen = false;
 let moreOpen = false;
 
@@ -3195,7 +3537,12 @@ function selectBand(band) {
 }
 
 function closeGroupsPage() {
-  view = assignment = null;
+  view = null;
+}
+
+/** groupOf: { channel: group } */
+function createDraft() {
+  return { newNames: [], groupOf: {}, typedName: '' };
 }
 
 // ---------- Equalizer ----------
@@ -3278,9 +3625,50 @@ function createChart(controls) {
   return chart;
 }
 
+function createNameInput(label) {
+  const input = element('input');
+  input.maxLength = MAX_NAME_LENGTH;
+  input.setAttribute('aria-label', label);
+  return input;
+}
+
+function askRename() {
+  const oldName = selectedGroup;
+  const input = createNameInput('Neuer Name');
+  input.value = oldName;
+  input.style.width = '100%';
+  const rename = async () => {
+    const newName = input.value.trim();
+    if (newName === oldName) {
+      return true;
+    }
+    if (
+      !isUsableName(newName) ||
+      !(await post('/gruppe/name', { gruppe: oldName, neu: newName }))
+    ) {
+      return false;
+    }
+    followRename(oldName, newName);
+    return true;
+  };
+  openDialog('Gruppe umbenennen', input, ['Umbenennen', rename, 'primary']);
+  input.select();
+}
+
+function followRename(oldName, newName) {
+  selectGroup(newName);
+  selectedBands[newName] = selectedBands[oldName];
+  for (const [channel, name] of Object.entries(assignment.groupOf)) {
+    if (name === oldName) {
+      assignment.groupOf[channel] = newName;
+    }
+  }
+}
+
 function createMorePanel(copy, flat) {
   const root = element('details');
-  const buttons = row(copy, flat);
+  const rename = button('Umbenennen …', askRename);
+  const buttons = row(copy, flat, rename);
   buttons.style.margin = '8px 0';
   root.append(
     element('summary', 'small', 'Mehr'),
@@ -3294,7 +3682,7 @@ function createMorePanel(copy, flat) {
   );
   root.open = moreOpen;
   root.ontoggle = () => (moreOpen = root.open);
-  return root;
+  return { root, rename };
 }
 
 function createBandButtons() {
@@ -3333,6 +3721,7 @@ function createEqualizer() {
   bypassed.append(bypassedText, enableInputs);
   const resend = button('Gruppen-EQ neu senden', () => post('/nachsenden'), 'primary');
   const chart = createChart(controls);
+  const more = createMorePanel(copy, flat);
   const panel = element('div', 'panel');
   panel.append(
     row(versions, enabled, spacer(), status),
@@ -3341,7 +3730,7 @@ function createEqualizer() {
     controlRows,
     alsoAffected,
     bypassed,
-    createMorePanel(copy, flat),
+    more.root,
     resend,
   );
   return {
@@ -3351,6 +3740,7 @@ function createEqualizer() {
     enabled,
     copy,
     flat,
+    rename: more.rename,
     status,
     bands,
     controls,
@@ -3408,7 +3798,7 @@ function askEnableInputs() {
 function eqStatusText(group) {
   const summary = summarizeGroup(group);
   if (summary.missing) {
-    return summary.missing + ' Kanäle nicht da';
+    return countChannels(summary.missing) + ' nicht da';
   }
   return summary.sending ? 'sendet …' : 'bestätigt';
 }
@@ -3457,8 +3847,8 @@ function updateEqualizer(equalizer, group) {
   updateNotices(equalizer, group);
   updateBands(equalizer, active);
 
-  const { versionA, versionB, copy, enabled, flat, resend, enableInputs } = equalizer;
-  for (const node of [versionA, versionB, copy, enabled, flat, resend, enableInputs]) {
+  const { versionA, versionB, copy, enabled, flat, rename, resend, enableInputs } = equalizer;
+  for (const node of [versionA, versionB, copy, enabled, flat, rename, resend, enableInputs]) {
     node.disabled = !app.unlocked;
   }
   for (const { control } of Object.values(equalizer.controls)) {
@@ -3480,7 +3870,26 @@ const assignmentNames = () => [...new Set([...Object.keys(groups()), ...assignme
 /** Only what was changed here counts. Another device can change the groups meanwhile. */
 function assignedGroup(key) {
   const current = Object.entries(groups()).find(([, group]) => group.kanaele.includes(key));
-  return assignment.groupOf[key] ?? current?.[0] ?? '';
+  const chosen = assignment.groupOf[key];
+  // The chosen group can be gone by now
+  const isPossible = chosen === '' || assignmentNames().includes(chosen);
+  return (isPossible ? chosen : current?.[0]) ?? '';
+}
+
+/** Explains what is wrong with the name of a new group. */
+function isUsableName(name) {
+  let problem = '';
+  if (!name) {
+    problem = 'Bitte einen Namen eingeben';
+  } else if (/[<>&"]/.test(name)) {
+    problem = 'Diese Zeichen gehen im Namen nicht: < > & "';
+  } else if (assignmentNames().includes(name)) {
+    problem = `„${name}“ gibt es schon`;
+  }
+  if (problem) {
+    showMessage(problem);
+  }
+  return !problem;
 }
 
 function createAssignmentRow(amp, channel) {
@@ -3495,7 +3904,10 @@ function createAssignmentRow(amp, channel) {
     ...assignmentNames().map((name) => new Option(name, name)),
   );
   select.value = assignedGroup(channel.key);
-  select.onchange = () => (assignment.groupOf[channel.key] = select.value);
+  select.onchange = () => {
+    assignment.groupOf[channel.key] = select.value;
+    updateDraftNote();
+  };
   label.append(select);
   return label;
 }
@@ -3509,18 +3921,55 @@ async function applyAssignment() {
       newGroups[name] = channels;
     }
   }
+  const empty = assignment.newNames.find((name) => !newGroups[name]);
+  if (empty) {
+    showMessage(`„${empty}“ hat noch keinen Kanal. Bitte oben einen zuordnen.`);
+    return;
+  }
   if (!Object.keys(newGroups).length) {
     showMessage('Mindestens eine Gruppe braucht Kanäle');
     return;
   }
   if (await post('/gruppen', { gruppen: newGroups })) {
-    closeGroupsPage();
+    discardAssignment();
     showMessage('Gruppen übernommen', true);
   }
 }
 
+const hasDraft = () => assignment.newNames.length > 0 || Object.keys(assignment.groupOf).length > 0;
+
+function updateDraftNote() {
+  view.assignment.draftNote.hidden = !hasDraft();
+}
+
+function discardAssignment() {
+  assignment = createDraft();
+  closeGroupsPage();
+  app.render();
+}
+
+function createNewGroupField(onAdded) {
+  const input = createNameInput('Name der neuen Gruppe');
+  input.placeholder = 'Neue Gruppe, z. B. Subs';
+  input.value = assignment.typedName;
+  input.oninput = () => (assignment.typedName = input.value);
+  const add = () => {
+    const name = input.value.trim();
+    if (isUsableName(name)) {
+      assignment.newNames.push(name);
+      input.value = assignment.typedName = '';
+      onAdded();
+    }
+  };
+  input.onkeydown = (event) => {
+    if (event.key === 'Enter') {
+      add();
+    }
+  };
+  return { input, add: button('Anlegen', add) };
+}
+
 function createAssignment() {
-  assignment = assignment || { newNames: [], groupOf: {} };
   const list = element('div');
   const drawList = () =>
     list.replaceChildren(
@@ -3528,18 +3977,16 @@ function createAssignment() {
         amp.channels.map((channel) => createAssignmentRow(amp, channel)),
       ),
     );
-  const nameInput = element('input');
-  Object.assign(nameInput, { placeholder: 'Neue Gruppe, z. B. Subs', maxLength: 24 });
-  nameInput.setAttribute('aria-label', 'Name der neuen Gruppe');
-  const addGroup = () => {
-    const name = nameInput.value.trim();
-    if (name && !assignmentNames().includes(name)) {
-      assignment.newNames.push(name);
-      nameInput.value = '';
-      drawList();
-    }
-  };
+  const newGroup = createNewGroupField(() => {
+    drawList();
+    updateDraftNote();
+  });
   const apply = button('Einteilung übernehmen', applyAssignment, 'primary');
+  const draftNote = row(
+    element('span', 'caution', 'Noch nicht übernommen'),
+    button('Verwerfen', discardAssignment),
+  );
+  draftNote.hidden = !hasDraft();
   const root = element('details', 'panel');
   root.append(
     element('summary', '', 'Kanäle auf Gruppen verteilen'),
@@ -3549,12 +3996,12 @@ function createAssignment() {
       'Ein Kanal gehört zu höchstens einer Gruppe. Leere Gruppen verschwinden.',
     ),
     list,
-    row(nameInput, button('Anlegen', addGroup), apply),
+    row(newGroup.input, newGroup.add, apply, draftNote),
   );
   root.open = assignmentOpen;
   root.ontoggle = () => (assignmentOpen = root.open);
   drawList();
-  return { root, apply };
+  return { root, apply, draftNote, nameInput: newGroup.input };
 }
 
 // ---------- Page ----------
@@ -3574,6 +4021,7 @@ function createPage(names, signature) {
     ),
   );
   const equalizer = createEqualizer();
+  const isTypingName = view && document.activeElement === view.assignment.nameInput;
   const assignmentPanel = createAssignment();
   $('#page-groups').replaceChildren(
     element('h1', '', 'Gruppen'),
@@ -3581,7 +4029,10 @@ function createPage(names, signature) {
     equalizer.panel,
     assignmentPanel.root,
   );
-  return { signature, equalizer, applyAssignment: assignmentPanel.apply };
+  if (isTypingName) {
+    assignmentPanel.nameInput.focus(); // Another device has changed the groups meanwhile
+  }
+  return { signature, equalizer, assignment: assignmentPanel };
 }
 
 function renderGroupsPage() {
@@ -3595,7 +4046,7 @@ function renderGroupsPage() {
   if (view?.signature !== signature) {
     view = createPage(names, signature);
   }
-  view.applyAssignment.disabled = !app.unlocked;
+  view.assignment.apply.disabled = !app.unlocked;
   const group = currentGroup();
   if (group) {
     updateEqualizer(view.equalizer, group);
@@ -3604,13 +4055,14 @@ function renderGroupsPage() {
 
 return { selectGroup, closeGroupsPage, renderGroupsPage };
 })();
-const module15 = (() => {
+const module18 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Program page: end of the event, network access, search, snapshots, library, recordings, log.
 
 const { ampName, app, post, showMessage, SITE } = module2;
 const { $, element, rebuildIfChanged, remember, setText } = module3;
-const { openDialog } = module5;
+const { riskList } = module12;
+const { openDialog } = module6;
 
 const MAX_LIBRARY_BYTES = 2.8e6;
 const MAX_LISTED_FILES = 30;
@@ -3632,11 +4084,18 @@ function renderMuteAll() {
 }
 
 function askMuteAll() {
-  const names = app.state.amps.filter((amp) => amp.online).map(ampName);
+  const { amps } = app.state;
+  // During a job of the setup the program reaches the amplifier, too
+  const isReachable = (amp) => amp.online || amp.leih;
+  const names = amps.filter(isReachable).map(ampName);
+  const missing = amps.filter((amp) => !isReachable(amp)).map(ampName);
+  const result = missing.length
+    ? element('p', 'danger', 'Nicht erreichbar, spielen vielleicht weiter: ' + missing.join(', '))
+    : element('p', 'small', 'Die ganze Anlage ist danach sofort still.');
   openDialog(
     'Alle Ausgänge stumm schalten?',
     element('p', '', 'Betroffen: ' + names.join(', ')),
-    element('p', 'small', 'Die ganze Anlage ist danach sofort still.'),
+    result,
     ['Alles stumm', () => post('/alles/stumm', { an: true }), 'mute active'],
   );
 }
@@ -3652,12 +4111,15 @@ function askRestoreAll() {
 $('#mute-all').onclick = () => ($('#mute-all').dataset.restore ? askRestoreAll() : askMuteAll());
 
 function quitResultText(result, restored) {
+  const unsaved = result.nicht_gespeichert;
+  const warning = unsaved ? ` Die letzten Änderungen sind nicht gespeichert: ${unsaved}.` : '';
   if (result.offen.length) {
-    return `Nicht zurückgestellt: ${result.offen.join(', ')}. Bitte am Gerät prüfen.`;
+    return `Nicht zurückgestellt: ${result.offen.join(', ')}. Bitte am Gerät prüfen.${warning}`;
   }
-  return restored
-    ? 'Alle Amps stehen wieder wie beim Programmstart.'
+  const state = restored
+    ? 'Alle Amps stehen wieder wie beim Programmstart. Stumme Ausgänge sind stumm geblieben.'
     : 'Alle Amps behalten ihren jetzigen Stand.';
+  return state + warning;
 }
 
 async function quit(restore) {
@@ -3677,6 +4139,18 @@ async function quit(restore) {
   document.body.replaceChildren(panel);
 }
 
+/** What "Stand vom Programmstart" means for the outputs. */
+function restoreNotes() {
+  const louder = app.state.regie.ende_lauter;
+  const notes = [
+    element('p', 'small', 'Beim Stand vom Programmstart bleiben stumme Ausgänge stumm.'),
+  ];
+  if (louder.length) {
+    notes.push(element('p', 'danger', 'Dabei werden offene Ausgänge lauter:'), riskList(louder));
+  }
+  return notes;
+}
+
 $('#quit').onclick = () => {
   if (SITE.quitNote) {
     showMessage(SITE.quitNote, true);
@@ -3685,6 +4159,7 @@ $('#quit').onclick = () => {
   openDialog(
     'Programm beenden?',
     element('p', '', 'Die Amps spielen weiter. Beobachtung und Aufzeichnung hören auf.'),
+    ...restoreNotes(),
     ['Alles auf den Stand vom Programmstart', () => quit(true)],
     ['Beenden, Stand behalten', () => quit(false), 'primary'],
   );
@@ -3756,6 +4231,16 @@ function renderSnapshots() {
   list.hidden = $('#compare-snapshot').hidden = !names.length;
 }
 
+/** Lines of the list on the page. The program only loads what is listed. */
+let shownDifferences = [];
+
+function showDifferences(lines) {
+  shownDifferences = lines;
+  const texts = lines.length ? lines : ['Kein Unterschied zu jetzt'];
+  $('#snapshot-diff').replaceChildren(...texts.map((line) => element('li', '', line)));
+  $('#load-snapshot').hidden = !lines.length;
+}
+
 $('#save-snapshot').onclick = async () => {
   if (await post('/stand/speichern', { name: $('#snapshot-name').value })) {
     $('#snapshot-name').value = '';
@@ -3769,14 +4254,19 @@ $('#compare-snapshot').onclick = async () => {
   const name = $('#snapshot-list').value;
   const result = await post('/stand/vergleich', { name });
   if (result && name === $('#snapshot-list').value) {
-    const lines = result.zeilen.length ? result.zeilen : ['Kein Unterschied zu jetzt'];
-    $('#snapshot-diff').replaceChildren(...lines.map((line) => element('li', '', line)));
-    $('#load-snapshot').hidden = !result.zeilen.length;
+    showDifferences(result.zeilen);
   }
 };
 
 $('#load-snapshot').onclick = async () => {
-  if (await post('/stand/laden', { name: $('#snapshot-list').value })) {
+  const request = { name: $('#snapshot-list').value, zeilen: shownDifferences };
+  const result = await post('/stand/laden', request);
+  if (result?.zeilen) {
+    showDifferences(result.zeilen);
+    showMessage('Nicht geladen: Inzwischen hat sich etwas geändert. Bitte die neue Liste ansehen');
+    return;
+  }
+  if (result) {
     showMessage('Geladen', true);
   }
   clearComparison();
@@ -3883,13 +4373,15 @@ const module0 = (() => {
 // Start of the user interface: navigation, header, lock and the regular poll.
 
 const { checkAccess } = module1;
-const { closeAmpPage, onOpenSetup, renderAmpPage } = module7;
-const { ampName, app, isTouchDevice, post, setUnlocked, showMessage, SITE } = module2;
+const { closeAmpPage, onOpenSetup, renderAmpPage } = module8;
+const { ampName, app, isTouchDevice, setUnlocked, showMessage, SITE } = module2;
+const { noteAnswer } = module14;
 const { $, element, rebuildIfChanged, setClass, setText } = module3;
-const { closeGroupsPage, renderGroupsPage, selectGroup } = module12;
-const { ampStatusClass, onOpenEqualizer, renderGroupSheet, renderOverview } = module9;
-const { loadRecordings, renderProgramPage } = module15;
-const { evaluateAmp } = module11;
+const { closeGroupsPage, renderGroupsPage, selectGroup } = module15;
+const { ampStatusClass, onOpenEqualizer, renderGroupSheet, renderOverview } = module10;
+const { loadRecordings, renderProgramPage } = module18;
+const { evaluateAmp } = module13;
+const { undo, updateUndoButton } = module12;
 
 const AUTO_LOCK_MS = 2 * 60 * 1000;
 const LOCKED_MESSAGE_MS = 2500;
@@ -3897,7 +4389,6 @@ const LOCKED_MESSAGE_MS = 2500;
 const TAP_TOLERANCE_PX = 8;
 const POLL_TIMEOUT_MS = 2500;
 const POLL_INTERVALS_MS = { amp: 60, setup: 500, hidden: 1000, default: 120 };
-const FAILED_POLLS_BEFORE_WARNING = 3;
 /** Location hash (German, users have bookmarks) and the section it shows. */
 const PAGE_SECTIONS = {
   uebersicht: '#page-overview',
@@ -3909,8 +4400,12 @@ const PAGE_SECTIONS = {
 // ---------- Navigation ----------
 
 function currentLocation() {
-  const hash = decodeURIComponent(location.hash.slice(1));
-  return /^(uebersicht|gruppen|setup|programm|amp\/.+)$/.test(hash) ? hash : 'uebersicht';
+  try {
+    const hash = decodeURIComponent(location.hash.slice(1));
+    return /^(uebersicht|gruppen|setup|programm|amp\/.+)$/.test(hash) ? hash : 'uebersicht';
+  } catch {
+    return 'uebersicht'; // Damaged address, for example "#%"
+  }
 }
 
 const currentPage = () => currentLocation().split('/')[0];
@@ -3949,7 +4444,19 @@ function showPage() {
   }
 }
 
-onhashchange = () => {
+/** Returns false if none was open. */
+function closeDialogs() {
+  const dialogs = [...document.querySelectorAll('dialog[open]')];
+  dialogs.forEach((dialog) => dialog.close());
+  return dialogs.length > 0;
+}
+
+onhashchange = (event) => {
+  // Behind a dialog the page can only change by the back button, which is meant for the dialog
+  if (closeDialogs()) {
+    history.pushState(null, '', event.oldURL);
+    return;
+  }
   showPage();
   $('#main').scrollTop = 0;
   if (app.state) {
@@ -4051,7 +4558,7 @@ function renderAmpLinks() {
 function renderHeader() {
   renderStatus();
   renderAmpLinks();
-  $('#undo').disabled = !app.unlocked || !app.state.regie.zurueck;
+  updateUndoButton($('#undo'));
   const lock = $('#lock-toggle');
   setText(lock, app.unlocked ? 'Sperren' : 'Bedienen');
   lock.classList.toggle('primary', !app.unlocked);
@@ -4138,12 +4645,10 @@ if (isTouchDevice) {
   }, 5000);
 }
 
-$('#undo').onclick = () => post('/undo');
+$('#undo').onclick = undo;
 $('#lock-toggle').onclick = () => setUnlocked(!app.unlocked);
 
 // ---------- Regular poll ----------
-
-let failedPolls = 0;
 
 async function poll() {
   const abort = new AbortController();
@@ -4151,31 +4656,19 @@ async function poll() {
   try {
     const response = await fetch('/stand', { signal: abort.signal });
     if (response.status === 401) {
+      noteAnswer();
       await checkAccess();
       return;
     }
     app.state = await response.json();
-    failedPolls = 0;
+    app.clockOffset = app.state.zeit - Date.now();
   } catch {
-    failedPolls += 1;
-    if (failedPolls > FAILED_POLLS_BEFORE_WARNING) {
-      showConnectionLost();
-    }
-    return;
+    return; // connection.js warns if this goes on
   } finally {
     clearTimeout(timer);
   }
+  noteAnswer();
   render();
-}
-
-function showConnectionLost() {
-  const node = $('#status');
-  node.replaceChildren(
-    element('span', 'dot error'),
-    element('span', '', 'Das Programm antwortet nicht'),
-  );
-  node.dataset.signature = '';
-  node.classList.add('danger');
 }
 
 async function pollForever() {
@@ -4197,7 +4690,7 @@ pollForever();
 
 return { currentPage };
 })();
-const module16 = (() => {
+const module19 = (() => {
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Feedback form of the public demo page. web/build.py adds it to the bundle of the console.
 
