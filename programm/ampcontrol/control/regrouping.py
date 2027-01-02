@@ -25,6 +25,17 @@ def check_selection(selection):
             seen.add(channel)
 
 
+def rename(groups, old_name, new_name):
+    """Returns the groups in the same order. Nothing changes in the amplifiers."""
+    if not _VALID_NAME.fullmatch(new_name):
+        raise UserError("Gruppenname ungültig")
+    if old_name not in groups:
+        raise UserError("Diese Gruppe gibt es nicht mehr")
+    if new_name in groups:
+        raise UserError("Diese Gruppe gibt es schon")
+    return {new_name if name == old_name else name: group for name, group in groups.items()}
+
+
 def _new_groups(rig, old_groups, selection):
     present = set(rig.all_channels())
     groups = {}

@@ -6,19 +6,20 @@ import { $, button, element, row, setClass, setText, spacer } from '../shared/do
 import { eqChartSvg, frequencyAt, MAX_GAIN_DB, pointInChart, xOfFrequency } from './eq-chart.js';
 import { decibels, frequency, oneDecimal } from '../shared/format.js';
 import { alsoAffectedChannels, bypassedInputs } from './input-routing.js';
-import { channelTitle, summarizeGroup } from './overview.js';
+import { channelTitle, countChannels, summarizeGroup } from './overview.js';
 import { forgetTouch, openDialog, recentlyTouched, slider, throttle, touch } from './widgets.js';
 
 const BAND_COUNT = 4;
 const LOWEST_Q = 0.4;
 const Q_RATIO = 62.5; // 0.4 to 25
 const EQ_KEY = 'eq';
+const MAX_NAME_LENGTH = 24;
 
 let view = null;
 let selectedGroup = null;
 const selectedBands = {};
-/** Changes of the assignment, not sent yet: { newNames, groupOf: { channel: group } } */
-let assignment = null;
+/** Changes of the assignment, not sent yet. They survive a change of the page. */
+let assignment = createDraft();
 let assignmentOpen = false;
 let moreOpen = false;
 
@@ -41,7 +42,12 @@ function selectBand(band) {
 }
 
 export function closeGroupsPage() {
-  view = assignment = null;
+  view = null;
+}
+
+/** groupOf: { channel: group } */
+function createDraft() {
+  return { newNames: [], groupOf: {}, typedName: '' };
 }
 
 // ---------- Equalizer ----------
@@ -124,9 +130,50 @@ function createChart(controls) {
   return chart;
 }
 
+function createNameInput(label) {
+  const input = element('input');
+  input.maxLength = MAX_NAME_LENGTH;
+  input.setAttribute('aria-label', label);
+  return input;
+}
+
+function askRename() {
+  const oldName = selectedGroup;
+  const input = createNameInput('Neuer Name');
+  input.value = oldName;
+  input.style.width = '100%';
+  const rename = async () => {
+    const newName = input.value.trim();
+    if (newName === oldName) {
+      return true;
+    }
+    if (
+      !isUsableName(newName) ||
+      !(await post('/gruppe/name', { gruppe: oldName, neu: newName }))
+    ) {
+      return false;
+    }
+    followRename(oldName, newName);
+    return true;
+  };
+  openDialog('Gruppe umbenennen', input, ['Umbenennen', rename, 'primary']);
+  input.select();
+}
+
+function followRename(oldName, newName) {
+  selectGroup(newName);
+  selectedBands[newName] = selectedBands[oldName];
+  for (const [channel, name] of Object.entries(assignment.groupOf)) {
+    if (name === oldName) {
+      assignment.groupOf[channel] = newName;
+    }
+  }
+}
+
 function createMorePanel(copy, flat) {
   const root = element('details');
-  const buttons = row(copy, flat);
+  const rename = button('Umbenennen …', askRename);
+  const buttons = row(copy, flat, rename);
   buttons.style.margin = '8px 0';
   root.append(
     element('summary', 'small', 'Mehr'),
@@ -140,7 +187,7 @@ function createMorePanel(copy, flat) {
   );
   root.open = moreOpen;
   root.ontoggle = () => (moreOpen = root.open);
-  return root;
+  return { root, rename };
 }
 
 function createBandButtons() {
@@ -179,6 +226,7 @@ function createEqualizer() {
   bypassed.append(bypassedText, enableInputs);
   const resend = button('Gruppen-EQ neu senden', () => post('/nachsenden'), 'primary');
   const chart = createChart(controls);
+  const more = createMorePanel(copy, flat);
   const panel = element('div', 'panel');
   panel.append(
     row(versions, enabled, spacer(), status),
@@ -187,7 +235,7 @@ function createEqualizer() {
     controlRows,
     alsoAffected,
     bypassed,
-    createMorePanel(copy, flat),
+    more.root,
     resend,
   );
   return {
@@ -197,6 +245,7 @@ function createEqualizer() {
     enabled,
     copy,
     flat,
+    rename: more.rename,
     status,
     bands,
     controls,
@@ -254,7 +303,7 @@ function askEnableInputs() {
 function eqStatusText(group) {
   const summary = summarizeGroup(group);
   if (summary.missing) {
-    return summary.missing + ' Kanäle nicht da';
+    return countChannels(summary.missing) + ' nicht da';
   }
   return summary.sending ? 'sendet …' : 'bestätigt';
 }
@@ -303,8 +352,8 @@ function updateEqualizer(equalizer, group) {
   updateNotices(equalizer, group);
   updateBands(equalizer, active);
 
-  const { versionA, versionB, copy, enabled, flat, resend, enableInputs } = equalizer;
-  for (const node of [versionA, versionB, copy, enabled, flat, resend, enableInputs]) {
+  const { versionA, versionB, copy, enabled, flat, rename, resend, enableInputs } = equalizer;
+  for (const node of [versionA, versionB, copy, enabled, flat, rename, resend, enableInputs]) {
     node.disabled = !app.unlocked;
   }
   for (const { control } of Object.values(equalizer.controls)) {
@@ -326,7 +375,26 @@ const assignmentNames = () => [...new Set([...Object.keys(groups()), ...assignme
 /** Only what was changed here counts. Another device can change the groups meanwhile. */
 function assignedGroup(key) {
   const current = Object.entries(groups()).find(([, group]) => group.kanaele.includes(key));
-  return assignment.groupOf[key] ?? current?.[0] ?? '';
+  const chosen = assignment.groupOf[key];
+  // The chosen group can be gone by now
+  const isPossible = chosen === '' || assignmentNames().includes(chosen);
+  return (isPossible ? chosen : current?.[0]) ?? '';
+}
+
+/** Explains what is wrong with the name of a new group. */
+function isUsableName(name) {
+  let problem = '';
+  if (!name) {
+    problem = 'Bitte einen Namen eingeben';
+  } else if (/[<>&"]/.test(name)) {
+    problem = 'Diese Zeichen gehen im Namen nicht: < > & "';
+  } else if (assignmentNames().includes(name)) {
+    problem = `„${name}“ gibt es schon`;
+  }
+  if (problem) {
+    showMessage(problem);
+  }
+  return !problem;
 }
 
 function createAssignmentRow(amp, channel) {
@@ -341,7 +409,10 @@ function createAssignmentRow(amp, channel) {
     ...assignmentNames().map((name) => new Option(name, name)),
   );
   select.value = assignedGroup(channel.key);
-  select.onchange = () => (assignment.groupOf[channel.key] = select.value);
+  select.onchange = () => {
+    assignment.groupOf[channel.key] = select.value;
+    updateDraftNote();
+  };
   label.append(select);
   return label;
 }
@@ -355,18 +426,55 @@ async function applyAssignment() {
       newGroups[name] = channels;
     }
   }
+  const empty = assignment.newNames.find((name) => !newGroups[name]);
+  if (empty) {
+    showMessage(`„${empty}“ hat noch keinen Kanal. Bitte oben einen zuordnen.`);
+    return;
+  }
   if (!Object.keys(newGroups).length) {
     showMessage('Mindestens eine Gruppe braucht Kanäle');
     return;
   }
   if (await post('/gruppen', { gruppen: newGroups })) {
-    closeGroupsPage();
+    discardAssignment();
     showMessage('Gruppen übernommen', true);
   }
 }
 
+const hasDraft = () => assignment.newNames.length > 0 || Object.keys(assignment.groupOf).length > 0;
+
+function updateDraftNote() {
+  view.assignment.draftNote.hidden = !hasDraft();
+}
+
+function discardAssignment() {
+  assignment = createDraft();
+  closeGroupsPage();
+  app.render();
+}
+
+function createNewGroupField(onAdded) {
+  const input = createNameInput('Name der neuen Gruppe');
+  input.placeholder = 'Neue Gruppe, z. B. Subs';
+  input.value = assignment.typedName;
+  input.oninput = () => (assignment.typedName = input.value);
+  const add = () => {
+    const name = input.value.trim();
+    if (isUsableName(name)) {
+      assignment.newNames.push(name);
+      input.value = assignment.typedName = '';
+      onAdded();
+    }
+  };
+  input.onkeydown = (event) => {
+    if (event.key === 'Enter') {
+      add();
+    }
+  };
+  return { input, add: button('Anlegen', add) };
+}
+
 function createAssignment() {
-  assignment = assignment || { newNames: [], groupOf: {} };
   const list = element('div');
   const drawList = () =>
     list.replaceChildren(
@@ -374,18 +482,16 @@ function createAssignment() {
         amp.channels.map((channel) => createAssignmentRow(amp, channel)),
       ),
     );
-  const nameInput = element('input');
-  Object.assign(nameInput, { placeholder: 'Neue Gruppe, z. B. Subs', maxLength: 24 });
-  nameInput.setAttribute('aria-label', 'Name der neuen Gruppe');
-  const addGroup = () => {
-    const name = nameInput.value.trim();
-    if (name && !assignmentNames().includes(name)) {
-      assignment.newNames.push(name);
-      nameInput.value = '';
-      drawList();
-    }
-  };
+  const newGroup = createNewGroupField(() => {
+    drawList();
+    updateDraftNote();
+  });
   const apply = button('Einteilung übernehmen', applyAssignment, 'primary');
+  const draftNote = row(
+    element('span', 'caution', 'Noch nicht übernommen'),
+    button('Verwerfen', discardAssignment),
+  );
+  draftNote.hidden = !hasDraft();
   const root = element('details', 'panel');
   root.append(
     element('summary', '', 'Kanäle auf Gruppen verteilen'),
@@ -395,12 +501,12 @@ function createAssignment() {
       'Ein Kanal gehört zu höchstens einer Gruppe. Leere Gruppen verschwinden.',
     ),
     list,
-    row(nameInput, button('Anlegen', addGroup), apply),
+    row(newGroup.input, newGroup.add, apply, draftNote),
   );
   root.open = assignmentOpen;
   root.ontoggle = () => (assignmentOpen = root.open);
   drawList();
-  return { root, apply };
+  return { root, apply, draftNote, nameInput: newGroup.input };
 }
 
 // ---------- Page ----------
@@ -420,6 +526,7 @@ function createPage(names, signature) {
     ),
   );
   const equalizer = createEqualizer();
+  const isTypingName = view && document.activeElement === view.assignment.nameInput;
   const assignmentPanel = createAssignment();
   $('#page-groups').replaceChildren(
     element('h1', '', 'Gruppen'),
@@ -427,7 +534,10 @@ function createPage(names, signature) {
     equalizer.panel,
     assignmentPanel.root,
   );
-  return { signature, equalizer, applyAssignment: assignmentPanel.apply };
+  if (isTypingName) {
+    assignmentPanel.nameInput.focus(); // Another device has changed the groups meanwhile
+  }
+  return { signature, equalizer, assignment: assignmentPanel };
 }
 
 export function renderGroupsPage() {
@@ -441,7 +551,7 @@ export function renderGroupsPage() {
   if (view?.signature !== signature) {
     view = createPage(names, signature);
   }
-  view.applyAssignment.disabled = !app.unlocked;
+  view.assignment.apply.disabled = !app.unlocked;
   const group = currentGroup();
   if (group) {
     updateEqualizer(view.equalizer, group);
