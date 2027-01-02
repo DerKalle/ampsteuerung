@@ -127,6 +127,18 @@ class Rig(dict):
                 if groups[other] is not source:
                     copy_eq(source, groups[other])
 
+    def wants_eq_of(self, group, id_, place):
+        """Whether the wanted values of an input are the EQ of the group."""
+        amp = self[id_]
+        for index, band in enumerate(_active_bands(group)):
+            values = _band_values(amp, band, f"{place}/{index}")
+            level = f"eqdb/{place}/{index}"
+            names = values if band["db"] else [level]  # A flat band can have any frequency
+            for name in names if level in amp.current else ():
+                if not amp.is_same(name, amp.wanted_or_current(name), values[name]):
+                    return False
+        return True
+
     def eq_values(self, group):
         """{(amp id, value name): value} for the active EQ side of a group."""
         values = {}

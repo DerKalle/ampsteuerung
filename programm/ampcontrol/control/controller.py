@@ -15,9 +15,10 @@ import time
 
 from ..errors import UserError
 from ..limits import GROUP_EQ_BANDS
-from ..storage import try_all, write_json
+from ..storage import hide_file, try_all, write_json
 from .eq_memory import EqMemory
 from .groups import (
+    EQ_FIELDS,
     Rig,
     amp_id,
     channel_id,
@@ -30,7 +31,7 @@ from .groups import (
 from .history import History, Step
 from .journal import Journal
 from .mute_memory import MuteMemory
-from .regrouping import check_selection, regroup, rename
+from .regrouping import check_selection, load_channel_list, regroup, rename
 from .saved_states import SavedStates
 from .wording import (
     decimal,
@@ -77,21 +78,30 @@ class Controller:
         """True: changes made at the amplifier are overwritten instead of adopted."""
         self._mute_memory = MuteMemory(os.path.join(folder, "alles_stumm.json"))
         self._opened_before_mute_all = self._mute_memory.recall_opened() or None
+        self._is_all_muted = False
+        """Since "all muted" nobody has opened anything. Then new amplifiers are muted, too."""
         self._groups_path = os.path.join(folder, "gruppen.json")
+        self._left_out_path = os.path.join(folder, "ohne_gruppe.json")
+        self._left_out = load_channel_list(self._left_out_path)
+        """Channels that the user took out of all groups. They do not join by themselves."""
         self.groups = self._load_groups()
         self._eq_memory = EqMemory(os.path.join(folder, "gruppen_eq.json"))
 
     # ---------- Amplifiers ----------
 
     def add_amp(self, amp):
-        """New amplifiers join the default group as long as it is the only one."""
+        """New amplifiers join the default group as long as it is the only one, also in the undo
+        steps. Otherwise undo would take them out again."""
         with self.lock:
             self.amps[amp_id(amp)] = amp
             amp.controller = self
             amp.remembered_eq = self._eq_memory.recall_amp(amp_id(amp))
-            if list(self.groups) == [_DEFAULT_GROUP]:
-                channels = self.groups[_DEFAULT_GROUP]["kanaele"]
-                channels += [channel for channel in channel_ids(amp) if channel not in channels]
+            for groups in (self.groups, *(step.groups for step in self.history.steps)):
+                if list(groups) != [_DEFAULT_GROUP]:
+                    continue
+                members = groups[_DEFAULT_GROUP]["kanaele"]
+                known = {*members, *self._left_out}
+                members += [channel for channel in channel_ids(amp) if channel not in known]
 
     def remove_amp(self, amp):
         with self.lock:
@@ -109,10 +119,18 @@ class Controller:
             for step in self.history.steps:
                 for group in step.groups.values():
                     forget_base_levels(group, amp)
+                step.opened_before_mute_all = self._without_amp(step.opened_before_mute_all, amp)
+            # Other outputs belong to the new preset, so "open again" must not open them
+            self._opened_before_mute_all = self._without_amp(self._opened_before_mute_all, amp)
             for group in self.groups.values():
                 forget_base_levels(group, amp)
             self.history.forget_amp(amp_id(amp))
             self.log(f"{amp.display_name()}: anderes Preset geladen ({amp.preset})")
+
+    @staticmethod
+    def _without_amp(opened, amp):
+        """opened: see _opened_before_mute_all"""
+        return {key for key in opened or () if key[0] != amp_id(amp)} or None
 
     # ---------- Helpers ----------
 
@@ -148,6 +166,7 @@ class Controller:
         return faults
 
     def _set_wanted_values(self, values):
+        self._note_opening(values)
         faults = []
         for (id_, name), value in values.items():
             amp = self.amps.get(id_)
@@ -155,6 +174,11 @@ class Controller:
             if fault:
                 faults.append(f"{id_}: {fault}")
         return faults
+
+    def _note_opening(self, values):
+        """Somebody opens an output, so "all muted" is over for amplifiers that appear later."""
+        if any(name.startswith("mute") and not value for (_, name), value in values.items()):
+            self._is_all_muted = False
 
     def _wanted_values(self, keys):
         """Current wanted values; what was never set counts as it is in the amplifier."""
@@ -196,6 +220,7 @@ class Controller:
             if fault:
                 self.history.steps = earlier_steps
                 raise UserError(fault)
+            self._note_opening({(id_, name): amp.wanted[name]})
             self._forget_opened([(id_, name)])
             if name.startswith("gain"):
                 self._move_base_level(f"{id_}/{name.split('/')[1]}", amp.wanted[name])
@@ -255,6 +280,7 @@ class Controller:
                 if amp.last_seen:  # Also right after a job, when the settings are not known yet
                     values.update({(id_, name): 1 for name in amp.mute_names()})
             self._record(values, "Alles stumm")
+            self._is_all_muted = True
             # A second press finds nothing open and must not forget the first one
             self._opened_before_mute_all = opened or self._opened_before_mute_all or set()
             faults = self._send(values)
@@ -434,7 +460,8 @@ class Controller:
                 if group["eq_benutzt"]:
                     values.update(self.amps.eq_values(group))
             for amp in self.amps.values():
-                amp.needs_group_eq = False
+                # Nothing can be sent to an amplifier that is still being read, so offer it again
+                amp.needs_group_eq = amp.needs_group_eq and not amp.current
             faults = self._send(values)
             self.log("Gruppen-EQ neu gesendet")
         _raise_faults(faults)
@@ -455,8 +482,22 @@ class Controller:
                 if remembered and not group["eq_benutzt"]:
                     copy_eq(remembered, group)
                     self.log(f"{name}: Gruppen-EQ vom letzten Mal übernommen")
-            self._mark_missing_eq()
+            self.mark_missing_eq()
             self._recall_mutes(amp)
+            self._mute_newcomer(amp)
+
+    def _mute_newcomer(self, amp):
+        """ "All muted" also holds for an amplifier that was off or not found yet."""
+        if not self._is_all_muted:
+            return
+        names = [name for name in amp.mute_names() if amp.wanted_or_current(name) == 0]
+        if names:
+            self._opened_before_mute_all = {
+                *(self._opened_before_mute_all or ()),
+                *((amp_id(amp), name) for name in names),
+            }
+            self._set_wanted_values({(amp_id(amp), name): 1 for name in names})
+            self._show_change(amp, "„Alles stumm“ gilt noch, Ausgänge stummgeschaltet")
 
     def _recall_mutes(self, amp):
         """Keep "open again" possible for outputs that are still muted as we left them."""
@@ -474,14 +515,37 @@ class Controller:
                 amp.wanted.setdefault(name, 1)
                 amp.confirmed.setdefault(name, 1)
 
-    def _mark_missing_eq(self):
-        """The page offers to send the group EQ to amplifiers that do not have it yet."""
+    def mark_missing_eq(self):
+        """The page offers to send the group EQ to amplifiers that have another one."""
         for group in self.groups.values():
-            has_eq = group["ein"] and any(band["db"] for band in group[group["seite"]])
-            for id_, _ in self.amps.group_eq_places(group) if has_eq else ():
+            for id_, place in self.amps.group_eq_places(group) if group["eq_benutzt"] else ():
                 amp = self.amps[id_]
-                if amp.current and not any(name.startswith("eqdb") for name in amp.wanted):
+                is_known = amp.current and not amp.is_eq_changed_outside
+                if is_known and not self.amps.wants_eq_of(group, id_, place):
                     amp.needs_group_eq = True
+
+    def _send_shown_eq(self, old_groups):
+        """After undo or a saved state some groups show another EQ, also for amplifiers that got
+        nothing from it. Who does not have the group EQ gets nothing by itself, the page offers it.
+        """
+        values = {}
+        for name, group in self.groups.items():
+            old = old_groups.get(name)
+            if old and all(old[key] == group[key] for key in ("kanaele", *EQ_FIELDS)):
+                continue
+            others = {
+                (id_, place)
+                for id_, place in self.amps.group_eq_places(group)
+                if not self.amps.wants_eq_of(group, id_, place)
+                and not self.amps[id_].needs_group_eq
+            }
+            group_values = self.amps.eq_values(group).items()
+            values.update(
+                {(i, n): v for (i, n), v in group_values if (i, int(n.split("/")[1])) in others}
+            )
+        faults = self._send(values)
+        self.mark_missing_eq()
+        return faults
 
     # ---------- Changes made at the amplifier ----------
 
@@ -499,8 +563,10 @@ class Controller:
                 channel = channel_id(amp, index)
                 for group in self.groups.values():
                     if channel in group["basis"]:
-                        group["basis"][channel] += new_value - old_value
+                        offset = self.amps.level_offset(group, channel)
+                        group["basis"][channel] = new_value - offset
             self._adopt_value(amp, name, old_value, new_value)
+            self._forget_opened([(amp_id(amp), name)])
             if kind.startswith("eq"):
                 amp.is_eq_changed_outside = True
             self._report_change(amp, name, new_value, replace=not is_new)
@@ -515,8 +581,10 @@ class Controller:
             if name not in amp.initial or kind.startswith("eq"):
                 return
             if kind == "gain":
-                low, high, _ = amp.RANGES[kind]
-                amp.initial[name] = min(high, max(low, amp.initial[name] + new_value - old_value))
+                # Never louder than before the program. Also an amplifier that was started again or
+                # loaded the same preset once more looks like a change by hand
+                change = min(0, new_value - old_value)
+                amp.initial[name] = max(amp.RANGES[kind][0], amp.initial[name] + change)
             else:
                 amp.initial[name] = new_value
 
@@ -584,8 +652,8 @@ class Controller:
 
     def _restore_step(self, step):
         self._opened_before_mute_all = step.opened_before_mute_all
-        self.groups = step.groups
-        faults = self._send(self._values_before(step))
+        old_groups, self.groups = self.groups, step.groups
+        faults = self._send(self._values_before(step)) + self._send_shown_eq(old_groups)
         self._save_groups()
         self.log(f"Zurückgenommen: {step.text}")
         return faults
@@ -607,14 +675,25 @@ class Controller:
     def _load_groups(self):
         try:
             with open(self._groups_path, encoding="utf-8") as file:
-                groups = {name: new_group(ids) for name, ids in json.load(file).items()}
-        except (OSError, ValueError, AttributeError, TypeError):
-            groups = {}  # First start or damaged file
+                selection = json.load(file)
+            check_selection(selection)
+            groups = {name: new_group(ids) for name, ids in selection.items()}
+        except FileNotFoundError:
+            groups = {}  # First start
+        except (OSError, ValueError, UserError):
+            groups = {}
+            with contextlib.suppress(OSError):  # The start is more important
+                hide_file(self._groups_path)
+            self.log("Gruppen nicht lesbar. Die Datei liegt als gruppen.json….alt im Datenordner")
         return groups or {_DEFAULT_GROUP: new_group()}
 
     def _save_groups(self):
         channels = {name: group["kanaele"] for name, group in self.groups.items()}
         write_json(self._groups_path, channels, indent=1)
+        members = {channel for ids in channels.values() for channel in ids}
+        candidates = dict.fromkeys([*self._left_out, *self.amps.all_channels()])
+        self._left_out = [channel for channel in candidates if channel not in members]
+        write_json(self._left_out_path, self._left_out)
 
     def set_groups(self, selection):
         """selection: {group name: [channel ids]}"""
@@ -647,7 +726,7 @@ class Controller:
 
     def compare_state(self, name):
         """German lines describing what loading this state would change."""
-        lines, _, _ = self.saved_states.compare(name, self.amps)
+        lines, _, _, _ = self.saved_states.compare(name, self.amps)
         return lines
 
     def load_state(self, name, shown_lines):
@@ -657,16 +736,27 @@ class Controller:
         Returns the lines that the user has to see first, or None.
         """
         with self.lock:
-            lines, values, groups = self.saved_states.compare(name, self.amps)
+            lines, values, groups, compared_ids = self.saved_states.compare(name, self.amps)
             if lines != shown_lines:
                 return lines
             self._record(values, f"Stand {name} geladen", can_merge=True)
-            self.groups = groups
-            faults = self._send(values)
+            old_groups, self.groups = self.groups, groups
+            self._forget_left_out(compared_ids)
+            faults = self._send(values) + self._send_shown_eq(old_groups)
             self._save_groups()
             self.log(f"Stand geladen: {name} ({len(values)} Werte)")
         _raise_faults(faults)
         return None
+
+    def _forget_left_out(self, compared_ids):
+        """Levels of the saved state do not fit to amplifiers that kept theirs, and the next step
+        of the group would make them jump."""
+        for group in self.groups.values():
+            group["basis"] = {
+                channel: level
+                for channel, level in group["basis"].items()
+                if channel.rsplit("/", 1)[0] in compared_ids
+            }
 
     def describe(self):
         """Part "regie" of the answer to /stand."""

@@ -2,13 +2,24 @@
 """Changes which channels belong to which group."""
 
 import copy
+import json
 import re
 
 from ..errors import UserError
 from .groups import amp_id, new_group
+from .stored_values import is_channel
 
 _MAX_GROUPS = 12
 _VALID_NAME = re.compile(r"[^<>&\"]{1,24}")
+
+
+def load_channel_list(path):
+    """Empty if there is no such file, or a damaged one."""
+    try:
+        with open(path, encoding="utf-8") as file:
+            return [channel for channel in json.load(file) if is_channel(channel)]
+    except (OSError, ValueError, TypeError):
+        return []
 
 
 def check_selection(selection):
@@ -20,6 +31,8 @@ def check_selection(selection):
         if not _VALID_NAME.fullmatch(name) or not isinstance(channels, list):
             raise UserError("Gruppenname ungültig")
         for channel in channels:
+            if not is_channel(channel):
+                raise UserError("Kanal ungültig")
             if channel in seen:
                 raise UserError(f"{channel} steckt in zwei Gruppen")
             seen.add(channel)

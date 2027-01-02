@@ -7,8 +7,10 @@ import re
 import time
 
 from ..errors import UserError
+from ..protocol.mute_watch import is_mute
 from ..storage import write_json
 from .groups import amp_id
+from .stored_values import INVALID, check_band_map, check_group, check_values
 from .wording import describe_changes
 
 
@@ -23,6 +25,15 @@ def _is_same_preset(amp, saved):
         without_modified_mark(amp.preset) == without_modified_mark(saved["preset"])
         and amp.band_map_for_file() == saved["physisch"]
     )
+
+
+def _check(state):
+    for group in state["gruppen"].values():
+        check_group(group)
+    for entry in state["amps"].values():
+        str(entry["preset"])
+        check_band_map(entry["physisch"])
+        check_values(entry["werte"])
 
 
 class SavedStates:
@@ -62,7 +73,7 @@ class SavedStates:
             "amps": {
                 amp_id(amp): {
                     "preset": amp.preset,
-                    "werte": dict(amp.current),
+                    "werte": {name: amp.value_when_on(name) for name in list(amp.current)},
                     "physisch": amp.band_map_for_file(),
                 }
                 for amp in amps.values()
@@ -75,11 +86,17 @@ class SavedStates:
     def load(self, name):
         if name not in self.names():
             raise UserError("Stand nicht gefunden")
-        with open(self._path(name), encoding="utf-8") as file:
-            return json.load(file)
+        try:
+            with open(self._path(name), encoding="utf-8") as file:
+                state = json.load(file)
+            _check(state)
+        except INVALID as error:
+            raise UserError("Dieser Stand ist beschädigt und lässt sich nicht laden") from error
+        return state
 
     def compare(self, name, amps):
-        """Return (German lines for the user, {(amp id, value name): saved value}, groups)."""
+        """Return (German lines for the user, {(amp id, value name): saved value}, groups, ids of
+        the amplifiers that are not left out)."""
         state = self.load(name)
         lines = []
         changes_by_amp = []
@@ -97,14 +114,19 @@ class SavedStates:
                 changes = _find_changes(amp, saved["werte"])
                 changes_by_amp.append((amp, changes))
                 values.update({(id_, key): value for key, (_, value) in changes.items()})
-        return describe_changes(changes_by_amp) + lines, values, state["gruppen"]
+                # Somebody can have opened an output a moment ago, so mutes are always sent
+                mutes = [name for name, value in saved["werte"].items() if is_mute(name) and value]
+                values.update({(id_, name): 1 for name in mutes if name in amp.current})
+        ids = {amp_id(amp) for amp, _ in changes_by_amp}
+        return describe_changes(changes_by_amp) + lines, values, state["gruppen"], ids
 
 
 def _find_changes(amp, saved):
     """{value name: (current value, saved value)}"""
     changes = {}
     for name, value in saved.items():
-        current = amp.current.get(name)  # None: not known right now, for example after power-on
+        # None: not known right now, for example after power-on
+        current = amp.value_when_on(name) if name in amp.current else None
         if None not in (current, value) and not amp.is_same(name, current, value):
             changes[name] = (current, value)
     return changes
