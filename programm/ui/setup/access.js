@@ -21,12 +21,7 @@ const PASSWORD_HELP =
 const REUSE_WARNING =
   'Bitte keines nehmen, das du anderswo benutzt: Im Netz wird es unverschlüsselt übertragen.';
 
-const ONLY_LOCAL_HELP =
-  'Das Passwort lässt sich nur an dem Gerät setzen, ändern oder entfernen, auf dem das Programm ' +
-  'läuft. So kann dort niemand ausgesperrt werden.';
-
 let hasPassword = false;
-let isLocal = true;
 let onUnlocked = () => {};
 
 function showPrompt(isLocked) {
@@ -45,7 +40,6 @@ connection.onLocked = () => showPrompt(true);
 const checkAccess = guarded(async () => {
   const access = await get('/zugang');
   hasPassword = Boolean(access.passwort);
-  isLocal = access.lokal;
   $('#access-settings').textContent = hasPassword ? 'Sperren' : 'Zugang …';
   showPrompt(!access.frei);
   if (access.frei) {
@@ -109,18 +103,13 @@ async function lockNow() {
 
 $('#access-settings').onclick = () => {
   if (!hasPassword) {
-    if (isLocal) {
-      openPasswordDialog();
-    } else {
-      showDialog('Zugang', note(ONLY_LOCAL_HELP));
-    }
+    openPasswordDialog();
     return;
   }
   showDialog(
     'Zugang',
     note('Sperren meldet dieses Gerät ab. Der Stand im Editor bleibt stehen.'),
-    !isLocal && note(ONLY_LOCAL_HELP),
-    isLocal && ['Passwort ändern …', openPasswordDialog],
+    ['Passwort ändern …', openPasswordDialog],
     ['Jetzt sperren', lockNow],
   );
 };

@@ -32,6 +32,8 @@ from program import (
 )
 
 from ampcontrol import storage
+from ampcontrol.protocol import recorder
+from ampcontrol.protocol.cvr.observer import ObservedCvr
 from ampcontrol.server import data_lock
 
 _WRITES = 150
@@ -122,6 +124,33 @@ def test_leftovers(folder):
     storage.remove_leftovers(folder)
     names = sorted(os.listdir(folder))
     check("only own temporary files are removed", names == ["Box.neu", "a.json"], names)
+
+
+class _Controller:
+    """Only what the recorder needs."""
+
+    def __init__(self):
+        self.lines = []
+        self.log = self.lines.append
+
+    def write_files(self):
+        """Nothing to do."""
+
+
+def test_recorder(folder):
+    """A file that cannot be created must not end the recording for good."""
+    controller = _Controller()
+    stop_event = threading.Event()
+    readings = folder / "readings"  # Does not exist yet, so that the first attempts fail
+    arguments = (lambda: [ObservedCvr("127.0.0.1")], controller, str(readings), stop_event)
+    thread = threading.Thread(target=recorder.record, args=arguments)
+    thread.start()
+    check("a fault is reported", wait_until(lambda: controller.lines, 5))
+    readings.mkdir()
+    check("and the recording starts later", wait_until(lambda: os.listdir(readings), 5))
+    stop_event.set()
+    thread.join()
+    check("one report is enough", len(controller.lines) == 1, controller.lines)
 
 
 # ---------- The whole program ----------
@@ -218,6 +247,7 @@ def main():
         test_failed_writing,
         test_old_versions,
         test_leftovers,
+        test_recorder,
     ):
         with tempfile.TemporaryDirectory() as folder:
             test(Path(folder))
