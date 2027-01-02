@@ -123,7 +123,7 @@ function shelfCoefficients({ cos, sin, amplitude: A, band, amp }) {
 }
 
 function allPassCoefficients({ cos, sin, band, amp }) {
-  const alpha = sin / 2 / (amp === 'IPD' ? band.q / 2 : band.q);
+  const alpha = sin / 2 / Math.max(0.05, amp === 'IPD' ? band.q / 2 : band.q);
   return [
     [1 - alpha, -2 * cos, 1 + alpha],
     [1 + alpha, -2 * cos, 1 - alpha],
@@ -188,7 +188,11 @@ export function filterResponse(part, f, amp) {
 export const channelGain = (channel, amp) =>
   amp === 'CVR'
     ? channel.gain + channel.trim + channel.volume
-    : IPD_FIXED_GAIN + channel.gain + channel.ein.gain + channel.schutz.komp_gain;
+    : IPD_FIXED_GAIN +
+      channel.gain +
+      channel.schutz.komp_gain +
+      channel.ein.gain +
+      (channel.ein.schutz?.komp_gain ?? 0);
 
 const mixerFactor = (source) => (source?.an ? 10 ** (source.db / 20) : 0);
 
