@@ -215,7 +215,10 @@ class Commands:
         preset = self._require_matching_preset(request)
         if request.get("mute") not in _MUTE_MODES:
             raise UserError("Mute-Auswahl fehlt")
-        return "send", {"preset": preset, "mute": request["mute"]}, None
+        # Without this list, like from an older page, every risk is refused
+        agreed = [str(risk) for risk in request.get("ja") or []]
+        parameters = {"preset": preset, "mute": request["mute"], "agreed_risks": agreed}
+        return "send", parameters, None
 
     def _save_slot(self, request):
         parameters = {

@@ -7,7 +7,7 @@ import { channelLabel, findDifferences } from './differences.js';
 import { copy, editor } from './editor.js';
 import { differenceList } from './header.js';
 import { fetchLibrary } from './library-data.js';
-import { post, runJob } from './server.js';
+import { LOUDER_ERROR, post, runJob } from './server.js';
 import {
   build,
   bulletList,
@@ -108,6 +108,10 @@ class TransferDialog {
     this.slotName = build('input', { maxLength, value: name.slice(0, maxLength) });
     this.differences = build('div');
     this.warning = warning(SEND_WARNING);
+    /** What the user has seen and agrees to with the next press of the button. */
+    this.shownRisks = [];
+    this.risks = warning();
+    this.risks.hidden = true;
     this.target.onchange = guarded(() => this.changeTarget());
   }
 
@@ -120,10 +124,21 @@ class TransferDialog {
     return this.slotNames?.[this.slot.value - 1] || '';
   }
 
+  /** The program refuses a risky transfer until it gets back the same list of risks. */
+  showRisks(risks) {
+    this.shownRisks = risks;
+    this.risks.hidden = !risks.length;
+    this.risks.replaceChildren(
+      build('b', {}, 'Bitte prüfen, noch ist nichts übertragen:'),
+      bulletList(risks),
+    );
+    this.updateButton();
+  }
+
   updateButton() {
     const occupied = this.occupiedBy();
-    let label = 'Übertragen';
-    if (this.toSlot) {
+    let label = this.shownRisks.length ? 'Trotzdem übertragen' : 'Übertragen';
+    if (this.toSlot && this.slotNames) {
       label = occupied
         ? `Platz ${this.slot.value} „${occupied}“ überschreiben`
         : `Auf Platz ${this.slot.value} speichern`;
@@ -145,6 +160,7 @@ class TransferDialog {
 
   async changeTarget() {
     this.differences.replaceChildren();
+    this.showRisks([]);
     if (this.toSlot) {
       await this.readSlots();
     }
@@ -155,10 +171,9 @@ class TransferDialog {
     this.slotFields.hidden = !this.toSlot;
     this.muteChoice.hidden = this.toSlot;
     this.warning.textContent = this.toSlot ? SAVE_WARNING : SEND_WARNING;
+    this.showRisks([]);
     if (this.toSlot) {
       await this.readSlots();
-    } else {
-      this.updateButton();
     }
   }
 
@@ -184,7 +199,12 @@ class TransferDialog {
   }
 
   request() {
-    const request = { ...this.address(), preset: editor.preset, mute: this.mute };
+    const request = {
+      ...this.address(),
+      preset: editor.preset,
+      mute: this.mute,
+      ja: this.shownRisks,
+    };
     if (!this.toSlot) {
       return request;
     }
@@ -206,10 +226,16 @@ class TransferDialog {
     let result;
     try {
       result = await withLockedDialog(() => runJob(path, this.request(), this.progress.update));
+    } catch (error) {
+      if (!error.message.startsWith(LOUDER_ERROR)) {
+        throw error;
+      }
+      this.showRisks(error.message.slice(LOUDER_ERROR.length).split('\n'));
+      return;
     } finally {
+      this.progress.hide();
       fetchLibrary();
     }
-    this.progress.hide();
     if (result.warnungen?.length) {
       showWarnings(result);
     } else {
@@ -232,7 +258,10 @@ class TransferDialog {
       'div',
       {},
       build('b', {}, 'Ausgänge danach'),
-      ...radioGroup('mute', MUTE_CHOICES, (value) => (this.mute = value)),
+      ...radioGroup('mute', MUTE_CHOICES, (value) => {
+        this.mute = value;
+        this.showRisks([]);
+      }),
     );
     showDialog(
       `„${editor.preset.name}“ in die Endstufe`,
@@ -242,6 +271,7 @@ class TransferDialog {
       this.muteChoice,
       this.warning,
       this.differences,
+      this.risks,
       this.progress.node,
       ['Unterschiede zeigen', () => this.showDifferences()],
       ['Übertragen', () => this.transfer()],
@@ -259,7 +289,7 @@ $('#send').onclick = guarded(async () => {
   }
   showMessage(
     amps.list.length
-      ? `Kein ${preset.amp} gefunden. Preset vorher umrechnen oder neu suchen.`
+      ? `Keine ${preset.amp} gefunden. Preset vorher umrechnen oder neu suchen.`
       : 'Bitte links erst nach Amps suchen.',
   );
 });

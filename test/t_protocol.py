@@ -754,6 +754,7 @@ def test_mute_all_during_job(amp_type):
         observe(network, amp, 6)
         device = CvrDevice(CVR_IP) if amp_type == "CVR" else IpdDevice(IPD_IP)
         preset = device.read_preset()
+        preset["kanaele"][0]["delay"] = 1.0  # An empty preset would need a confirmation
         device.close()
         for title, action, parameters in list_actions(preset):
             for delay in (0.05, 0.4, 2, 6):

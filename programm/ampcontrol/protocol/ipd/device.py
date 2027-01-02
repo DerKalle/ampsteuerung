@@ -6,10 +6,18 @@ import time
 
 from ...errors import UserError
 from ...formats import ipd
-from ...formats.ipd_addresses import CHANNELS, LINKS, PRESET_ADDRESSES, PRESET_NAME, TEXT_SIZE
+from ...formats.ipd_addresses import (
+    CHANNELS,
+    LINKS,
+    PRESET_ADDRESSES,
+    PRESET_NAME,
+    TEXT_SIZE,
+    Block,
+)
 from ..backups import store_preset
 from ..device import Device, check_saved, check_slot_is_free, encode_device_name, ignore_report
 from ..environment import environment
+from ..transfer_risks import find_risks, require_agreement
 from .addresses import (
     BUTTONS,
     DEVICE_NAME,
@@ -31,6 +39,7 @@ from .addresses import (
 )
 from .frames import write_packet
 from .link import IpdLink
+from .loudness import largest_increase
 
 _PACKET_PAUSE_S = 0.01
 _ADDRESSES_PER_READ = 40
@@ -61,6 +70,17 @@ def _encode_slot(slot):
 
 def _encode_mutes(opened):
     return {address: bytes([int(not is_open)]) for address, is_open in zip(OUTPUT_MUTES, opened)}
+
+
+def _is_empty(preset):
+    """Nobody has set anything yet, apart from names and mutes."""
+
+    def settings(preset):
+        values = ipd.encode_preset(ipd.without_link(preset)).items()
+        ignored = (Block.NAME, Block.MUTE)
+        return {address: value for address, value in values if address[0] not in ignored}
+
+    return settings(preset) == settings(ipd.neutral_preset())
 
 
 class IpdDevice(Device):
@@ -230,19 +250,30 @@ class IpdDevice(Device):
                 "die Sperre umgehe ich nicht."
             )
 
-    def send_preset(self, preset, *, mute="vorher"):
-        """mute: "vorher" as before, "stumm" all muted, "preset" as in the preset."""
+    def send_preset(self, preset, *, mute="vorher", agreed_risks=()):
+        """mute: "vorher" as before, "stumm" all muted, "preset" as in the preset.
+
+        Asks with LOUDER_ERROR, before anything is changed, if there are other risks than agreed.
+        """
         preset = ipd.without_link(preset)
         self._check_access()
         settings = self._read_settings("Stand sichern")
         before = self._describe(settings)
-        backup = store_preset(self.ip, before, "vor_Uebertragung")
-        change_count, value_count = self._write_preset(preset, settings)
         opened = {
             "vorher": [channel["offen"] for channel in before["kanaele"]],
             "stumm": [False] * CHANNELS,
             "preset": [channel["offen"] for channel in preset["kanaele"]],
         }[mute]
+        risks = find_risks(
+            before,
+            preset,
+            opened,
+            largest_increase=lambda output: largest_increase(before, preset, output),
+            is_empty=_is_empty(preset),
+        )
+        require_agreement(risks, agreed_risks)
+        backup = store_preset(self.ip, before, "vor_Uebertragung")
+        change_count, value_count = self._write_preset(preset, settings)
         opened = self._allowed_to_open(opened)
         self._write(_encode_mutes(opened), "Mute")
         return {

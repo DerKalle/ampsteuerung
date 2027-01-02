@@ -23,6 +23,8 @@ const DURATION = {
   CVR: 'Rund 2 Sekunden je Platz.',
 };
 
+const countSlots = (count) => (count === 1 ? '1 Platz' : `${count} Plätze`);
+
 // ---------- Backup ----------
 
 async function backUp(amp, progress) {
@@ -33,14 +35,14 @@ async function backUp(amp, progress) {
   if (!result.fehler.length) {
     closeDialog();
     showMessage(
-      `${result.anzahl} Plätze gesichert, steht links in der Bibliothek. Die Endstufe ist stumm.`,
+      `${countSlots(result.anzahl)} gesichert, steht links in der Bibliothek. Die Endstufe ist stumm.`,
       true,
     );
     return;
   }
   showDialog(
     'Presets gesichert',
-    build('p', {}, `${result.anzahl} Plätze in Ampsicherungen/${result.datei}`),
+    build('p', {}, `${countSlots(result.anzahl)} in Ampsicherungen/${result.datei}`),
     warning('Nicht gesichert: ' + result.fehler.join('; ')),
     note(
       'Die Datei steht links in der Bibliothek. Einzelne Presets lassen sich daraus öffnen ' +
@@ -71,7 +73,7 @@ async function restore(request, progress) {
   }
   const result = await withLockedDialog(() => runJob('/amp/zurueck', request, progress.update));
   fetchLibrary();
-  const summary = `${result.gut.length} Plätze geschrieben und geprüft.`;
+  const summary = `${countSlots(result.gut.length)} geschrieben und geprüft.`;
   if (!result.fehler.length) {
     closeDialog();
     showMessage(summary + ' Die Endstufe ist stumm.', true);
@@ -126,7 +128,7 @@ export function openBackupFile(backup, path) {
   showDialog(
     `Ampsicherung ${backup.amp} ${backup.ip}`,
     note(
-      `Vom ${backup.zeit}, ${slots.length} Presets. ` +
+      `Vom ${backup.zeit}, ${slots.length === 1 ? '1 Preset' : slots.length + ' Presets'}. ` +
         'Auf den Namen klicken öffnet das Preset im Editor.',
     ),
     build(
