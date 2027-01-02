@@ -30,6 +30,7 @@ class App:
     def __init__(self, version, port, *, uses_simulator=False):
         self.version = version
         self.end_event = threading.Event()
+        environment.is_ending = False  # In the Android app it can start again in the same process
         AutomaticBackups.folder = str(paths.AUTOMATIC_BACKUPS)
         self.access = Access()
         self.jobs = JobRunner()
@@ -54,6 +55,7 @@ class App:
 
     def shut_down(self, *, reset):
         self.live.end()
+        self.jobs.finish()
         return self.rig.shut_down(reset=reset)
 
     def run(self):
