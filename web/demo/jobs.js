@@ -3,11 +3,12 @@
 
 import { isLive } from './live.js';
 import { muteAll, openChannels, setPower } from './power.js';
-import { copy, findAmpByIp, isCvr, log, rig } from './rig.js';
+import { backups, copy, findAmpByIp, isCvr, log, rig } from './rig.js';
+import { findRisks, LOUDER_ERROR } from './risks.js';
 import { createPreset, readSettings, writeSettings } from './settings.js';
 
-export const ONLY_WITH_REAL_AMP =
-  'Das geht nur mit einer echten Endstufe. Hier auf der Webseite siehst du Beispieldaten.';
+export const ONLY_IN_PROGRAM =
+  'Das geht nur im Programm selbst. Hier auf der Webseite siehst du Beispieldaten.';
 const LIVE_IS_ACTIVE = 'Diese Endstufe ist gerade live im Setup. Bitte erst Live beenden.';
 
 const SLOT_COUNT = { CVR: 40, IPD: 100 };
@@ -39,15 +40,39 @@ const transferResult = (amp, extra = {}) => ({
   ...extra,
 });
 
+/** Content of a slot: what was saved there, or an example. */
+function readSlot(amp, slot) {
+  const name = slotsOf(amp)[slot - 1];
+  return copy(amp.sim.slotPresets?.[slot] || createPreset(amp.typ, name));
+}
+
+function writeSlot(amp, slot, preset, name) {
+  slotsOf(amp)[slot - 1] = name;
+  amp.sim.slotPresets = { ...amp.sim.slotPresets, [slot]: { ...copy(preset), name } };
+}
+
 function loadSlot(amp, { platz: slot }) {
   amp.preset = slotsOf(amp)[slot - 1];
-  writeSettings(amp, createPreset(amp.typ, amp.preset));
+  writeSettings(amp, readSlot(amp, slot));
   muteAll(amp);
   log(`${amp.name}: Preset „${amp.preset}“ geladen`);
   return { preset: copy(readSettings(amp)) };
 }
 
-function sendPreset(amp, { preset, mute }) {
+function requireAgreement(amp, { preset, mute, ja: agreed = [] }) {
+  const before = readSettings(amp);
+  const opened = (mute === 'preset' ? preset : before).kanaele.map(
+    (channel) => mute !== 'stumm' && channel.offen,
+  );
+  const risks = findRisks(before, preset, opened);
+  if (risks.some((risk) => !agreed.includes(risk))) {
+    throw Error(LOUDER_ERROR + risks.join('\n'));
+  }
+}
+
+function sendPreset(amp, request) {
+  requireAgreement(amp, request);
+  const { preset, mute } = request;
   writeSettings(amp, preset, { withMutes: mute === 'preset' });
   if (mute === 'stumm') {
     muteAll(amp);
@@ -57,12 +82,45 @@ function sendPreset(amp, { preset, mute }) {
   return transferResult(amp);
 }
 
+/** The same names as in the program, as far as a visitor will try them. */
+function requireSlotName(amp, name) {
+  if (isCvr(amp) && !/^[ -~äöüÄÖÜß]{1,24}$/.test(name)) {
+    throw Error('Name: 1 bis 24 Zeichen, ohne Emoji und Sonderzeichen, nicht „leer“');
+  }
+  if (!isCvr(amp) && !/^[ ->@-~]{1,16}$/.test(name)) {
+    throw Error('Name: 1 bis 16 Zeichen, ohne Umlaute');
+  }
+}
+
 function savePreset(amp, { preset, platz: slot, name }) {
+  requireSlotName(amp, name);
   writeSettings(amp, preset);
   amp.preset = name;
-  slotsOf(amp)[slot - 1] = name;
+  writeSlot(amp, slot, preset, name);
   muteAll(amp);
   return transferResult(amp, { platz: slot, name });
+}
+
+function backUp(amp) {
+  const slots = slotsOf(amp).flatMap((name, i) => (name ? [i + 1] : []));
+  const path = `Ampsicherungen/${amp.typ}_${amp.ip.replaceAll('.', '-')}.json`;
+  backups[path] = {
+    amp: amp.typ,
+    ip: amp.ip,
+    zeit: new Date().toLocaleString('de-DE'),
+    plaetze: Object.fromEntries(slots.map((slot) => [slot, readSlot(amp, slot)])),
+  };
+  muteAll(amp);
+  return { datei: path.split('/').pop(), anzahl: slots.length, fehler: [] };
+}
+
+function restore(amp, { pfad: path, plaetze: slots }) {
+  for (const slot of slots) {
+    const preset = backups[path].plaetze[slot];
+    writeSlot(amp, slot, preset, preset.name);
+  }
+  muteAll(amp);
+  return { gut: slots, fehler: [] };
 }
 
 function changeDevice(amp, { name, sperre: isLocked }) {
@@ -87,6 +145,8 @@ const AMP_JOBS = {
   '/amp/platz': loadSlot,
   '/amp/senden': sendPreset,
   '/amp/speichern': savePreset,
+  '/amp/sichern': backUp,
+  '/amp/zurueck': restore,
   '/amp/geraet': changeDevice,
   '/amp/strom': changePower,
 };
@@ -105,7 +165,7 @@ function runJob(path, request) {
   }
   const amp = findAmpByIp(request.ip);
   if (!amp || amp.sim.isMissing || !AMP_JOBS[path]) {
-    throw Error(ONLY_WITH_REAL_AMP);
+    throw Error(ONLY_IN_PROGRAM);
   }
   return AMP_JOBS[path](amp, request);
 }

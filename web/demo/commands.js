@@ -1,7 +1,7 @@
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Commands of the overview and of the groups.
 
-import { ONLY_WITH_REAL_AMP } from './jobs.js';
+import { ONLY_IN_PROGRAM } from './jobs.js';
 import { endLive } from './live.js';
 import { setPower } from './power.js';
 import {
@@ -215,7 +215,7 @@ const COMMANDS = {
 
 export function runCommand(path, request) {
   if (!COMMANDS[path]) {
-    throw Error(ONLY_WITH_REAL_AMP);
+    throw Error(ONLY_IN_PROGRAM);
   }
   COMMANDS[path](request);
   return { ok: true };

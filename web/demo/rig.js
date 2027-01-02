@@ -42,6 +42,9 @@ const ROUTING = {
   '10.10.0.23': [[0], [1], [0], [1]],
 };
 
+/** Backups of whole amplifiers, by their path in the library. */
+export const backups = {};
+
 export const copy = (value) => JSON.parse(JSON.stringify(value));
 export const isCvr = (amp) => amp.typ === 'CVR';
 

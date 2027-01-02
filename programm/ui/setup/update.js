@@ -27,12 +27,8 @@ export function showText(input, text) {
 function setAttribute(node, name, value) {
   if (name === 'class') {
     node.className = value;
-  } else if (name.startsWith('on')) {
+  } else if (name.startsWith('on') || name in node) {
     node[name] = value;
-  } else if (name in node) {
-    if (node[name] !== value) {
-      node[name] = value;
-    }
   } else {
     node.setAttribute(name, value);
   }
@@ -67,7 +63,10 @@ function updateNode(node, next) {
   }
   const { value, ...attributes } = attributesOf.get(next) || {};
   for (const [name, content] of Object.entries(attributes)) {
-    setAttribute(node, name, content);
+    // Setting even the same value can close a list that is open
+    if (node[name] !== content) {
+      setAttribute(node, name, content);
+    }
   }
   if (node.nodeName === 'INPUT' && value !== undefined) {
     showText(node, value);
