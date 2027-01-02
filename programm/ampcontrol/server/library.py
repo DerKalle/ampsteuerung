@@ -13,7 +13,7 @@ from ..formats import conversion, cvr, ipd
 from ..formats import library as own_formats
 from ..formats.files import open_file, save_file
 from ..formats.measurement import MEASUREMENT_FORMAT, create_measurement
-from ..storage import write_file, write_json
+from ..storage import describe_fault, hide_file, keep_old_version, write_file, write_json
 from . import paths
 
 _MAX_LISTED_BACKUPS = 60
@@ -23,6 +23,7 @@ _ZIP_FOLDER = "bibliothek/"
 _BACKUP_FOLDER = paths.AMP_BACKUPS.name + "/"
 _MAX_NOTE_LENGTH = 500
 _IPD_NAME_LENGTH = 16
+_MAX_NAMED_FILES = 3
 
 
 def list_files(folder):
@@ -84,14 +85,21 @@ def _library_path(zip_path):
     return path if "/" in path else "Eigene/" + path
 
 
+def _resolve_imported(name):
+    """The library is passed on, so a name that Windows cannot store is refused everywhere."""
+    if not paths.is_portable(name):
+        raise UserError("Name nicht erlaubt")
+    return paths.resolve(name)
+
+
 def _import_file(path, data):
-    """Returns the counter to increase. A different existing file is kept as .alt."""
+    """Returns the counter to increase. Every different older version is kept as .alt."""
     if not path.exists():
         write_file(path, data)
         return "neu"
     if path.read_bytes() == data:
         return "gleich"
-    os.replace(path, f"{path}.alt")
+    keep_old_version(path)
     write_file(path, data)
     return "ersetzt"
 
@@ -104,15 +112,20 @@ def import_zip(request):
         if not paths.is_preset_file(name) or "__MACOSX" in entry.filename:
             continue
         try:
-            path = paths.resolve(name)
+            path = _resolve_imported(name)
             data = archive.read(entry)
             open_file(path.name, data)
         except Exception:  # noqa: BLE001  one damaged file must not stop the others
             result["uebergangen"].append(name)
             continue
-        result[_import_file(path, data)] += 1
+        try:
+            result[_import_file(path, data)] += 1
+        except OSError as error:  # A full disk, or a name that is too long
+            result["uebergangen"].append(f"{name} ({describe_fault(error)})")
     if not result["neu"] + result["ersetzt"] + result["gleich"]:
-        raise UserError("In der ZIP-Datei ist kein lesbares Preset")
+        skipped = ", ".join(result["uebergangen"][:_MAX_NAMED_FILES])
+        reason = f". Übergangen: {skipped}" if skipped else ""
+        raise UserError("In der ZIP-Datei ist kein lesbares Preset" + reason)
     return result
 
 
@@ -216,15 +229,24 @@ def _measurement_path(box):
     return paths.resolve(paths.clean_file_name(box) + ".json", paths.MEASUREMENTS)
 
 
+def _refuse_number(text):
+    """NaN and Infinity. The page could not read any measurement because of them."""
+    raise ValueError(f"{text} is no number")
+
+
+def _read_measurement(path):
+    return json.loads(path.read_text(encoding="utf-8"), parse_constant=_refuse_number)
+
+
 def read_measurements():
     """{name: measurement}"""
     result = {}
     for file in list_files(paths.MEASUREMENTS):
         try:
-            measurement = paths.read_json(paths.MEASUREMENTS / file["pfad"])
-        except (ValueError, OSError):
+            measurement = _read_measurement(paths.MEASUREMENTS / file["pfad"])
+        except (ValueError, OSError, RecursionError):
             continue  # A damaged file only means that this measurement is missing
-        if measurement.get("format") == MEASUREMENT_FORMAT:
+        if isinstance(measurement, dict) and measurement.get("format") == MEASUREMENT_FORMAT:
             result[file["pfad"][: -len(".json")]] = measurement
     return result
 
@@ -242,12 +264,11 @@ def save_measurement(request):
         note=str(request.get("notiz", ""))[:_MAX_NOTE_LENGTH],
         has_time_reference=request.get("zeitreferenz"),
     )
-    write_file(path, json.dumps(measurement, ensure_ascii=False).encode())
+    write_json(path, measurement, allow_nan=False)
     return {"gespeichert": name, "punkte": len(measurement["punkte"])}
 
 
 def remove_measurement(request):
     """Only hides the file, so it can be brought back by hand."""
-    path = _measurement_path(request["box"])
-    os.replace(path, f"{path}.alt")
+    hide_file(_measurement_path(request["box"]))
     return {"ok": True}

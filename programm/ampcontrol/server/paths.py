@@ -20,10 +20,18 @@ AMP_BACKUPS = LIBRARY / "Ampsicherungen"
 
 PRESET_EXTENSIONS = (".sd", ".sl", ".eq8", ".icpreset", ".json")
 _MAX_FILE_NAME_LENGTH = 60
+_FORBIDDEN_ON_WINDOWS = re.compile(
+    r"""[<>:"|?*\x00-\x1f]|(^|/)(con|prn|aux|nul|com\d|lpt\d)\s*(\.|/|$)""", re.IGNORECASE
+)
+"""Some names mean a device there, and a colon writes into a hidden part of another file."""
 
 
 def is_preset_file(name):
     return name.lower().endswith(PRESET_EXTENSIONS)
+
+
+def is_portable(relative_path):
+    return not _FORBIDDEN_ON_WINDOWS.search(relative_path)
 
 
 def resolve(relative_path, folder=LIBRARY):
@@ -39,7 +47,7 @@ def clean_file_name(text):
     name = re.sub(r"[^\w .+-]", "_", str(text)).strip(" .")[:_MAX_FILE_NAME_LENGTH]
     if not name:
         raise UserError("Bitte einen Namen eingeben")
-    return name
+    return name if is_portable(name) else "_" + name
 
 
 def read_json(path):

@@ -2,18 +2,24 @@
 """Puts the parts of the program together and runs it."""
 
 import argparse
+import html
 import http.server
 import json
+import os
 import signal
 import sys
+import tempfile
 import threading
+import time
 import urllib.request
 import webbrowser
+from pathlib import Path
 
+from .. import storage
 from ..errors import UserError
 from ..protocol.backups import AutomaticBackups
 from ..protocol.environment import environment
-from . import paths
+from . import data_lock, paths
 from .access import Access
 from .commands import Commands
 from .jobs import JobRunner
@@ -24,6 +30,12 @@ from .web import PROGRAM_NAME, create_handler
 
 _DEFAULT_PORT = 8770
 _BROWSER_DELAY_S = 0.5
+_CLAIM_WAIT_S = 10
+_CLAIM_PAUSE_S = 0.3
+_MAX_LOG_BYTES = 1_000_000
+_FAULT_PAGE = """<!doctype html><html lang="de"><meta charset="utf-8">
+<title>Ampsteuerung</title><body style="font:18px sans-serif;max-width:36em;margin:12vh auto">
+<h1>Ampsteuerung startet nicht</h1><p>{text}</p>"""
 
 
 class App:
@@ -97,6 +109,8 @@ def _redirect_output():
     """Without a window (pythonw on Windows) there is no output, so write to a file."""
     if sys.stdout is None or sys.stderr is None:
         path = paths.DATA / "programm.log"
+        if path.exists() and path.stat().st_size > _MAX_LOG_BYTES:
+            os.replace(path, f"{path}.alt")
         log = open(path, "a", encoding="utf-8", buffering=1)  # noqa: SIM115  open until the end
         sys.stdout = sys.stderr = log
 
@@ -117,25 +131,75 @@ def _open_network(app):
         print(error)
 
 
+def _prepare_data(port):
+    """Returns the lock of the data folder, None if the program is already running."""
+    try:
+        for folder in (paths.DATA, paths.LIBRARY / "Eigene", paths.MEASUREMENTS):
+            folder.mkdir(parents=True, exist_ok=True)
+        lock = _claim_data(port)
+        if lock:
+            _redirect_output()
+            storage.remove_leftovers(paths.DATA)
+            storage.remove_leftovers(paths.LIBRARY)
+        return lock
+    except OSError as error:
+        reason = storage.describe_fault(error)
+        raise UserError(f"In {paths.DATA} kann nichts gespeichert werden: {reason}") from error
+
+
+def _claim_data(port):
+    """Waits for a program that is just starting or ending, for example after a double click."""
+    end = time.monotonic() + _CLAIM_WAIT_S
+    while True:
+        lock = data_lock.claim(paths.DATA)
+        if lock:
+            return lock
+        if _is_already_running(port):
+            return None
+        if time.monotonic() > end:
+            raise UserError(
+                "Ampsteuerung läuft schon mit denselben Daten, aber unter einer anderen Adresse. "
+                f"Bitte zuerst das andere Programm beenden. Datenordner: {paths.DATA}"
+            )
+        time.sleep(_CLAIM_PAUSE_S)
+
+
+def _show_start_fault(text):
+    """Started from a menu there is no window for an output, so the browser has to show it."""
+    with tempfile.NamedTemporaryFile(
+        "w", prefix="ampsteuerung_", suffix=".html", delete=False, encoding="utf-8"
+    ) as file:
+        file.write(_FAULT_PAGE.format(text=html.escape(text)))
+    webbrowser.open(Path(file.name).as_uri())
+
+
 def start(version, on_start=lambda app: None):
     """Start the program and return when it has ended."""
     arguments = _parse_arguments()
-    paths.DATA.mkdir(parents=True, exist_ok=True)
-    _redirect_output()
     url = f"http://localhost:{arguments.port}"
-    if _is_already_running(arguments.port):  # Second start: only show the page
-        print("Läuft schon:", url)
+    try:
+        # A second start only shows the page
+        lock = None if _is_already_running(arguments.port) else _prepare_data(arguments.port)
+        if not lock:
+            print("Läuft schon:", url)
+            if not arguments.kein_browser:
+                webbrowser.open(url)
+            return
+        with lock:
+            _run(version, url, arguments, on_start)
+    except UserError as error:
         if not arguments.kein_browser:
-            webbrowser.open(url)
-        return
+            _show_start_fault(str(error))
+        sys.exit(str(error))
+
+
+def _run(version, url, arguments, on_start):
     if arguments.test:
         _use_simulator(arguments.test)
-    for folder in (paths.LIBRARY / "Eigene", paths.MEASUREMENTS):
-        folder.mkdir(parents=True, exist_ok=True)
     try:
         app = App(version, arguments.port, uses_simulator=bool(arguments.test))
     except OSError as error:
-        sys.exit(f"Port {arguments.port} ist belegt: {error}")
+        raise UserError(f"Port {arguments.port} ist belegt: {error}") from error
     on_start(app)
     fixed = [("CVR", ip) for ip in arguments.cvr] + [("IPD", ip) for ip in arguments.ipd]
     app.rig.start(fixed)
