@@ -49,7 +49,7 @@ _MIXER_OFF_DB = {"CVR": -79.9, "IPD": -47.9}
 """Below this the amplifiers mean "off"."""
 _IPD_MIXER_RANGE = (-47, 12)
 
-_MENTIONED_INCREASE_DB = 1.0
+_MENTIONED_DIFFERENCE_DB = 1.0
 _AUDIBLE_RANGE_DB = 40
 _CHANNEL_LABELS = {"CVR": "1234", "IPD": "AB"}
 
@@ -123,7 +123,7 @@ def _to_ipd_limiter(limiter, _):
     rms = 20 * math.log10(limiter["rms_v"])
     attack = limiter["rms_attack"]
     notes = []
-    if rounded_down(peak) > _IPD_MAX_PEAK_DBV:
+    if peak > _IPD_MAX_PEAK_DBV + _MENTIONED_DIFFERENCE_DB:
         notes.append(f"Peak {limiter['peak_v']:.0f} V: die IPD kann höchstens 98 V")
     return {
         "limit_dbv": rounded_down(min(_IPD_MAX_PEAK_DBV, peak)),
@@ -228,7 +228,7 @@ def _describe_output(channel, amp, inputs=None):
 
 
 def _describe_increase(increase, frequency, is_muted):
-    if increase <= _MENTIONED_INCREASE_DB:
+    if increase <= _MENTIONED_DIFFERENCE_DB:
         return []
     # Rounded up, so that it is never more than announced
     decibels = describe_number(math.ceil(increase * 2) / 2)
