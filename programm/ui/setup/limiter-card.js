@@ -1,9 +1,23 @@
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Card with the limiter settings and the dialog to calculate them.
 
-import { changeValue, currentChannel, editor, isCvr, redraw, shownChannel } from './editor.js';
+import {
+  affectedChannels,
+  currentChannel,
+  editor,
+  isCvr,
+  recordUndoStep,
+  redraw,
+  shownChannel,
+} from './editor.js';
 import { numberField } from './fields.js';
-import { limiterFromRule, toCvrLimiter, toIpdLimiter } from './limiter-rule.js';
+import {
+  limiterFromRule,
+  replaceLimiter,
+  roundDown,
+  toCvrLimiter,
+  toIpdLimiter,
+} from './limiter-rule.js';
 import { LIMITS } from './limits.js';
 import { formatNumber, parseNumber } from './numbers.js';
 import { partCard } from './part-card.js';
@@ -31,17 +45,28 @@ const FIELDS = {
 };
 
 const RULE_HELP =
-  'RMS = ein Drittel der RMS-Leistung, Peak = vierfache RMS-Leistung, Zeiten nach Powersoft ' +
-  'TN009 und unterer Trennfrequenz. Bei Hochtönern und kleinen Mitteltönern die Werte bitte ' +
-  'selbst prüfen.';
+  'RMS = ein Drittel der RMS-Leistung, Peak = vierfache RMS-Leistung. Peak-Zeiten nach Powersoft ' +
+  'TN009, RMS-Attack = 100 Perioden der unteren Frequenz. Bei Hochtönern und kleinen ' +
+  'Mitteltönern die Werte bitte selbst prüfen.';
 
 const voltsOf = (dbv) => 10 ** (dbv / 20);
+
+/** There is no field for it, but it possibly shifts the RMS limit. */
+function describeMakeUpGain({ komp_gain: gain, komp_dbv: threshold }) {
+  if (!gain) {
+    return '';
+  }
+  const text = `. Aufholverstärkung ${formatNumber(gain, 1)} dB`;
+  return gain > 0
+    ? `${text}: RMS vielleicht erst bei ${formatNumber(voltsOf(threshold + gain), 1)} V`
+    : text;
+}
 
 /** The IPD works in dBV, the technician thinks in volts. */
 function describeInVolts(limiter) {
   const peak = formatNumber(voltsOf(limiter.limit_dbv) * Math.SQRT2, 1);
   const rms = formatNumber(voltsOf(limiter.komp_dbv), 1);
-  return `Entspricht Peak ${peak} V, RMS ${rms} V`;
+  return `Entspricht Peak ${peak} V, RMS ${rms} V${describeMakeUpGain(limiter)}`;
 }
 
 function describeRule(values) {
@@ -50,16 +75,17 @@ function describeRule(values) {
   }
   const { rms, peak, hold, decay, attack } = values;
   return (
-    `RMS ${formatNumber(rms, 1)} V, Peak ${formatNumber(peak, 1)} V, ` +
+    `RMS ${formatNumber(roundDown(rms, 1))} V, Peak ${formatNumber(roundDown(peak, 1))} V, ` +
     `Hold ${hold} ms, Decay ${decay} ms, RMS-Attack ${attack} ms`
   );
 }
 
 function applyRule(values) {
-  const limiter = isCvr()
-    ? toCvrLimiter(values)
-    : toIpdLimiter(values, currentChannel().schutz.komp_gain);
-  changeValue('schutz', limiter);
+  const limiter = isCvr() ? toCvrLimiter(values) : toIpdLimiter(values);
+  recordUndoStep();
+  for (const channel of affectedChannels('schutz')) {
+    replaceLimiter(channel, limiter);
+  }
   closeDialog();
   redraw();
 }

@@ -75,32 +75,3 @@ export function writeMix(channel, amp, selection) {
     source.db = source.an ? selection.db : 0;
   });
 }
-
-/** Input selection for the other amplifier type. `note` tells what could not be kept. */
-export function convertMix(channel, from, to) {
-  const mix = readMix(channel, from);
-  if (mix.inputs === CUSTOM) {
-    return {
-      inputs: '1',
-      db: 0,
-      source: 'a',
-      note: 'eigene Eingangsmischung nicht übernommen, bitte Eingang wählen',
-    };
-  }
-  let { inputs } = mix;
-  let note = '';
-  if (to === 'IPD' && /[34]/.test(inputs)) {
-    inputs = inputs.replace('3', '1').replace('4', '2');
-    const before = mix.inputs.split('').join(' + ');
-    note = `Eingang ${before} ist jetzt ${inputs.split('').join(' + ')}`;
-  }
-  if (to === 'CVR' && mix.source !== 'a') {
-    note = 'AES gibt es an der CVR nicht, jetzt analog';
-  }
-  return {
-    inputs,
-    db: Math.min(12, Math.max(-47, mix.db)),
-    source: to === 'IPD' ? mix.source : 'a',
-    note,
-  };
-}

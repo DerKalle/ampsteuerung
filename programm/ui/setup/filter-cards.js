@@ -2,11 +2,13 @@
 // Cards for EQ bands and crossovers, of a channel or of its input.
 
 import {
+  affectedChannels,
   editor,
   filterPrefix,
   getPath,
   isCvr,
   isPathChanged,
+  recordUndoStep,
   redraw,
   refresh,
   shownChannel,
@@ -35,7 +37,29 @@ const EQ_TYPES = {
   ],
 };
 
+/** S 1 in the unit of each amplifier: as steep as possible without overshoot. */
+const USUAL_SHELF_SLOPE = { CVR: 1, IPD: 15.6 };
+const USUAL_QUALITY = 1;
+
 // ---------- EQ ----------
+
+const isShelf = (type) => type.includes('Shelf');
+
+/**
+ * Shelves use the same field for their slope as other filters for their Q. With Q 5 as slope a
+ * shelf of 6 dB would overshoot to 8 dB, so the value starts anew.
+ */
+function changeBandType(path, type) {
+  recordUndoStep();
+  for (const channel of affectedChannels(path)) {
+    const band = getPath(channel, path);
+    if (isShelf(band.typ) !== isShelf(type)) {
+      band.q = isShelf(type) ? USUAL_SHELF_SLOPE[editor.preset.amp] : USUAL_QUALITY;
+    }
+    band.typ = type;
+  }
+  redraw();
+}
 
 function switchBand(path, index, isOn) {
   changeValue(path + '.an', isOn);
@@ -48,6 +72,8 @@ function bandRow(band, index) {
   const path = `${filterPrefix()}eq.${index}`;
   const label = `Band ${index + 1}`;
   const limits = LIMITS[amp];
+  const type = choiceInput(label + ' Typ', path + '.typ', EQ_TYPES[amp]);
+  type.onchange = () => changeBandType(path, type.value);
   const cells = [
     checkbox(path + '.an', {
       'aria-label': label + ' an',
@@ -55,7 +81,7 @@ function bandRow(band, index) {
         switchBand(path, index, this.checked);
       },
     }),
-    choiceInput(label + ' Typ', path + '.typ', EQ_TYPES[amp]),
+    type,
     numberInput({ label: label + ' Frequenz', path: path + '.hz', ...limits.frequency, digits: 1 }),
     numberInput({
       label: label + ' Pegel',

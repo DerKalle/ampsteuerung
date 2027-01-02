@@ -64,6 +64,7 @@ class Commands:
             "/messung/loeschen": library.remove_measurement,
             "/neu": library.create_neutral,
             "/wandeln": library.convert,
+            "/wandeln/preset": library.convert_preset,
             "/live/start": live.start,
             "/live/doc": live.read,
             "/live/setzen": live.write,

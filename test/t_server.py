@@ -262,6 +262,22 @@ def test_late_command():
 # ---------- Files, access, end ----------
 
 
+def test_boxes():
+    """The IPD version of a box is calculated, unless it would have to be muted."""
+
+    def save_and_load(type_):
+        channel = post("/neu", amp="CVR")["preset"]["kanaele"][0]
+        channel["hp"] = {"an": True, "typ": type_, "hz": 80.0}
+        saved = post("/bib/box", name="Testbox", amp="CVR", daten=channel, ersetzen=True)
+        loaded = post("/bib/laden", pfad="Boxen/Testbox.json", fuer="IPD")
+        return saved["hinweis"], sorted(loaded["fassungen"])
+
+    note, versions = save_and_load("LR24")
+    check("box with IPD version", versions == ["CVR", "IPD"] and "neu berechnet" in note, note)
+    note, versions = save_and_load("LR48")
+    check("none with less protection", versions == ["CVR"] and "schützt weniger" in note, note)
+
+
 def test_refused_requests(program):
     check("a present amplifier stays", "da" in post("/anlage/weg", amp=CVR_2).get("fehler", ""))
     check("no other values", post("/setzen", amp=CVR_2, p="eqdb/0/0", wert=1).get("fehler"))
@@ -360,6 +376,7 @@ def main():
         test_group_eq()
         test_jobs()
         test_live_connection()
+        test_boxes()
         test_refused_requests(program)
         test_history()
         test_restart(program)

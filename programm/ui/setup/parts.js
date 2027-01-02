@@ -9,6 +9,7 @@ import {
   recordUndoStep,
   redraw,
 } from './editor.js';
+import { replaceLimiter } from './limiter-rule.js';
 import { post } from './server.js';
 
 /** Fields of each part. The names are stored in library files. */
@@ -20,41 +21,6 @@ export const PARTS = {
   eq8: ['eq', 'hp', 'lp', 'aus'],
   eingang: ['ein'],
 };
-const EQ8_CONVERTED_FIELDS = ['eq', 'hp', 'lp'];
-
-const NEUTRAL_CHANNEL = {
-  name: '',
-  delay: 0,
-  invert: false,
-  aus: false,
-  hp: { an: false, typ: 'LR24', hz: 20 },
-  lp: { an: false, typ: 'LR24', hz: 19900 },
-  eq: [],
-  schutz: null,
-};
-
-/** Only needed because the conversion expects a complete channel. Never written anywhere. */
-const PLACEHOLDER_LIMITER = {
-  CVR: {
-    peak_v: 100,
-    peak_hold: 20,
-    peak_decay: 320,
-    rms_v: 28,
-    rms_attack: 1500,
-    rms_release: 3,
-  },
-  IPD: {
-    limit_dbv: 36,
-    limit_release: 50,
-    komp_dbv: 28,
-    komp_ratio: 25,
-    komp_attack: 1000,
-    komp_hold: 500,
-    komp_release: 2500,
-    komp_gain: 0,
-  },
-};
-
 export function pickFields(source, fields) {
   const result = {};
   for (const field of fields) {
@@ -67,39 +33,34 @@ export function pickFields(source, fields) {
 
 export const readPart = (channel, part) => pickFields(channel, PARTS[part]);
 
-async function convertChannelPart(fields, values, from, to) {
-  if (fields.includes('ein')) {
-    throw Error('Der Eingang lässt sich nicht zwischen CVR und IPD umrechnen');
-  }
-  const channel = { ...NEUTRAL_CHANNEL, ...values };
-  channel.schutz ||= PLACEHOLDER_LIMITER[from];
-  const answer = await post('/wandeln', { kanal: channel, von: from, nach: to });
-  const concernsLimiter = fields.includes('schutz');
-  return {
-    values: pickFields(answer.kanal, fields),
-    notes: answer.hinweise.filter((text) => concernsLimiter || !text.includes('Peak')),
-  };
-}
-
-/** Converts a part for the amplifier type of the open preset. */
+/**
+ * Converts a part for the amplifier type of the open preset.
+ * `values.offen` is false if the channel must be muted, because the part gets much louder.
+ */
 export async function convertPart(part, values, from) {
   const to = editor.preset.amp;
   if (from === to) {
     return { values, notes: [] };
   }
-  if (part === 'kanal') {
-    const answer = await post('/wandeln', { kanal: values, von: from, nach: to });
-    return { values: answer.kanal, notes: answer.hinweise };
+  if (part === 'eingang') {
+    throw Error('Der Eingang lässt sich nicht zwischen CVR und IPD umrechnen');
   }
-  const fields = part === 'eq8' ? EQ8_CONVERTED_FIELDS : PARTS[part];
-  return convertChannelPart(fields, values, from, to);
+  const answer = await post('/wandeln', { kanal: values, von: from, nach: to });
+  return { values: answer.kanal, notes: answer.hinweise };
 }
 
 /** Writes a part into the selected channel and the channels edited with it. */
 export function insertPart(part, values) {
   recordUndoStep();
   for (const channel of affectedChannels(part)) {
-    Object.assign(channel, pickFields(values, PARTS[part]));
+    if (part === 'limiter') {
+      replaceLimiter(channel, values.schutz);
+    } else {
+      Object.assign(channel, pickFields(values, PARTS[part]));
+    }
+    if (values.offen === false) {
+      channel.offen = false;
+    }
   }
   redraw();
 }

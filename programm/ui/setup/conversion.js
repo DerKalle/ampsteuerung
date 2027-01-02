@@ -3,7 +3,6 @@
 
 import { channelLabel } from './differences.js';
 import { editor, isCvr, markUnsaved, openPreset } from './editor.js';
-import { convertMix, writeMix } from './mixer.js';
 import { post } from './server.js';
 import {
   bulletList,
@@ -19,26 +18,13 @@ import {
 
 export const createPreset = async (amp) => (await post('/neu', { amp })).preset;
 
-async function convertChannel(source, from, target, to) {
-  const answer = await post('/wandeln', { kanal: source, von: from, nach: to });
-  Object.assign(target, answer.kanal);
-  target.offen = source.offen && source.ein?.offen !== false;
-  const mix = convertMix(source, from, to);
-  writeMix(target, to, mix);
-  const notes = mix.note ? [...answer.hinweise, mix.note] : answer.hinweise;
-  return notes.map((text) => `${source.name || 'Kanal'}: ${text}`);
-}
-
-/** @param indices for each new channel the channel of `source` that goes there */
+/**
+ * Channels that would get much louder are muted in the result, and the notes say so.
+ * @param indices for each new channel the channel of `source` that goes there
+ */
 export async function convertPreset(source, amp, indices) {
-  const preset = await createPreset(amp);
-  preset.name = source.name;
-  const notes = [];
-  for (const [i, index] of indices.entries()) {
-    const channel = source.kanaele[index];
-    notes.push(...(await convertChannel(channel, source.amp, preset.kanaele[i], amp)));
-  }
-  return { preset, notes: [...new Set(notes)] };
+  const answer = await post('/wandeln/preset', { preset: source, nach: amp, kanaele: indices });
+  return { preset: answer.preset, notes: answer.hinweise };
 }
 
 export function openConverted({ preset, notes }) {
@@ -59,7 +45,7 @@ function openToIpdDialog(source) {
     'Für IPD umrechnen',
     note(
       'Die IPD hat zwei Kanäle. Welche CVR-Kanäle sollen hinein? ' +
-        'Die Eingangswahl kommt mit, Eingangs-EQ und Eingangs-Limiter nicht.',
+        'Die Eingangswahl kommt mit, Filter und Limiter am Eingang nicht.',
     ),
     fieldGrid(...selects.map((select, i) => labelled('Kanal ' + channelLabel(i, 'IPD'), select))),
     [
@@ -77,7 +63,7 @@ function openToCvrDialog(source) {
     'Für CVR umrechnen',
     note(
       'Aus zwei IPD-Kanälen werden vier: A, B, A, B. ' +
-        'Die Eingangswahl kommt mit, Eingangs-EQ und Eingangs-Limiter nicht.',
+        'Die Eingangswahl kommt mit, Filter und Limiter am Eingang nicht.',
     ),
     ['Umrechnen', async () => openConverted(await convertPreset(source, 'CVR', [0, 1, 0, 1]))],
   );

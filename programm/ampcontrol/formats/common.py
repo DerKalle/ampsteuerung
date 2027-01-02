@@ -22,6 +22,13 @@ def rounded(value, digits=3):
     return round(float(value), digits)
 
 
+def rounded_down(value, digits=2):
+    """For levels and limiters: rounding must never make anything louder."""
+    factor = 10**digits
+    tolerance = 1e-6  # Otherwise 0.29 * 100 would become 28
+    return round(math.floor(value * factor + tolerance) / factor, digits)
+
+
 def clamp(value, low, high):
     return min(high, max(low, value))
 
