@@ -14,17 +14,22 @@ _SAME_ACTION_S = 1.5
 class Step:
     """State before an action."""
 
-    label: str
+    key: str
+    """Actions with the same key can become one step."""
+    text: str
+    """What the user reads before and after taking it back."""
     groups: dict
     opened_before_mute_all: set
     can_merge: bool = False
     clock: float = 0.0
+    number: int = 0
     values: dict = field(default_factory=dict)  # {(amp id, value name): value}
 
 
 class History:
     def __init__(self):
         self.steps = []
+        self._last_number = 0
 
     def record(self, step, values):
         """Remember the values before an action. Returns False if it continues the last step."""
@@ -34,13 +39,16 @@ class History:
             last
             and last.can_merge
             and step.can_merge
-            and last.label == step.label
+            and last.key == step.key
             and step.clock - last.clock < _SAME_ACTION_S
         )
         if is_same:
             last.clock = step.clock
+            last.text = step.text
             last.values = {**values, **last.values}  # The oldest value counts
             return False
+        self._last_number += 1
+        step.number = self._last_number
         step.values = dict(values)
         self.steps.append(step)
         del self.steps[:-_MAX_STEPS]

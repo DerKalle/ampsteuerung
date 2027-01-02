@@ -75,7 +75,7 @@ def test_old_data():
     check("saved states", saved_states == ["Soundcheck"], saved_states)
     lines = post("/stand/vergleich", name="Soundcheck")["zeilen"]
     check("compare", len(lines) == 2 and "nicht verbunden" in lines[1], lines)
-    check("load", post("/stand/laden", name="Soundcheck").get("ok"))
+    check("load", post("/stand/laden", name="Soundcheck", zeilen=lines).get("ok"))
     answer = post("/gruppe/gain", gruppe="Main", wert=-3)
     check("a group without balance still works", answer.get("ok"), answer)
     answer = post("/bib/laden", pfad="Eigene/A.json")

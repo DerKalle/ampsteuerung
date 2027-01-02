@@ -18,6 +18,7 @@ from program import (
     run_job,
     running_program,
     send,
+    undo,
     value,
     wait_until,
 )
@@ -64,7 +65,7 @@ def test_shared_inputs(before):
     send("/gruppe/eq", gruppe="Subs", band=0, db=-3)
     is_shared = first_band()[:2] == [-3, -3] and group_level("Tops") == -3
     check("the same from the other side", is_shared, first_band())
-    send("/undo")
+    undo()
     is_undone = first_band()[:2] == [-6, -6] and group_level("Tops") == group_level("Subs") == -6
     check("undo in both groups", is_undone, first_band())
     send("/gruppe/eq", gruppe="Rest", band=0, hz=500, db=-4, q=1)

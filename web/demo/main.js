@@ -2,17 +2,16 @@
 // Example data for the public demo page: answers all requests of the user interface in the
 // browser. No amplifier, no server. build.py joins these modules into one script.
 
-import { runCommand } from './commands.js';
+import { loadState, runCommand } from './commands.js';
 import { currentJob, isJob, startJob } from './jobs.js';
 import { readLiveDocument, readLiveStatus, startLive, writeLive } from './live.js';
 import { updateReadings } from './readings.js';
-import { copy, findAmp, isCvr, readState, rig, undoCount } from './rig.js';
+import { compareWithNow, copy, describeUndo, findAmp, isCvr, rig, undoCount } from './rig.js';
 import { createPreset, readBypassedBands, TEMPLATES } from './settings.js';
 
 const VERSION = '__VERSION__';
 /** Requests to the real web server. */
 const REAL_REQUESTS = /^(feedback\.php|index\.html|https?:)/;
-const DIFFERENT_STATE = 'Pegel, Mute oder EQ weichen vom gemerkten Stand ab';
 
 /** Boxes of the example library, with their channel in the example preset of the CVR. */
 const BOX_CHANNELS = { Top12_95: 0, Sub18_95: 1, Top8_FR: 0, Monitor12: 0 };
@@ -65,6 +64,8 @@ function readRig() {
       gruppen: rig.groups,
       log: rig.log,
       zurueck: undoCount(),
+      rueckgaengig: describeUndo(),
+      ende_lauter: [],
       staende: Object.keys(rig.savedStates),
       sperre: rig.isLocked,
       alles_stumm: rig.mutedByAll !== null,
@@ -95,9 +96,8 @@ const GET_ANSWERS = {
 };
 
 const POST_ANSWERS = {
-  '/stand/vergleich': ({ name }) => ({
-    zeilen: rig.savedStates[name] === readState() ? [] : [DIFFERENT_STATE],
-  }),
+  '/stand/vergleich': ({ name }) => ({ zeilen: compareWithNow(rig.savedStates[name]) }),
+  '/stand/laden': loadState,
   '/pruefen': () => ({ ok: true }),
   '/neu': ({ amp = 'CVR' }) => ({ preset: copy(TEMPLATES[amp]) }),
   '/bib/laden': loadFromLibrary,

@@ -3,6 +3,7 @@
 
 import { ampName, app, post, showMessage, SITE } from './app.js';
 import { $, element, rebuildIfChanged, remember, setText } from '../shared/dom.js';
+import { riskList } from './undo.js';
 import { openDialog } from './widgets.js';
 
 const MAX_LIBRARY_BYTES = 2.8e6;
@@ -25,11 +26,18 @@ function renderMuteAll() {
 }
 
 function askMuteAll() {
-  const names = app.state.amps.filter((amp) => amp.online).map(ampName);
+  const { amps } = app.state;
+  // During a job of the setup the program reaches the amplifier, too
+  const isReachable = (amp) => amp.online || amp.leih;
+  const names = amps.filter(isReachable).map(ampName);
+  const missing = amps.filter((amp) => !isReachable(amp)).map(ampName);
+  const result = missing.length
+    ? element('p', 'danger', 'Nicht erreichbar, spielen vielleicht weiter: ' + missing.join(', '))
+    : element('p', 'small', 'Die ganze Anlage ist danach sofort still.');
   openDialog(
     'Alle Ausgänge stumm schalten?',
     element('p', '', 'Betroffen: ' + names.join(', ')),
-    element('p', 'small', 'Die ganze Anlage ist danach sofort still.'),
+    result,
     ['Alles stumm', () => post('/alles/stumm', { an: true }), 'mute active'],
   );
 }
@@ -49,7 +57,7 @@ function quitResultText(result, restored) {
     return `Nicht zurückgestellt: ${result.offen.join(', ')}. Bitte am Gerät prüfen.`;
   }
   return restored
-    ? 'Alle Amps stehen wieder wie beim Programmstart.'
+    ? 'Alle Amps stehen wieder wie beim Programmstart. Stumme Ausgänge sind stumm geblieben.'
     : 'Alle Amps behalten ihren jetzigen Stand.';
 }
 
@@ -70,6 +78,18 @@ async function quit(restore) {
   document.body.replaceChildren(panel);
 }
 
+/** What "Stand vom Programmstart" means for the outputs. */
+function restoreNotes() {
+  const louder = app.state.regie.ende_lauter;
+  const notes = [
+    element('p', 'small', 'Beim Stand vom Programmstart bleiben stumme Ausgänge stumm.'),
+  ];
+  if (louder.length) {
+    notes.push(element('p', 'danger', 'Dabei werden offene Ausgänge lauter:'), riskList(louder));
+  }
+  return notes;
+}
+
 $('#quit').onclick = () => {
   if (SITE.quitNote) {
     showMessage(SITE.quitNote, true);
@@ -78,6 +98,7 @@ $('#quit').onclick = () => {
   openDialog(
     'Programm beenden?',
     element('p', '', 'Die Amps spielen weiter. Beobachtung und Aufzeichnung hören auf.'),
+    ...restoreNotes(),
     ['Alles auf den Stand vom Programmstart', () => quit(true)],
     ['Beenden, Stand behalten', () => quit(false), 'primary'],
   );
@@ -149,6 +170,16 @@ function renderSnapshots() {
   list.hidden = $('#compare-snapshot').hidden = !names.length;
 }
 
+/** Lines of the list on the page. The program only loads what is listed. */
+let shownDifferences = [];
+
+function showDifferences(lines) {
+  shownDifferences = lines;
+  const texts = lines.length ? lines : ['Kein Unterschied zu jetzt'];
+  $('#snapshot-diff').replaceChildren(...texts.map((line) => element('li', '', line)));
+  $('#load-snapshot').hidden = !lines.length;
+}
+
 $('#save-snapshot').onclick = async () => {
   if (await post('/stand/speichern', { name: $('#snapshot-name').value })) {
     $('#snapshot-name').value = '';
@@ -162,14 +193,19 @@ $('#compare-snapshot').onclick = async () => {
   const name = $('#snapshot-list').value;
   const result = await post('/stand/vergleich', { name });
   if (result && name === $('#snapshot-list').value) {
-    const lines = result.zeilen.length ? result.zeilen : ['Kein Unterschied zu jetzt'];
-    $('#snapshot-diff').replaceChildren(...lines.map((line) => element('li', '', line)));
-    $('#load-snapshot').hidden = !result.zeilen.length;
+    showDifferences(result.zeilen);
   }
 };
 
 $('#load-snapshot').onclick = async () => {
-  if (await post('/stand/laden', { name: $('#snapshot-list').value })) {
+  const request = { name: $('#snapshot-list').value, zeilen: shownDifferences };
+  const result = await post('/stand/laden', request);
+  if (result?.zeilen) {
+    showDifferences(result.zeilen);
+    showMessage('Nicht geladen: Inzwischen hat sich etwas geändert. Bitte die neue Liste ansehen');
+    return;
+  }
+  if (result) {
     showMessage('Geladen', true);
   }
   clearComparison();

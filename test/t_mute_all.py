@@ -71,6 +71,7 @@ def test_twice_in_a_row(page):
     wait_until_all_muted()
     page.wait_for_timeout(300)
     page.click("#undo")
+    page.click("#dialog .primary")
     check("undo", wait_until(is_first_open) and value(CVR, "mute/1") == 1)
 
 

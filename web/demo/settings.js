@@ -84,10 +84,11 @@ const lastBands = (channel) => channel.ein.eq.slice(-GROUP_BANDS);
 function writeGroupEq(amp) {
   amp.sim.settings.kanaele.forEach((channel, input) => {
     const group = groupOfInput(amp, input);
+    const bands = lastBands(channel);
     if (!group) {
+      bands.filter((band) => groupBands.has(band)).forEach((band) => (band.db = 0));
       return;
     }
-    const bands = lastBands(channel);
     group[group.seite].forEach(({ hz, db, q }, i) => {
       if (db || groupBands.has(bands[i])) {
         Object.assign(bands[i], { an: true, typ: 'Glocke', hz, db: group.ein ? db : 0, q });

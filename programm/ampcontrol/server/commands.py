@@ -41,9 +41,7 @@ class Commands:
             "/alles/stumm": lambda r: controller.mute_all() if r["an"] else controller.open_again(),
             "/sperre": lambda r: controller.set_keeps_own_values(bool(r["an"])),
             "/nachsenden": lambda r: controller.send_eq_again(),
-            "/undo": lambda r: controller.undo(),
             "/stand/speichern": lambda r: controller.save_state(r["name"]),
-            "/stand/laden": lambda r: controller.load_state(r["name"]),
             "/pruefen": lambda r: library.check_preset(r["preset"]),
         }
 
@@ -52,6 +50,8 @@ class Commands:
         live = self._app.live
         return {
             "/stand/vergleich": lambda r: {"zeilen": controller.compare_state(r["name"])},
+            "/stand/laden": self._load_state,
+            "/undo": self._undo,
             "/anlage/suchen": self._search,
             "/bib/einlesen": library.import_zip,
             "/bib/laden": library.open_stored,
@@ -148,6 +148,17 @@ class Commands:
             return {"amps": found + ([{"fehler": fault}] if fault else [])}
 
         return self._jobs.start(search)
+
+    # ---------- Undo and saved states ----------
+
+    def _undo(self, request):
+        text = self._rig.controller.undo(request.get("nr"), request.get("gefragt") or [])
+        return {"ok": True, "text": text}
+
+    def _load_state(self, request):
+        """If the state is different now from what the page showed, it gets the new list."""
+        new_lines = self._rig.controller.load_state(request["name"], request.get("zeilen"))
+        return {"ok": True} if new_lines is None else {"ok": False, "zeilen": new_lines}
 
     # ---------- Jobs at one amplifier ----------
 

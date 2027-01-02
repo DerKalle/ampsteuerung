@@ -241,6 +241,8 @@ class Rig:
         """Take back everything set here. Returns the names of amplifiers where that failed."""
         for amp in self.amps:
             if amp.is_preparing_standby:  # A standby that is being prepared would drop the values
+                for name in amp.mute_names():  # Cancelling it must not open anything
+                    amp.set_wanted(name, 1)
                 amp.command = POWER_ON_COMMAND
                 while amp.is_preparing_standby:
                     time.sleep(0.05)

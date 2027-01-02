@@ -20,6 +20,8 @@ MAYBE_OPEN_S = 30
 """So long after power-on an output of the IPD can be open in spite of its mute (measured)."""
 
 _MAX_ATTEMPTS = 8
+_MUTE_RETRY_S = 1.0
+"""A wanted mute is never given up. After the first attempts it is repeated this often."""
 _MAX_LATENCIES = 50
 _OUTSIDE_CHANGE_SHOWN_S = 20
 _TOLERANCES = {"eqhz": 0.6, "eqq": 0.051}
@@ -84,6 +86,7 @@ class ObservedAmp:
         self.confirmed = {}  # Wanted values that had arrived
 
         self._attempts = {}
+        self._attempt_times = {}
         self._faults = {}
         self._latencies = []
 
@@ -104,6 +107,7 @@ class ObservedAmp:
         self._was_read = False
 
         # Changes made at the amplifier
+        self._was_interrupted = False
         self.outside_change = None  # (German text, time)
         self.is_live_in_setup = False
         self._muted_before_preset = set()
@@ -217,20 +221,52 @@ class ObservedAmp:
             not self.wants_values_in_standby or name.startswith("mute")
         )
 
+    def _is_due(self, name):
+        """Whether to try (again) now."""
+        if self._attempts.get(name, 0) < _MAX_ATTEMPTS:
+            return True
+        elapsed = time.perf_counter() - self._attempt_times.get(name, 0)
+        return self._is_wanted_mute(name) and elapsed >= _MUTE_RETRY_S
+
+    def _is_wanted_mute(self, name):
+        return is_mute(name) and self.wanted.get(name) == 1
+
+    def _waits_for_band(self, name):
+        """An EQ band must never work with a level that is meant for later or was there before. So
+        it is switched off before its other values change, and switched on after them."""
+        if not name.startswith("eq"):
+            return False
+        band = name.split("/", 1)[1]
+        # The CVR stores type and switch in one value, negative means off
+        kind, lowest_on = ("eqein", 1) if "eqein" in self.RANGES else ("eqtyp", 0)
+        switch = f"{kind}/{band}"
+        if switch not in self.wanted or self._is_reached(switch):
+            return False
+        is_switching_on = self.wanted[switch] >= lowest_on
+        if name != switch:
+            return not is_switching_on
+        others = (f"{other}/{band}" for other in self.RANGES if other.startswith("eq"))
+        return is_switching_on and any(
+            other != switch and other in self.wanted and not self._is_reached(other)
+            for other in others
+        )
+
     def pending_names(self):
-        """Wanted values that have not arrived yet."""
+        """Wanted values that have not arrived yet and can be sent now, mutes first."""
         with self.lock:
             for name, value in self.wanted.items():
                 if self._is_reached(name):
                     # Also if it was so before: a later difference was made by somebody else
                     self.confirmed[name] = value
-            return [
+            names = [
                 name
                 for name in self.wanted
                 if not self._is_reached(name)
-                and self._attempts.get(name, 0) < _MAX_ATTEMPTS
+                and self._is_due(name)
                 and not self._is_held_back(name)
+                and not self._waits_for_band(name)
             ]
+            return sorted(names, key=lambda name: not self._is_wanted_mute(name))
 
     def store_result(self, name, has_arrived, latency_ms):
         with self.lock:
@@ -241,17 +277,55 @@ class ObservedAmp:
                 self._latencies = [*self._latencies, latency_ms][-_MAX_LATENCIES:]
             else:
                 self._attempts[name] = self._attempts.get(name, 0) + 1
+                self._attempt_times[name] = time.perf_counter()
                 self._faults[name] = f"nicht bestaetigt ({self._attempts[name]}. Versuch)"
 
+    def _is_open(self, name):
+        return self.wanted_or_current(name) == 0 and self.current.get(name) != 1
+
+    def values_to_take_back(self):
+        """{name: value from before the program changed it}, but what is muted now stays muted."""
+        with self.lock:
+            return {
+                name: 1 if is_mute(name) and not self._is_open(name) else value
+                for name, value in self.initial.items()
+            }
+
     def reset(self):
-        """Want everything as it was before the program changed it."""
+        """Want everything as it was before the program changed it. Never opens an output."""
         with self.lock:
             self.mutes_before_standby = {}
             self.needs_group_eq = False
-            for name, value in self.initial.items():
+            for name, value in self.values_to_take_back().items():
                 self.send_again(name, value)
 
     # ---------- Changes made at the amplifier ----------
+
+    def note_interruption(self):
+        """Nobody knows what happens at the amplifier until its settings are read again."""
+        self._was_interrupted = True
+
+    def insist_on_quiet_values(self):
+        """Call after reading all settings. After a power cut an amplifier can start with an older
+        state. So after an interruption a difference only counts as a change by hand if it makes
+        the amplifier quieter."""
+        if not self._was_interrupted:
+            return
+        self._was_interrupted = False
+        with self.lock:
+            names = [name for name in self.wanted if self._is_louder_than_wanted(name)]
+            for name in names:
+                self.send_again(name, self.wanted[name])
+        if names and self.controller:
+            self.controller.report_insisting(self, names)
+
+    def _is_louder_than_wanted(self, name):
+        current = self.current.get(name)
+        if current is None or self._is_reached(name) or self._is_held_back(name):
+            return False
+        if value_kind(name) == "gain":
+            return current > self.wanted[name]
+        return self._is_wanted_mute(name)
 
     def was_changed_outside(self, name):
         """Our value had arrived and is different now."""
@@ -332,6 +406,14 @@ class ObservedAmp:
             if name.startswith("eq") and name.split("/", 1)[1] in used_places
         )
 
+    def _unconfirmed_mutes(self):
+        """Names of the mutes that are wanted but have not arrived yet."""
+        return [
+            name
+            for name in self.wanted
+            if self._is_wanted_mute(name) and self.confirmed.get(name) != 1
+        ]
+
     def forget_values(self):
         """Another preset was loaded: nothing known before is valid any more."""
         with self.lock:
@@ -341,12 +423,13 @@ class ObservedAmp:
                 for name in names
                 if name.startswith("mute") and self.wanted_or_current(name) == 1
             }
-            # A mute that has not arrived yet was meant for whatever is playing now
-            pending_mutes = [
-                name
-                for name, value in self.wanted.items()
-                if is_mute(name) and value and self.confirmed.get(name) != value
-            ]
+            # A mute that has not arrived yet was meant for whatever is playing now. And after an
+            # interruption nobody was there who could have opened the output on purpose
+            kept_mutes = (
+                [name for name in self.wanted if self._is_wanted_mute(name)]
+                if self._was_interrupted
+                else self._unconfirmed_mutes()
+            )
             had_group_eq = any(name.startswith("eq") for name in self.wanted)
             self.needs_group_eq = self.needs_group_eq or had_group_eq
             for values in (self.wanted, self.initial, self._faults, self._attempts, self.confirmed):
@@ -354,7 +437,7 @@ class ObservedAmp:
             self.current = {}
             self.mutes_before_standby = {}
             self.is_eq_changed_outside = False
-            for name in pending_mutes:
+            for name in kept_mutes:
                 self.send_again(name, 1)
         if self.controller:
             self.controller.preset_changed(self)
@@ -369,7 +452,11 @@ class ObservedAmp:
         if self.is_preparing_standby:
             raise RuntimeError("Die Endstufe geht gerade in den Standby, bitte kurz warten")
         self.released.clear()
-        self.mute_watch.start()
+        with self.lock:
+            # Before standby the observer mutes by itself. That is no wish of the user
+            self.mute_watch.start(
+                name for name in self._unconfirmed_mutes() if self.mutes_before_standby.get(name, 1)
+            )
         self.is_borrowed = True
         borrowed = BorrowedAmp(self.mute_watch)
         try:
@@ -377,7 +464,9 @@ class ObservedAmp:
                 raise RuntimeError("Die Endstufe ist noch beschäftigt, bitte noch einmal versuchen")
             yield borrowed
         finally:
-            if effect != CHANGES_NOTHING:
+            if effect == CHANGES_NOTHING:
+                self.note_interruption()
+            else:
                 self._forget_mutes()
             if effect == CHANGES_PRESET:
                 self.mutes_before_job = None

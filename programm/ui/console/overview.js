@@ -14,6 +14,7 @@ import {
 } from '../shared/dom.js';
 import { decibels, oneDecimal } from '../shared/format.js';
 import { askPower } from './power.js';
+import { undo as takeBack, updateUndoButton } from './undo.js';
 import { meter, openDialog, slider, updateMuteButton } from './widgets.js';
 
 let ampCards = {};
@@ -304,7 +305,7 @@ function renderGroups() {
 function openGroupSheet(name) {
   const dialog = $('#group-sheet');
   const card = createGroupCard(name);
-  const undo = button('↶ Rückgängig', () => post('/undo'));
+  const undo = button('↶ Rückgängig', takeBack);
   const lockNotice = row(
     button('Bedienen', () => setUnlocked(true), 'primary'),
     element('span', 'small', 'Gesperrt gegen versehentliches Verstellen'),
@@ -344,7 +345,7 @@ export function renderGroupSheet() {
   }
   updateGroupCard(groupSheet.card, group);
   groupSheet.lockNotice.hidden = app.unlocked;
-  groupSheet.undo.disabled = !app.unlocked || !app.state.regie.zurueck;
+  updateUndoButton(groupSheet.undo);
 }
 
 // ---------- Page ----------

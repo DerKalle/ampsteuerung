@@ -20,9 +20,10 @@ class MuteWatch:
         self._is_active = False
         self._muted = set()
 
-    def start(self):
+    def start(self, muted=()):
+        """muted: names of the outputs that somebody muted just before."""
         self._is_active = True
-        self._muted = set()
+        self._muted = set(muted)
 
     def stop(self):
         self._is_active = False

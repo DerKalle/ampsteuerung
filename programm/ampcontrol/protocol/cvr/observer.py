@@ -179,6 +179,7 @@ class ObservedCvr(ObservedAmp):
         with self.lock:
             self.current = self._read_values(data)
         self.is_standby = bool(data[cvr.STANDBY_OFFSET])
+        self.insist_on_quiet_values()
         routing = [_read_routing(data, channel) for channel in range(cvr.CHANNELS)]
         self._update_bypassed_inputs(data, routing)
         self._update_setting_readings(data)
@@ -207,6 +208,7 @@ class ObservedCvr(ObservedAmp):
         if not answer or len(answer.content) < MIN_READINGS_SIZE:
             self.fault = "keine Antwort"
             if time.perf_counter() - self.last_seen > _MISSING_PAUSE_S:
+                self.note_interruption()
                 self.known_name = self.name
                 self.name = UNKNOWN
                 self.next_round_time = time.perf_counter() + _MISSING_PAUSE_S

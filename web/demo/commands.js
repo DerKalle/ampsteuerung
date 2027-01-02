@@ -1,10 +1,12 @@
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Commands of the overview and of the groups.
 
+import { describeMute, describeValue, signedDecibels } from './changes.js';
 import { ONLY_WITH_REAL_AMP } from './jobs.js';
 import { endLive } from './live.js';
 import { setPower } from './power.js';
 import {
+  compareWithNow,
   copy,
   createGroup,
   findAmp,
@@ -33,14 +35,25 @@ function changeGroupLevel(group, change) {
     const offset = groupOffset({ ...group, ...change }, isSub) - groupOffset(group, isSub);
     return { amp, key, level: amp.ist[key] + offset };
   });
-  const tooLoud = changes.find(({ level }) => level > 0);
-  if (tooLoud) {
-    throw Error(`Mehr geht nicht: ${tooLoud.amp.name} steht dann über 0 dB`);
-  }
   for (const { amp, key, level } of changes) {
-    amp.ist[key] = level;
+    amp.ist[key] = Math.min(0, level);
   }
   Object.assign(group, change);
+}
+
+/** As loud as possible if an amplifier cannot get so loud, so that the balance stays. */
+function changeGroupGain(group, gain, name) {
+  const channels = reachableChannels(group);
+  const loudest = Math.max(...channels.map(({ amp, index }) => amp.ist['gain/' + index]));
+  const highest = Math.max(group.gain, Math.floor((group.gain - loudest) * 10 + 0.5) / 10);
+  const isLimited = gain > group.gain && gain > highest;
+  changeGroupLevel(group, { gain: isLimited ? highest : gain });
+  if (isLimited) {
+    const isLoudest = ({ amp, index }) => amp.ist['gain/' + index] > -0.1;
+    const names = [...new Set(channels.filter(isLoudest).map(({ amp }) => amp.name))];
+    const limited = `${names.join(', ')} ${names.length > 1 ? 'sind' : 'ist'} am Anschlag`;
+    throw Error(`Mehr geht nicht, ${name} steht auf ${signedDecibels(highest)}: ${limited}`);
+  }
 }
 
 /** Who switches a channel after "all muted" decides about it, so "open again" skips it. */
@@ -107,22 +120,33 @@ function enableInputEq(group, name) {
   log(name + ': Eingangs-EQ eingeschaltet');
 }
 
+/** If all channels come from one group, its level and EQ go on, so nothing changes. */
+function findCommonGroup(channels) {
+  const sources = channels.map((key) =>
+    Object.values(rig.groups).find((group) => group.kanaele.includes(key)),
+  );
+  return sources.every((group) => group === sources[0]) ? sources[0] : undefined;
+}
+
+/** Every channel keeps its level. */
 function replaceGroups(channelsByName) {
   const groups = {};
   for (const [name, channels] of Object.entries(channelsByName)) {
-    groups[name] = { ...copy(rig.groups[name] || createGroup()), kanaele: channels };
+    const source = rig.groups[name] || findCommonGroup(channels) || createGroup();
+    groups[name] = { ...copy(source), kanaele: channels };
   }
   rig.groups = groups;
 }
 
 // ---------- Amplifiers ----------
 
+const channelName = (amp, key) => `${amp.name} Kanal ${Number(key.split('/')[1]) + 1}`;
+
 function setValue({ amp: id, p: key, wert: value }) {
   const amp = findAmp(id);
+  log(`${channelName(amp, key)}: ${describeValue(key, amp.ist[key], value)}`);
   amp.ist[key] = value;
   forgetOpened(id, key);
-  const [kind, index] = key.split('/');
-  log(`${amp.name} ${kind === 'mute' ? 'Mute' : 'Pegel'} ${Number(index) + 1} = ${value}`);
 }
 
 function removeAmp(id) {
@@ -157,9 +181,11 @@ function openAgain() {
 
 // ---------- Dispatch ----------
 
-const groupCommand = (undoKey, action) => (request) => {
+/** describe: what the undo button says, after the name of the group. */
+const groupCommand = (undoKey, describe, action) => (request) => {
   const name = request.gruppe;
-  recordUndoStep(undoKey && `${undoKey} ${name} ${request.band}`);
+  const key = undoKey && `${undoKey} ${name} ${request.band}`;
+  recordUndoStep(`Gruppe ${name} ${describe(request)}`, key);
   action(rig.groups[name], request, name);
 };
 
@@ -167,24 +193,38 @@ const nothing = () => {};
 
 const COMMANDS = {
   '/setzen': (request) => {
-    recordUndoStep(request.amp + request.p);
+    const { amp, p: key, wert: value } = request;
+    const action = key.startsWith('mute') ? describeMute(value) : 'Pegel';
+    recordUndoStep(`${channelName(findAmp(amp), key)} ${action}`, amp + key);
     setValue(request);
   },
-  '/gruppe/gain': groupCommand('gain', (group, { wert }) =>
-    changeGroupLevel(group, { gain: wert }),
+  '/gruppe/gain': groupCommand(
+    'gain',
+    () => 'Pegel',
+    (group, { wert }, name) => changeGroupGain(group, wert, name),
   ),
-  '/gruppe/balance': groupCommand('balance', (group, { wert }) =>
-    changeGroupLevel(group, { balance: wert }),
+  '/gruppe/balance': groupCommand(
+    'balance',
+    () => 'Top/Sub',
+    (group, { wert }) => changeGroupLevel(group, { balance: wert }),
   ),
-  '/gruppe/mute': groupCommand('', (group, { an }, name) => muteGroup(group, name, an)),
-  '/gruppe/eq': groupCommand('eq', changeGroupEq),
-  '/gruppe/eingang': groupCommand('', (group, _, name) => enableInputEq(group, name)),
+  '/gruppe/mute': groupCommand(
+    '',
+    ({ an }) => describeMute(an),
+    (group, { an }, name) => muteGroup(group, name, an),
+  ),
+  '/gruppe/eq': groupCommand('eq', () => 'EQ', changeGroupEq),
+  '/gruppe/eingang': groupCommand(
+    '',
+    () => 'Eingangs-EQ ein',
+    (group, _, name) => enableInputEq(group, name),
+  ),
   '/gruppen': ({ gruppen }) => {
-    recordUndoStep();
+    recordUndoStep('Kanäle auf Gruppen verteilt');
     replaceGroups(gruppen);
   },
   '/alles/stumm': ({ an: isMuted }) => {
-    recordUndoStep();
+    recordUndoStep(isMuted ? 'Alles stumm' : 'Wieder an nach „Alles stumm“');
     if (isMuted) {
       muteEverything();
     } else {
@@ -202,16 +242,23 @@ const COMMANDS = {
     }
     rig.savedStates[name] = readState();
   },
-  '/stand/laden': ({ name }) => {
-    recordUndoStep();
-    restoreState(rig.savedStates[name]);
-  },
   '/anlage/weg': ({ amp }) => removeAmp(amp),
   '/anlage/suchen': nothing,
   '/nachsenden': nothing,
   '/abmelden': nothing,
   '/live/ende': endLive,
 };
+
+/** Loads only what the page has shown. Otherwise it gets the new list. */
+export function loadState({ name, zeilen: shownLines }) {
+  const lines = compareWithNow(rig.savedStates[name]);
+  if (JSON.stringify(lines) !== JSON.stringify(shownLines)) {
+    return { ok: false, zeilen: lines };
+  }
+  recordUndoStep(`Stand ${name} geladen`);
+  restoreState(rig.savedStates[name]);
+  return { ok: true };
+}
 
 export function runCommand(path, request) {
   if (!COMMANDS[path]) {
