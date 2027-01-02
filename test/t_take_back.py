@@ -69,6 +69,7 @@ def test_saved_state(page):
     page.goto(URL + "/#programm")
     page.fill("#snapshot-name", "Eins")
     page.click("#save-snapshot")
+    wait_until(lambda: not page.input_value("#snapshot-name"))  # Emptied when it is saved
     set_value("gain/0", -50)
     page.wait_for_timeout(RENDER_MS)
     page.click("#compare-snapshot")
