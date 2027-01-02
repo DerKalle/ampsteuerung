@@ -7,6 +7,7 @@ import json
 import signal
 import sys
 import threading
+import time
 import urllib.request
 import webbrowser
 
@@ -46,6 +47,7 @@ class App:
         """Answer to /stand, which the page asks for several times per second."""
         job = self.jobs.state
         return {
+            "zeit": round(time.time() * 1000),  # Comes back with every command, see web.py
             "version": self.version,
             **self.rig.describe(),
             "auftrag": {key: job.get(key) for key in ("fertig", "text", "anteil")},

@@ -278,7 +278,7 @@ class ObservedAmp:
             else:
                 self._attempts[name] = self._attempts.get(name, 0) + 1
                 self._attempt_times[name] = time.perf_counter()
-                self._faults[name] = f"nicht bestaetigt ({self._attempts[name]}. Versuch)"
+                self._faults[name] = f"nicht bestätigt ({self._attempts[name]}. Versuch)"
 
     def _is_open(self, name):
         return self.wanted_or_current(name) == 0 and self.current.get(name) != 1

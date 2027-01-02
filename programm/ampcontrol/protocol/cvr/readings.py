@@ -9,14 +9,17 @@ MIN_READINGS_SIZE = 92
 _STATES = {
     0: "normal",
     1: "Standby",
-    2: "Fehler",
-    3: "offen",
-    4: "Ueberlast",
+    2: "Schutz oder Fehler",
+    # "Open circuit" in a description of the protocol, so perhaps "no load connected". Not tested
+    # at an amplifier yet: no alarm, and never called "offen", which means "not muted" here.
+    3: "Zustand 3",
+    4: "Überlast",
     5: "Clip",
     6: "DC-Schutz",
     7: "Netzteilfehler",
     8: "-",
 }
+_FAULT_STATES = (2, 4, 6, 7)
 
 
 def decode_name(data):
@@ -46,6 +49,7 @@ def decode_readings(content):
         "ausgang_v": floats(20, 4),
         "ausgang_a": floats(36, 4, 4),
         "zustand": [_STATES.get(state, state) for state in content[52:56]],
+        "stoerung": [_STATES[s] if s in _FAULT_STATES else "" for s in content[52:56]],
         "eingang_v": floats(56, 4, 4),
         "begrenzung_db": floats(72, 4),
         "eingang_clip": ["Clip" if is_ok == 0 else "ok" for is_ok in content[88:92]],

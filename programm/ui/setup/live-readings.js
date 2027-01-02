@@ -8,6 +8,8 @@ import { formatNumber } from './numbers.js';
 import { build, CHANNEL_COLORS, showMessage } from './ui.js';
 
 const ERROR_COLOR = '#ff8a87';
+/** Perhaps "no load connected", see cvr/readings.py. Shown, but not as a fault. */
+const UNKNOWN_STATE = 'Zustand 3';
 const LIMITER_COLOR = 'var(--ge)';
 /** Older readings are marked. */
 const MAX_AGE_S = 2;
@@ -83,7 +85,7 @@ function showOutput([text, meter, status], index, channel, readings) {
   let color = '';
   if (!isNormal) {
     parts.push(state);
-    color = ERROR_COLOR;
+    color = state === UNKNOWN_STATE ? '' : ERROR_COLOR;
   }
   if (isLimiting) {
     parts.unshift(`Limiter ${formatNumber(reduction, 1)} dB`);

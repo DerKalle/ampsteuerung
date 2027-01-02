@@ -61,7 +61,7 @@ function explanation(amp, on) {
 
 export function askPower(ampId) {
   const amp = findAmp(ampId);
-  if (amp.vorb !== null) {
+  if (amp.isPreparingStandby) {
     post('/power', { amp: ampId, an: true }); // Standby is counting down: cancel it
     return;
   }

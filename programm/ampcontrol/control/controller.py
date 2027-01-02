@@ -30,7 +30,7 @@ from .groups import (
 from .history import History, Step
 from .journal import Journal
 from .mute_memory import MuteMemory
-from .regrouping import check_selection, regroup
+from .regrouping import check_selection, regroup, rename
 from .saved_states import SavedStates
 from .wording import (
     decimal,
@@ -624,6 +624,15 @@ class Controller:
             sizes = (f"{name} ({len(group['kanaele'])})" for name, group in groups.items())
             self.log("Gruppen: " + ", ".join(sizes))
         _raise_faults(faults)
+
+    def rename_group(self, old_name, new_name):
+        with self.lock:
+            new_name = new_name.strip()
+            groups = rename(self.groups, old_name, new_name)
+            self._record({}, f"Gruppe {old_name} umbenannt")
+            self.groups = groups
+            self._save_groups()
+            self.log(f"Gruppe umbenannt: {old_name} → {new_name}")
 
     # ---------- Saved states ----------
 

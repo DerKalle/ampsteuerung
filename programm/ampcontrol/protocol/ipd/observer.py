@@ -310,14 +310,6 @@ class ObservedIpd(ObservedAmp):
                 self._early_mutes.add(name)
                 self._exchange(write_packet(self._addresses[name], MUTED))
 
-    def _is_band_incomplete(self, name):
-        """A band of the EQ is switched on last. With an old level it could boost."""
-        kind, *place = name.split("/")
-        if kind != "eqein" or not self.wanted[name]:
-            return False
-        others = ["/".join([other, *place]) for other in _BAND_MEMBERS if other != kind]
-        return any(other in self.wanted and not self._is_reached(other) for other in others)
-
     def _write(self, name):
         address = self._addresses[name]
         start = time.perf_counter()
@@ -539,7 +531,7 @@ class ObservedIpd(ObservedAmp):
         seconds = self.seconds_since_power_on()
         if seconds is not None and seconds >= POWER_ON_PHASE_S and not self._has_restored_mutes:
             self._restore_mutes()
-        pending = [name for name in self.pending_names() if not self._is_band_incomplete(name)]
+        pending = self.pending_names()
         if pending:
             self._handle_pending(pending[0])
             return

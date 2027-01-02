@@ -7,6 +7,7 @@ packet is checked: only what is needed may ever be sent to an amplifier.
 
 import contextlib
 import copy
+import io
 import json
 import os
 import struct
@@ -25,6 +26,7 @@ from ampcontrol.control.saved_states import SavedStates
 from ampcontrol.errors import UserError
 from ampcontrol.formats import cvr
 from ampcontrol.formats.files import open_file
+from ampcontrol.protocol import recorder
 from ampcontrol.protocol.backups import AutomaticBackups, back_up_amp, restore_amp
 from ampcontrol.protocol.cvr.connection import CvrConnection
 from ampcontrol.protocol.cvr.device import CvrDevice
@@ -817,6 +819,32 @@ def test_muted_after_failed_save():
             device.close()
 
 
+def test_cvr_faults():
+    """Faults of single channels get into the readings, the log and the recording."""
+    simulator = CvrSimulator(cvr_settings(), loss=0)
+    simulator.states = [0, 0, 0, 3]  # 3 is uncertain and no alarm
+    in_scene = scene("faults of a CVR", {CVR_IP: simulator})
+    with in_scene as network, tempfile.TemporaryDirectory() as folder:
+        controller = Controller(folder)
+        amp = ObservedCvr(CVR_IP)
+        controller.add_amp(amp)
+        run_cvrs(network, [amp], 2)
+        watchers, file = {}, io.StringIO()
+        for states in ([0, 0, 0, 3], [0, 6, 4, 3], [0, 0, 4, 3]):
+            simulator.states = states
+            run_cvrs(network, [amp], 1)
+            recorder._record_amp(amp, controller, watchers, file)
+        check("state 3 is no fault", amp.readings["stoerung"][3] == "", amp.readings["stoerung"])
+        check("and is not called open", amp.readings["zustand"][3] == "Zustand 3")
+        texts = [text for _, text in controller.journal.recent()][-3:]
+        expected = ["Kanal 2: DC-Schutz", "Kanal 3: Überlast", "Kanal 2: DC-Schutz vorbei"]
+        has_all = all(text.endswith(end) for text, end in zip(texts, expected))
+        check("faults in the log", has_all and len(texts) == 3, texts)
+        columns = [line.split(";")[-1] for line in file.getvalue().splitlines()]
+        recorded = ["", "Kanal 2 DC-Schutz, Kanal 3 Überlast", "Kanal 3 Überlast"]
+        check("faults in the recording", columns == recorded, columns)
+
+
 def main():
     with tempfile.TemporaryDirectory() as folder:
         AutomaticBackups.folder = folder
@@ -828,6 +856,7 @@ def main():
             test_locked_ipd,
             test_missing_amps,
             test_cvr_values,
+            test_cvr_faults,
             test_other_preset,
             test_group_level_at_the_limits,
             test_missing_cvr_keeps_its_name,

@@ -23,6 +23,15 @@ def _format(values):
     return " ".join(texts).replace(".", ",")
 
 
+def _describe_faults(state):
+    """Connection faults, and what the amplifier itself reports."""
+    readings = state["mess"]
+    faults = [state["fehler"], "Schutzschaltung" if readings.get("schutz") else ""]
+    for channel, fault in enumerate(readings.get("stoerung") or []):
+        faults.append(f"Kanal {channel + 1} {fault}" if fault else "")
+    return ", ".join(filter(None, faults)).replace(";", ",")
+
+
 def _create_row(amp, second, state):
     is_cvr = amp.amp_type == "CVR"  # The IPD reports decibels, they have no mean
     columns = [
@@ -39,7 +48,7 @@ def _create_row(amp, second, state):
         _format(second.highest("dauer")),
         _join(state["mess"].get("temp")),
         "1" if state["standby"] else "0",
-        (state["fehler"] or "").replace(";", ","),
+        _describe_faults(state),
     ]
     return ";".join(columns) + "\n"
 
@@ -52,10 +61,19 @@ class _Watcher:
         self._controller = controller
         self._was_missing = is_missing
         self._was_protecting = False
+        self._channel_faults = {}
         self._limiting_seconds = {}
 
     def _log(self, text):
         self._controller.log(f"{self._amp.display_name()}{text}")
+
+    def _watch_channel_faults(self, faults):
+        """Only the CVR reports them."""
+        for channel, fault in enumerate(faults):
+            previous = self._channel_faults.get(channel, "")
+            if fault != previous:
+                self._log(f" Kanal {channel + 1}: {fault or previous + ' vorbei'}")
+            self._channel_faults[channel] = fault
 
     def update(self, readings, is_missing):
         if is_missing != self._was_missing:
@@ -65,6 +83,7 @@ class _Watcher:
             self._log(": Schutzschaltung " + ("AKTIV" if is_protecting else "wieder aus"))
         self._was_missing = is_missing
         self._was_protecting = is_protecting
+        self._watch_channel_faults(readings.get("stoerung") or [])
         for channel, reduction in enumerate(readings.get("red") or []):
             is_limiting = abs(reduction) >= _LIMITER_DB and not is_missing
             seconds = self._limiting_seconds.get(channel, 0) + 1 if is_limiting else 0

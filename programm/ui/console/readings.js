@@ -5,6 +5,7 @@ import { app, channelKey, groups, isCvr, loadOf } from './app.js';
 import { oneDecimal, toDecibels, watts } from '../shared/format.js';
 
 const FRESH_READING_MS = 1500;
+const FAULT_VISIBLE_MS = 3000;
 const DBU_REFERENCE_VOLTS = 0.775;
 const NO_SIGNAL_DB = -99;
 /** Anything above this is a sensor that is not fitted. */
@@ -20,6 +21,8 @@ const METER_FALL_DB_PER_SECOND = 60;
 
 const holdHistory = {};
 const fallingLevels = {};
+/** Last fault of every channel: { text, time } */
+const lastFaults = {};
 
 /** Highest value of the last `duration` ms, so numbers stay readable. Meters run in real time. */
 export function holdMaximum(key, value, duration) {
@@ -42,6 +45,16 @@ function fallingMaximum(key, value) {
   const level = Math.max(value, last.value - METER_FALL_DB_PER_SECOND * seconds);
   fallingLevels[key] = { value: level, time: now };
   return level;
+}
+
+/** A short fault stays a moment, so that it can be read. */
+function faultOf(key, reported) {
+  const now = performance.now();
+  if (reported) {
+    lastFaults[key] = { text: reported, time: now };
+  }
+  const last = lastFaults[key];
+  return last && now - last.time < FAULT_VISIBLE_MS ? last.text : '';
 }
 
 const inputPosition = (level) => (level - INPUT_FLOOR_DB) / INPUT_METER_RANGE_DB;
@@ -163,6 +176,9 @@ function statusOf(amp, channel) {
   if (!amp.online) {
     return '';
   }
+  if (channel.fault) {
+    return channel.fault;
+  }
   if (amp.standby) {
     return 'Standby';
   }
@@ -172,7 +188,7 @@ function statusOf(amp, channel) {
   if (channel.limiting) {
     return 'Limiter −' + oneDecimal(channel.reduction) + ' dB';
   }
-  return channel.overRms ? 'Dauerleistung über dem RMS-Limiter' : channel.signalText;
+  return channel.overRms ? 'über RMS-Limiter' : channel.signalText;
 }
 
 function readChannel(amp, index) {
@@ -186,6 +202,7 @@ function readChannel(amp, index) {
     muted,
     inactive,
     pending: Boolean(amp.warten['mute/' + index]),
+    fault: amp.online ? faultOf(key, (amp.mess.stoerung || [])[index]) : '',
     isSub: (amp.sub || [])[index],
     inputs: [],
     inputLevel: 0,
@@ -208,7 +225,9 @@ function readChannel(amp, index) {
   }
   channel.statusText = statusOf(amp, channel);
   channel.statusClass = '';
-  if (channel.limiting) {
+  if (channel.fault) {
+    channel.statusClass = 'danger';
+  } else if (channel.limiting) {
     channel.statusClass = 'limiter-text';
   } else if (channel.overRms) {
     channel.statusClass = 'caution';
@@ -240,14 +259,24 @@ function offlineText(amp) {
   return amp.alter_ms === null ? 'noch keine Verbindung' : 'keine Daten';
 }
 
+/** The CVR reports them per channel, for example "Kanal 1, 2: Überlast". */
+function channelFaultTexts(amp) {
+  const faults = [...new Set(amp.channels.map((channel) => channel.fault))].filter(Boolean);
+  return faults.map((fault) => {
+    const affected = amp.channels.filter((channel) => channel.fault === fault);
+    return `Kanal ${affected.map((channel) => channel.index + 1).join(', ')}: ${fault}`;
+  });
+}
+
 /** Problems that need the technician now. */
 function collectAlerts(amp) {
   if (!amp.online) {
-    return amp.leih ? [] : [offlineText(amp)];
+    return amp.leih || amp.isPreparingStandby ? [] : [offlineText(amp)];
   }
   const reopened = amp.wieder_offen || [];
   return [
     amp.mess.schutz && 'Schutzschaltung aktiv',
+    ...channelFaultTexts(amp),
     reopened.length > 0 &&
       `Preset gewechselt: Ausgang ${reopened.join(', ')} war stumm und ist jetzt offen`,
     clippingText(amp),
@@ -282,12 +311,13 @@ function collectNotices(amp) {
   if (amp.leih) {
     return ['Setup arbeitet gerade mit dieser Endstufe'];
   }
+  const standbyText = amp.vorb ? `Standby in ${amp.vorb} s` : 'Geht in den Standby';
   if (!amp.online) {
-    return [];
+    return amp.isPreparingStandby ? [standbyText] : [];
   }
   return [
     amp.fehler,
-    amp.vorb !== null && 'Standby in ' + amp.vorb + ' s',
+    amp.isPreparingStandby && standbyText,
     amp.eq_neu && 'Anderes Preset, der Gruppen-EQ fehlt hier',
     amp.eq_fremd && 'Eingangs-EQ weicht vom Gruppen-EQ ab',
     amp.eq_aus && usesGroupEq(amp) && amp.eq_aus,
@@ -309,6 +339,8 @@ export function evaluateAmp(amp) {
   const fresh = amp.alter_ms !== null && amp.alter_ms < FRESH_READING_MS;
   const temperatures = (amp.mess.temp || []).filter((t) => t < MAX_PLAUSIBLE_TEMPERATURE);
   amp.online = fresh && !amp.leih;
+  // The program leaves the IPD alone for 12 s before standby. No readings then is no fault
+  amp.isPreparingStandby = amp.vorb !== null;
   amp.hottest = Math.max(0, ...temperatures);
   amp.presetName = cleanPresetName(amp.preset);
   amp.channels = Array.from({ length: amp.kanaele }, (_, index) => readChannel(amp, index));

@@ -24,6 +24,8 @@ import {
 
 // ---------- Groups ----------
 
+const VALID_GROUP_NAME = /^[^<>&"]{1,24}$/;
+
 /** Balance only lowers one side: positive the tops, negative the subs. */
 const groupOffset = ({ gain, balance }, isSub) =>
   gain + (isSub ? Math.min(0, balance) : -Math.max(0, balance));
@@ -138,6 +140,19 @@ function replaceGroups(channelsByName) {
   rig.groups = groups;
 }
 
+function renameGroup(oldName, newName) {
+  if (!VALID_GROUP_NAME.test(newName)) {
+    throw Error('Gruppenname ungültig');
+  }
+  if (newName in rig.groups) {
+    throw Error('Diese Gruppe gibt es schon');
+  }
+  recordUndoStep(`Gruppe ${oldName} umbenannt`);
+  const rename = ([name, group]) => [name === oldName ? newName : name, group];
+  rig.groups = Object.fromEntries(Object.entries(rig.groups).map(rename));
+  log(`Gruppe umbenannt: ${oldName} → ${newName}`);
+}
+
 // ---------- Amplifiers ----------
 
 const channelName = (amp, key) => `${amp.name} Kanal ${Number(key.split('/')[1]) + 1}`;
@@ -219,6 +234,7 @@ const COMMANDS = {
     () => 'Eingangs-EQ ein',
     (group, _, name) => enableInputEq(group, name),
   ),
+  '/gruppe/name': ({ gruppe, neu }) => renameGroup(gruppe, neu),
   '/gruppen': ({ gruppen }) => {
     recordUndoStep('Kanäle auf Gruppen verteilt');
     replaceGroups(gruppen);

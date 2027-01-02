@@ -45,6 +45,11 @@ export function openDialog(title, ...content) {
   const actions = content.filter(Array.isArray);
   const body = content.filter((item) => !Array.isArray(item));
   const footer = element('div', 'row');
+  const confirmWithEnter = (event) => {
+    if (event.key === 'Enter' && event.target.matches('input')) {
+      footer.lastChild.click();
+    }
+  };
   footer.style.justifyContent = 'flex-end';
   footer.append(button('Abbrechen', () => dialog.close()));
   for (const [label, action, className] of actions) {
@@ -55,6 +60,7 @@ export function openDialog(title, ...content) {
     };
     footer.append(button(label, run, className));
   }
+  dialog.onkeydown = confirmWithEnter;
   dialog.replaceChildren(element('h2', '', title), ...body, footer);
   if (!dialog.open) {
     dialog.showModal();
@@ -67,6 +73,17 @@ const GRAB_RADIUS_MOUSE = 14;
 const SCROLL_THRESHOLD = 10;
 const DRAG_THRESHOLD = 12;
 const TOUCH_SPEED = 0.5;
+/** 0: no effect */
+const KEY_DIRECTIONS = {
+  ArrowUp: 1,
+  ArrowRight: 1,
+  PageUp: 1,
+  ArrowDown: -1,
+  ArrowLeft: -1,
+  PageDown: -1,
+  Home: 0,
+  End: 0,
+};
 
 function startDrag(event, input) {
   const box = input.getBoundingClientRect();
@@ -157,6 +174,7 @@ export function slider({ key, label, min, max, step }, send) {
     sendThrottled(Number(input.value));
   };
   input.oninput = () => change(input.value);
+  input.onkeydown = (event) => handleKey(event, input, change, step);
   const track = handleOnly(input, change);
   const minus = button('−', () => change(Number(input.value) - step));
   const plus = button('+', () => change(Number(input.value) + step));
@@ -178,6 +196,21 @@ export function slider({ key, label, min, max, step }, send) {
     track.classList.toggle('disabled', disabled);
   };
   return root;
+}
+
+/**
+ * One key press is one step. Without this, "End" would jump to the loudest level at once. Both
+ * directions, because a lower balance or EQ value can also make something louder.
+ */
+function handleKey(event, input, change, step) {
+  const direction = KEY_DIRECTIONS[event.key];
+  if (direction === undefined || event.altKey || event.ctrlKey || event.metaKey) {
+    return;
+  }
+  event.preventDefault();
+  if (direction) {
+    change(Number(input.value) + direction * step);
+  }
 }
 
 function placeMark(mark, position, halfWidth) {
@@ -217,7 +250,11 @@ export function meter(className) {
   return root;
 }
 
-export function updateMuteButton(node, muted, pending, label = 'Mute') {
+/** @param {string} target what it mutes, for screen readers */
+export function updateMuteButton(node, { target, muted, pending = false, label = 'Mute' }) {
+  if (node.getAttribute('aria-label') !== 'Mute ' + target) {
+    node.setAttribute('aria-label', 'Mute ' + target);
+  }
   node.classList.toggle('active', muted);
   let text = muted ? 'Stumm' : label;
   if (pending) {

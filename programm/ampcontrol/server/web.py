@@ -8,6 +8,7 @@ import json
 import os
 import re
 import threading
+import time
 import traceback
 import urllib.parse
 
@@ -20,6 +21,8 @@ _MAX_REQUEST_BYTES = 4_000_000
 _LOCKED = {"fehler": "Gesperrt. Bitte als Techniker anmelden."}
 _UNKNOWN = {"fehler": "unbekannt"}
 _WRONG_HOST = {"fehler": "Bitte die Adresse öffnen, die das Programm anzeigt"}
+_TOO_LATE = {"fehler": "Nicht ausgeführt: Der Befehl kam zu spät an. Bitte noch einmal."}
+_MAX_COMMAND_AGE_S = 3
 _LOCAL_DOMAINS = (".local", ".lan", ".home", ".home.arpa", ".internal", ".fritz.box")
 _SHUTDOWN_DELAY_S = 0.3
 _COMPRESSION_LEVEL = 1
@@ -168,7 +171,16 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
 
     # ---------- POST ----------
 
+    @property
+    def _is_too_late(self):
+        """After a hang of this computer or of the network, old commands arrive all at once. The
+        page has reported them as failed long ago, so they must not change anything now. It sends
+        the time in our clock, because the clock of a phone can differ."""
+        sent_ms = self.headers.get("X-Amp-Zeit")
+        return bool(sent_ms) and time.time() - float(sent_ms) / 1000 > _MAX_COMMAND_AGE_S
+
     def do_POST(self):  # noqa: N802  name required by http.server
+        is_too_late = self._is_too_late  # Before the body: a large file may take its time
         length = int(self.headers.get("Content-Length") or 0)
         body = self.rfile.read(min(length, _MAX_REQUEST_BYTES))
         # Other web sites cannot send this header, so they cannot control the amplifiers
@@ -176,6 +188,9 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
         if not is_from_page or length > _MAX_REQUEST_BYTES:
             self.close_connection = True
             self._answer({"fehler": "nicht erlaubt"}, 403)
+            return
+        if is_too_late:
+            self._answer(_TOO_LATE, 400)
             return
         try:
             self._run_command(self.path, json.loads(body or b"{}"))

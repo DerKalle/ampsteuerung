@@ -4,6 +4,7 @@
 import { checkAccess } from './access.js';
 import { closeAmpPage, onOpenSetup, renderAmpPage } from './amp-page.js';
 import { ampName, app, isTouchDevice, setUnlocked, showMessage, SITE } from './app.js';
+import { noteAnswer } from './connection.js';
 import { $, element, rebuildIfChanged, setClass, setText } from '../shared/dom.js';
 import { closeGroupsPage, renderGroupsPage, selectGroup } from './groups-page.js';
 import { ampStatusClass, onOpenEqualizer, renderGroupSheet, renderOverview } from './overview.js';
@@ -17,7 +18,6 @@ const LOCKED_MESSAGE_MS = 2500;
 const TAP_TOLERANCE_PX = 8;
 const POLL_TIMEOUT_MS = 2500;
 const POLL_INTERVALS_MS = { amp: 60, setup: 500, hidden: 1000, default: 120 };
-const FAILED_POLLS_BEFORE_WARNING = 3;
 /** Location hash (German, users have bookmarks) and the section it shows. */
 const PAGE_SECTIONS = {
   uebersicht: '#page-overview',
@@ -29,8 +29,12 @@ const PAGE_SECTIONS = {
 // ---------- Navigation ----------
 
 function currentLocation() {
-  const hash = decodeURIComponent(location.hash.slice(1));
-  return /^(uebersicht|gruppen|setup|programm|amp\/.+)$/.test(hash) ? hash : 'uebersicht';
+  try {
+    const hash = decodeURIComponent(location.hash.slice(1));
+    return /^(uebersicht|gruppen|setup|programm|amp\/.+)$/.test(hash) ? hash : 'uebersicht';
+  } catch {
+    return 'uebersicht'; // Damaged address, for example "#%"
+  }
 }
 
 export const currentPage = () => currentLocation().split('/')[0];
@@ -69,7 +73,19 @@ function showPage() {
   }
 }
 
-onhashchange = () => {
+/** Returns false if none was open. */
+function closeDialogs() {
+  const dialogs = [...document.querySelectorAll('dialog[open]')];
+  dialogs.forEach((dialog) => dialog.close());
+  return dialogs.length > 0;
+}
+
+onhashchange = (event) => {
+  // Behind a dialog the page can only change by the back button, which is meant for the dialog
+  if (closeDialogs()) {
+    history.pushState(null, '', event.oldURL);
+    return;
+  }
   showPage();
   $('#main').scrollTop = 0;
   if (app.state) {
@@ -263,39 +279,25 @@ $('#lock-toggle').onclick = () => setUnlocked(!app.unlocked);
 
 // ---------- Regular poll ----------
 
-let failedPolls = 0;
-
 async function poll() {
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), POLL_TIMEOUT_MS);
   try {
     const response = await fetch('/stand', { signal: abort.signal });
     if (response.status === 401) {
+      noteAnswer();
       await checkAccess();
       return;
     }
     app.state = await response.json();
-    failedPolls = 0;
+    app.clockOffset = app.state.zeit - Date.now();
   } catch {
-    failedPolls += 1;
-    if (failedPolls > FAILED_POLLS_BEFORE_WARNING) {
-      showConnectionLost();
-    }
-    return;
+    return; // connection.js warns if this goes on
   } finally {
     clearTimeout(timer);
   }
+  noteAnswer();
   render();
-}
-
-function showConnectionLost() {
-  const node = $('#status');
-  node.replaceChildren(
-    element('span', 'dot error'),
-    element('span', '', 'Das Programm antwortet nicht'),
-  );
-  node.dataset.signature = '';
-  node.classList.add('danger');
 }
 
 async function pollForever() {

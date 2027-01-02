@@ -62,6 +62,7 @@ class CvrSimulator:
         self.violations = []
         self.is_standby = 0
         self.is_panel_locked = 0
+        self.states = [0, 0, 1, 8]
         self._loss = loss
         self._random = random.Random(1)
         self._slots = [None] * _CVR_SLOTS
@@ -170,7 +171,7 @@ class CvrSimulator:
                 struct.pack("<5f", 41, 40, 42, 41, 38),  # Temperatures
                 struct.pack("<4f", *output),
                 bytes(16),  # Amperes
-                bytes([0, 0, 1, 8]),  # States
+                bytes(self.states),
                 struct.pack("<4f", 0.6 + 0.9 * level, 0.5 + 0.8 * level, 0.1, 0),  # Input
                 struct.pack("<4f", 0, max(0, level * 4 - 3), 0, 0),  # Limiter
                 bytes([1, 1, 1, 0]),  # Clip

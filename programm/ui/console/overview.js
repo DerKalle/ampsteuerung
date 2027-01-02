@@ -17,6 +17,9 @@ import { askPower } from './power.js';
 import { undo as takeBack, updateUndoButton } from './undo.js';
 import { meter, openDialog, slider, updateMuteButton } from './widgets.js';
 
+/** The program refuses to remove an amplifier that was there so recently. */
+const REMOVABLE_AFTER_MS = 5000;
+
 let ampCards = {};
 let groupCards = {};
 /** Phones only: the open sheet of one group. */
@@ -50,6 +53,10 @@ export function ampStatusClass(amp) {
 
 export const channelTitle = (amp, channel) =>
   (isCvr(amp) ? channel.index + 1 + ' ' : '') + channel.name;
+
+/** Name of a channel for screen readers. */
+export const fullChannelName = (amp, channel) =>
+  `${ampName(amp)}, ${isCvr(amp) ? 'Kanal ' : ''}${channelTitle(amp, channel)}`;
 
 // ---------- Amplifiers ----------
 
@@ -105,7 +112,7 @@ function createAmpCard(amp) {
 }
 
 function updateChannelRow(view, amp, channel) {
-  view.root.hidden = !amp.online && !amp.leih;
+  view.root.hidden = !amp.online && !amp.leih && !amp.isPreparingStandby;
   setText(view.name, channelTitle(amp, channel));
   setText(view.status, channel.statusText || '–');
   const quietClass = channel.muted ? 'muted-text' : 'idle';
@@ -113,8 +120,17 @@ function updateChannelRow(view, amp, channel) {
   view.output.classList.toggle('limiting', channel.limiting);
   view.output.update(channel.outputLevel, channel.limiterMark, channel.averageMark);
   view.input.update(channel.inputLevel);
-  updateMuteButton(view.mute, channel.muted, channel.pending);
+  updateMuteButton(view.mute, {
+    target: fullChannelName(amp, channel),
+    muted: channel.muted,
+    pending: channel.pending,
+  });
   view.mute.disabled = !app.unlocked || !amp.online;
+}
+
+function isRemovable(amp) {
+  const isMissing = amp.alter_ms === null || amp.alter_ms > REMOVABLE_AFTER_MS;
+  return isMissing && !amp.leih && !amp.isPreparingStandby;
 }
 
 function updateAmpCard(view, amp) {
@@ -125,7 +141,7 @@ function updateAmpCard(view, amp) {
   const showTemperature = amp.online && amp.hottest;
   setText(view.temperature, showTemperature ? Math.round(amp.hottest) + ' °C' : '');
   view.root.classList.toggle('has-alerts', amp.alerts.length > 0);
-  view.remove.hidden = amp.online || amp.leih || !app.unlocked;
+  view.remove.hidden = !app.unlocked || !isRemovable(amp);
   view.powerOn.hidden = !amp.online || !amp.standby || amp.vorb !== null;
   view.messages.hidden = !(amp.alerts.length || amp.notices.length);
   setClass(view.messages, amp.alerts.length ? 'small danger' : 'small caution');
@@ -238,6 +254,8 @@ function createGroupCard(name) {
   };
 }
 
+export const countChannels = (count) => count + (count === 1 ? ' Kanal' : ' Kanäle');
+
 function groupStatusText(summary) {
   if (summary.missing) {
     return `${summary.present.length} von ${summary.total} Kanälen da`;
@@ -245,7 +263,7 @@ function groupStatusText(summary) {
   if (summary.sending) {
     return 'sendet';
   }
-  return phoneLayout.matches ? '' : summary.total + ' Kanäle';
+  return phoneLayout.matches ? '' : countChannels(summary.total);
 }
 
 function groupDotClass(summary) {
@@ -255,11 +273,12 @@ function groupDotClass(summary) {
   return summary.missing || summary.sending ? 'dot warning' : 'dot';
 }
 
-function updateGroupMute(view, summary) {
+function updateGroupMute(view, summary, name) {
   const count = summary.present.length;
   const allMuted = count > 0 && summary.muted === count;
   const label = summary.muted ? `Mute (${summary.muted}/${count})` : 'Mute';
-  updateMuteButton(view.mute, allMuted, false, label);
+  const partly = summary.muted && !allMuted ? `, ${summary.muted} von ${count} stumm` : '';
+  updateMuteButton(view.mute, { target: 'Gruppe ' + name + partly, muted: allMuted, label });
   view.mute.disabled = !app.unlocked || !count;
   let mutedText = '';
   if (phoneLayout.matches && summary.muted) {
@@ -268,7 +287,7 @@ function updateGroupMute(view, summary) {
   setText(view.mutedText, mutedText);
 }
 
-function updateGroupCard(view, group) {
+function updateGroupCard(view, group, name) {
   const summary = summarizeGroup(group);
   const channels = summary.present.map((member) => member.channel);
   setClass(view.dot, groupDotClass(summary));
@@ -278,7 +297,7 @@ function updateGroupCard(view, group) {
     channels.some((channel) => channel.limiting),
   );
   view.level.update(Math.max(0, ...channels.map((channel) => channel.outputLevel)));
-  updateGroupMute(view, summary);
+  updateGroupMute(view, summary, name);
   view.gain.setValue(group.gain);
   view.gain.setDisabled(!app.unlocked || !channels.length);
   view.balance.setValue(group.balance || 0);
@@ -297,7 +316,7 @@ function renderGroups() {
     $('#groups').replaceChildren(...Object.values(groupCards).map((card) => card.root));
   });
   for (const name of names) {
-    updateGroupCard(groupCards[name], all[name]);
+    updateGroupCard(groupCards[name], all[name], name);
   }
 }
 
@@ -322,12 +341,13 @@ function openGroupSheet(name) {
       button('Fertig', () => dialog.close()),
     ),
     lockNotice,
+    // At the top, so that it can be reached without scrolling on every phone
+    row(card.gainText, spacer(), card.mute),
     card.level,
-    card.gainText,
     card.gain,
     card.balanceLabel,
     card.balance,
-    row(undo, spacer(), card.equalizer, card.mute),
+    row(undo, spacer(), card.equalizer),
   );
   groupSheet = { name, card, undo, lockNotice };
   dialog.showModal();
@@ -343,7 +363,7 @@ export function renderGroupSheet() {
     $('#group-sheet').close();
     return;
   }
-  updateGroupCard(groupSheet.card, group);
+  updateGroupCard(groupSheet.card, group, groupSheet.name);
   groupSheet.lockNotice.hidden = app.unlocked;
   updateUndoButton(groupSheet.undo);
 }

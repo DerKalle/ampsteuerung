@@ -20,9 +20,7 @@
         <a href="#uebersicht">Übersicht</a>
         <div id="nav-amps"></div>
         <a href="#gruppen">Gruppen</a><a href="#setup" class="desktop-only">Setup</a
-        ><a href="#programm"
-          ><span class="desktop-only">Programm</span><span class="phone-only">Mehr</span></a
-        ><!-- site:nav -->
+        ><a href="#programm">Programm</a><!-- site:nav -->
         <div id="version"></div>
       </nav>
       <main id="main" tabindex="-1">
@@ -161,7 +159,11 @@
     <dialog id="dialog"></dialog>
     <!-- site:dialog -->
     <dialog id="group-sheet"></dialog>
-    <div id="message" role="alert" hidden></div>
+    <div id="connection-lost" role="alert" popover="manual" hidden>
+      <strong>Programm antwortet nicht</strong>
+      <div id="connection-lost-text"></div>
+    </div>
+    <div id="message" role="alert" popover="manual" hidden></div>
     <div id="access-prompt" hidden>
       <form id="access-form">
         <h2>Gesperrt</h2>

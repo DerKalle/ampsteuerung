@@ -37,6 +37,7 @@ class Commands:
             "/gruppe/balance": lambda r: controller.set_group_balance(r["gruppe"], r["wert"]),
             "/gruppe/eingang": lambda r: controller.enable_input_eq(r["gruppe"]),
             "/gruppe/mute": lambda r: controller.mute_group(r["gruppe"], bool(r["an"])),
+            "/gruppe/name": lambda r: controller.rename_group(r["gruppe"], str(r["neu"])),
             "/gruppen": lambda r: controller.set_groups(r["gruppen"]),
             "/alles/stumm": lambda r: controller.mute_all() if r["an"] else controller.open_again(),
             "/sperre": lambda r: controller.set_keeps_own_values(bool(r["an"])),

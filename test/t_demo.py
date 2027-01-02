@@ -190,6 +190,18 @@ def test_presets(page, setup):
     check("sent, without a second dialog", "angekommen" in message and not has_dialog, message)
 
 
+def test_rename_group(page, url):
+    page.goto(url + "#gruppen")
+    page.wait_for_timeout(500)
+    page.click('#page-groups summary:has-text("Mehr")')
+    page.click("text=Umbenennen …")
+    page.fill('[aria-label="Neuer Name"]', "Saal")
+    page.press('[aria-label="Neuer Name"]', "Enter")
+    page.wait_for_timeout(600)
+    selected = page.inner_text("#page-groups .tabs .selected")
+    check("group renamed", selected == "Saal", selected)
+
+
 def main():
     url = start_server()
     with open_browser() as browser:
@@ -219,6 +231,10 @@ def main():
         page.reload()
         page.wait_for_selector(".amp .channel-row")
         test_taking_back(page)
+        other_page = browser.open_page()
+        other_page.goto(url)
+        other_page.click("#lock-toggle")
+        test_rename_group(other_page, url)
     finish()
 
 
