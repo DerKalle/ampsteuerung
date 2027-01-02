@@ -1,14 +1,12 @@
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // The preset library of the demo. Saved files last until the page is closed.
 
-import { convertChannel } from './conversion.js';
 import { ONLY_IN_PROGRAM } from './jobs.js';
 import { backups, copy } from './rig.js';
 import { createPreset } from './settings.js';
 
 const PRESET_FORMAT = 'tmf-preset/1';
 const BOX_FIELDS = ['name', 'gain', 'trim', 'delay', 'invert', 'aus', 'hp', 'lp', 'eq', 'schutz'];
-const IPD_NAME_LENGTH = 16;
 
 /** Boxes of the example library, with their channel in the example preset of the CVR. */
 const BOX_CHANNELS = { Top12_95: 0, Sub18_95: 1, Top8_FR: 0, Monitor12: 0 };
@@ -125,12 +123,11 @@ export function saveBox({ name: wantedName, amp, daten: channel, ersetzen: mayRe
   const box = Object.fromEntries(
     BOX_FIELDS.filter((field) => field in channel).map((field) => [field, channel[field]]),
   );
-  savedBoxes[name] = { ...existing, [amp]: copy(box) };
   if (amp === 'IPD') {
+    savedBoxes[name] = { ...existing, IPD: copy(box) };
     return { gespeichert: 'Boxen/' + name, hinweis: '' };
   }
-  const converted = convertChannel({ kanal: box, von: 'CVR', nach: 'IPD' });
-  savedBoxes[name].IPD = { ...converted.kanal, name: name.slice(0, IPD_NAME_LENGTH) };
-  const notes = ['IPD-Fassung neu berechnet', ...converted.hinweise];
-  return { gespeichert: 'Boxen/' + name, hinweis: notes.join('; ') };
+  // An IPD version made from the old settings would no longer fit
+  savedBoxes[name] = { CVR: copy(box) };
+  return { gespeichert: 'Boxen/' + name, hinweis: 'Die IPD-Fassung berechnet nur das Programm' };
 }

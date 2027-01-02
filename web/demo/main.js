@@ -3,7 +3,6 @@
 // browser. No amplifier, no server. build.py joins these modules into one script.
 
 import { loadState, runCommand } from './commands.js';
-import { convertChannel } from './conversion.js';
 import { currentJob, isJob, startJob } from './jobs.js';
 import {
   download,
@@ -80,7 +79,6 @@ const POST_ANSWERS = {
   '/stand/laden': loadState,
   '/pruefen': () => ({ ok: true }),
   '/neu': ({ amp = 'CVR' }) => ({ preset: copy(TEMPLATES[amp]) }),
-  '/wandeln': convertChannel,
   '/bib/laden': loadFromLibrary,
   '/bib/speichern': saveToLibrary,
   '/bib/box': saveBox,
