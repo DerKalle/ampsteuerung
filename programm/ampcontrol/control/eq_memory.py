@@ -78,6 +78,12 @@ class EqMemory:
     def recall_group(self, name):
         return self._groups.get(name)
 
+    def forget_groups(self):
+        """Returns whether one of the groups had an EQ."""
+        was_used = any(group["eq_benutzt"] for group in self._groups.values())
+        self._groups = {}
+        return was_used
+
     def mark_as_read(self, id_):
         self._unread.pop(id_, None)
 
@@ -96,6 +102,8 @@ class EqMemory:
         wanted = _eq_values(amp.wanted)
         possible = self._note_values(id_, amp)
         if not any(any(values) for name, values in possible.items() if name.startswith("eqdb")):
+            if amp.remembered_eq:  # Perhaps still there, the amplifier is not read again yet
+                return {**amp.remembered_eq, "fehlt": amp.needs_group_eq}
             return dict(_MISSING_EQ) if amp.needs_group_eq else None
         start = {name: value for name, value in _eq_values(amp.initial).items() if name in wanted}
         return {

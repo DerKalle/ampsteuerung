@@ -5,6 +5,7 @@ import json
 import os
 import re
 import time
+from typing import NamedTuple
 
 from ..errors import UserError
 from ..protocol.mute_watch import is_mute
@@ -18,6 +19,14 @@ def without_modified_mark(name):
     """The CVR writes "(M)" in front of the preset name once something was changed."""
     name = str(name)
     return name[3:] if name.startswith("(M)") else name
+
+
+class Comparison(NamedTuple):
+    lines: list  # German, for the user
+    values: dict  # {(amp id, value name): saved value}
+    groups: dict
+    compared_ids: set  # Amplifiers that are not left out
+    known_ids: set  # Amplifiers in the saved state
 
 
 def _is_same_preset(amp, saved):
@@ -95,8 +104,6 @@ class SavedStates:
         return state
 
     def compare(self, name, amps):
-        """Return (German lines for the user, {(amp id, value name): saved value}, groups, ids of
-        the amplifiers that are not left out)."""
         state = self.load(name)
         lines = []
         changes_by_amp = []
@@ -118,7 +125,9 @@ class SavedStates:
                 mutes = [name for name, value in saved["werte"].items() if is_mute(name) and value]
                 values.update({(id_, name): 1 for name in mutes if name in amp.current})
         ids = {amp_id(amp) for amp, _ in changes_by_amp}
-        return describe_changes(changes_by_amp) + lines, values, state["gruppen"], ids
+        known_ids = set(state["amps"])
+        lines = describe_changes(changes_by_amp) + lines
+        return Comparison(lines, values, state["gruppen"], ids, known_ids)
 
 
 def _find_changes(amp, saved):

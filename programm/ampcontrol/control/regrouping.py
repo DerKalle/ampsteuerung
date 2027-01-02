@@ -75,7 +75,7 @@ def _new_groups(rig, old_groups, selection):
     return groups
 
 
-def _values_before_eq(rig, channel):
+def values_before_eq(rig, channel):
     """Values that take back the EQ of a group."""
     amp, _ = rig.channel(channel)
     places = {place for _, place in rig.eq_places(channel)}
@@ -84,6 +84,24 @@ def _values_before_eq(rig, channel):
         for name, value in amp.initial.items()
         if name.startswith("eq") and int(name.split("/")[1]) in places
     }
+
+
+def keep_new_channels(rig, old_groups, groups, known_ids):
+    """For a saved state: channels of amplifiers that it does not know stay in their group.
+
+    Returns {(amp id, value name): value}, which takes back the EQ of those without a group."""
+    members = {channel for group in groups.values() for channel in group["kanaele"]}
+    values = {}
+    for name, old_group in old_groups.items():
+        for channel in old_group["kanaele"]:
+            is_new = channel.rsplit("/", 1)[0] not in known_ids
+            if channel in members:
+                continue
+            if is_new and name in groups:
+                groups[name]["kanaele"].append(channel)
+            elif rig.channel(channel)[0]:
+                values.update(values_before_eq(rig, channel))
+    return values
 
 
 def regroup(rig, old_groups, selection):
@@ -100,9 +118,10 @@ def regroup(rig, old_groups, selection):
         if old_name_of.get(channel) == new_name_of.get(channel):
             continue
         if channel in old_name_of:
-            all_values.update(_values_before_eq(rig, channel))
+            all_values.update(values_before_eq(rig, channel))
     rig.align_shared_eq(groups)
     for group in groups.values():
         if group["eq_benutzt"]:
             all_values.update(rig.eq_values(group))
+    rig.note_sent_eq(all_values)
     return groups, all_values

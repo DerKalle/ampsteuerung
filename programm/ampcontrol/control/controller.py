@@ -31,7 +31,7 @@ from .groups import (
 from .history import History, Step
 from .journal import Journal
 from .mute_memory import MuteMemory
-from .regrouping import check_selection, load_channel_list, regroup, rename
+from .regrouping import check_selection, keep_new_channels, load_channel_list, regroup, rename
 from .saved_states import SavedStates
 from .wording import (
     decimal,
@@ -427,6 +427,7 @@ class Controller:
                 if other != name:
                     copy_eq(group, groups[other])
                 values.update(self.amps.eq_values(groups[other]))
+            self.amps.note_sent_eq(values)
             action = request.get("band", sorted(request)[0])
             key = f"eq {name} {action}"
             is_new = self._record(values, f"Gruppe {name} EQ", key=key, can_merge=True)
@@ -459,6 +460,7 @@ class Controller:
             for group in self.groups.values():
                 if group["eq_benutzt"]:
                     values.update(self.amps.eq_values(group))
+            self.amps.note_sent_eq(values)
             for amp in self.amps.values():
                 # Nothing can be sent to an amplifier that is still being read, so offer it again
                 amp.needs_group_eq = amp.needs_group_eq and not amp.current
@@ -524,10 +526,12 @@ class Controller:
                 if is_known and not self.amps.wants_eq_of(group, id_, place):
                     amp.needs_group_eq = True
 
-    def _send_shown_eq(self, old_groups):
+    def _send_shown_eq(self, old_groups, restored):
         """After undo or a saved state some groups show another EQ, also for amplifiers that got
-        nothing from it. Who does not have the group EQ gets nothing by itself, the page offers it.
+        nothing from it. Who has no group EQ at all gets nothing by itself, the page offers it.
+        restored: {(amp id, value name): value}, what these amplifiers got is right already.
         """
+        restored_ids = {id_ for id_, name in restored if name.startswith("eq")}
         values = {}
         for name, group in self.groups.items():
             old = old_groups.get(name)
@@ -537,7 +541,8 @@ class Controller:
                 (id_, place)
                 for id_, place in self.amps.group_eq_places(group)
                 if not self.amps.wants_eq_of(group, id_, place)
-                and not self.amps[id_].needs_group_eq
+                and id_ not in restored_ids
+                and (not self.amps[id_].needs_group_eq or self.amps.has_group_eq(id_, place))
             }
             group_values = self.amps.eq_values(group).items()
             values.update(
@@ -653,7 +658,8 @@ class Controller:
     def _restore_step(self, step):
         self._opened_before_mute_all = step.opened_before_mute_all
         old_groups, self.groups = self.groups, step.groups
-        faults = self._send(self._values_before(step)) + self._send_shown_eq(old_groups)
+        values = self._values_before(step)
+        faults = self._send(values) + self._send_shown_eq(old_groups, values)
         self._save_groups()
         self.log(f"Zurückgenommen: {step.text}")
         return faults
@@ -726,8 +732,7 @@ class Controller:
 
     def compare_state(self, name):
         """German lines describing what loading this state would change."""
-        lines, _, _, _ = self.saved_states.compare(name, self.amps)
-        return lines
+        return self.saved_states.compare(name, self.amps).lines
 
     def load_state(self, name, shown_lines):
         """shown_lines: what the user has seen from compare_state(). If it is different now, for
@@ -736,17 +741,29 @@ class Controller:
         Returns the lines that the user has to see first, or None.
         """
         with self.lock:
-            lines, values, groups, compared_ids = self.saved_states.compare(name, self.amps)
-            if lines != shown_lines:
-                return lines
+            state = self.saved_states.compare(name, self.amps)
+            if state.lines != shown_lines:
+                return state.lines
+            old_groups, groups = self.groups, state.groups
+            left = keep_new_channels(self.amps, old_groups, groups, state.known_ids)
+            values = {**left, **state.values}
             self._record(values, f"Stand {name} geladen", can_merge=True)
-            old_groups, self.groups = self.groups, groups
-            self._forget_left_out(compared_ids)
-            faults = self._send(values) + self._send_shown_eq(old_groups)
+            self.groups = groups
+            self._replace_recalled_eq(old_groups)
+            self._forget_left_out(state.compared_ids)
+            faults = self._send(values) + self._send_shown_eq(old_groups, {})
             self._save_groups()
             self.log(f"Stand geladen: {name} ({len(values)} Werte)")
         _raise_faults(faults)
         return None
+
+    def _replace_recalled_eq(self, old_groups):
+        """The EQ of the saved state counts, not the one of the last run. Amplifiers that are read
+        later can still have that one, and then the page has to offer the right one."""
+        was_used = self._eq_memory.forget_groups()
+        if was_used or any(group["eq_benutzt"] for group in old_groups.values()):
+            for group in self.groups.values():
+                group["eq_benutzt"] = True
 
     def _forget_left_out(self, compared_ids):
         """Levels of the saved state do not fit to amplifiers that kept theirs, and the next step

@@ -10,6 +10,8 @@ because the amplifiers have only one set of bands for the group EQ.
 
 import copy
 
+from ..limits import GROUP_EQ_BANDS
+
 _FLAT_BAND = {"hz": 1000, "db": 0.0, "q": 1.4}
 _FLAT_FREQUENCIES = (100, 400, 1600, 6400)
 EQ_FIELDS = ("A", "B", "seite", "ein", "eq_benutzt")
@@ -127,6 +129,16 @@ class Rig(dict):
                 if groups[other] is not source:
                     copy_eq(source, groups[other])
 
+    def note_sent_eq(self, values):
+        """values: {(amp id, value name): value}. They replace what was changed by hand."""
+        for id_ in {id_ for id_, name in values if name.startswith("eq")}:
+            self[id_].is_eq_changed_outside = False
+
+    def has_group_eq(self, id_, place):
+        """Whether the program uses at least one band at this input."""
+        wanted = self[id_].wanted
+        return any(wanted.get(f"eqdb/{place}/{index}") for index in range(GROUP_EQ_BANDS))
+
     def wants_eq_of(self, group, id_, place):
         """Whether the wanted values of an input are the EQ of the group."""
         amp = self[id_]
@@ -144,7 +156,6 @@ class Rig(dict):
         values = {}
         for id_, place in self.group_eq_places(group):
             amp = self[id_]
-            amp.is_eq_changed_outside = False
             for index, band in enumerate(_active_bands(group)):
                 name = f"eqdb/{place}/{index}"
                 is_unused = band["db"] == 0 and name not in amp.wanted

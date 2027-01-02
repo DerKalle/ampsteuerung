@@ -115,8 +115,8 @@ class ObservedCvr(ObservedAmp):
         is_other_name = name not in (self.preset, "(M)" + self.preset)
         self.preset = name
         if self.band_map and is_other_name and not self.was_only_renamed(self._read_values(data)):
-            self.band_map = {}
             self.forget_values()
+            self.band_map = {}
         if not self.band_map and not self._recall_bands(data):
             self.set_free_bands({c: self._find_free_bands(data, c) for c in range(cvr.CHANNELS)})
 

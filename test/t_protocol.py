@@ -639,7 +639,7 @@ def test_saved_states():
         is_shown = first == ["Eins"] and states.names() == ["Eins", "Zwei"]
         check("saved states appear at once", is_shown, states.names())
         amp.current = {"gain/0": -3.0, "gain/1": -5.0}
-        lines, *_ = states.compare("Eins", {CVR_ID: amp})
+        lines = states.compare("Eins", {CVR_ID: amp}).lines
         check("a value unknown when saving is left out", lines == [], lines)
 
 

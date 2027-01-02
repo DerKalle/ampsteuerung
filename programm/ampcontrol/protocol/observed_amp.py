@@ -207,6 +207,9 @@ class ObservedAmp:
             if self.mutes_before_job:
                 self.mutes_before_job.pop(name, None)
             self.confirmed.pop(name, None)
+            if self._is_reached(name):
+                # Also while the amplifier is missing: a later difference is made by somebody else
+                self.confirmed[name] = value
             self._attempts[name] = 0
             self._faults[name] = ""
         return None
@@ -453,7 +456,7 @@ class ObservedAmp:
         """Before everything is forgotten: the next preset can contain our group EQ, for example if
         it was read from this amplifier. Or the job failed and nothing has changed."""
         wanted = {name: value for name, value in self.wanted.items() if name.startswith("eq")}
-        if not wanted:
+        if not wanted or not self.band_map:
             return
         self.remembered_eq = {
             "baender": self.band_map_for_file(),
@@ -477,6 +480,7 @@ class ObservedAmp:
 
     def _finish_reading(self, *, is_first_of_preset):
         """is_first_of_preset: nothing was known, so nothing could be sent."""
+        self.remembered_eq = None  # Either it was found or it is gone
         is_first = not self._was_read
         self._was_read = True
         if self.controller and is_first:
