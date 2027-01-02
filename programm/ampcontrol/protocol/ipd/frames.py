@@ -62,10 +62,15 @@ def read_packet(address):
     return lambda hardware_id, packet_id: _build(content, hardware_id, packet_id)
 
 
+def _has_right_size(address, value):
+    """value: of a setting in PRESET_ADDRESSES"""
+    format_, _ = VALUE_FORMATS[address[1]]
+    return len(value) == struct.calcsize(format_)
+
+
 def _is_allowed(address, value):
     if address in PRESET_ADDRESSES:
-        format_, _ = VALUE_FORMATS[address[1]]
-        return len(value) == struct.calcsize(format_)
+        return _has_right_size(address, value)
     if address in BUTTONS:
         return value in (PRESSED, RELEASED)
     if address in (PRESET_NAME, DEVICE_NAME):
@@ -130,7 +135,10 @@ def _parse_content(masked):
         if operation in Levels.ALL:
             values[(operation,)] = entry
         elif size > 6:
-            values[tuple(entry[:4])] = entry[4:]
+            address, value = tuple(entry[:4]), entry[4:]
+            # A wrong size cannot be decoded. Without this value the question is asked again
+            if address not in PRESET_ADDRESSES or _has_right_size(address, value):
+                values[address] = value
         position += size
     raise _FrameError("incomplete frame")
 
