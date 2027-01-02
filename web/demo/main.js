@@ -87,7 +87,7 @@ function readHistory(query) {
 const GET_ANSWERS = {
   '/stand': readRig,
   '/verlauf': readHistory,
-  '/zugang': () => ({ passwort: false, frei: true }),
+  '/zugang': () => ({ passwort: false, frei: true, lokal: true }),
   '/auftrag': currentJob,
   '/bib': readLibrary,
   '/live': readLiveStatus,

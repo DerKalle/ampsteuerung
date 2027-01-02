@@ -10,8 +10,17 @@ const ACCESS_HELP =
   'gesperrt. Vergessen? Datei daten/zugang.json löschen und neu starten. Bitte keins nehmen, ' +
   'das du anderswo benutzt.';
 
+const ONLY_LOCAL_HELP =
+  'Das Passwort lässt sich nur an dem Gerät setzen, ändern oder entfernen, auf dem das Programm ' +
+  'läuft. So kann dort niemand ausgesperrt werden.';
+const DAMAGED_HELP =
+  'Die Passwortdatei ist beschädigt. Alle anderen Geräte sind gesperrt, bis du hier ein neues ' +
+  'Passwort setzt oder es entfernst.';
+
+let access = {};
+let wasDamageShown = false;
+
 export async function checkAccess() {
-  let access;
   try {
     access = await (await fetch('/zugang')).json();
   } catch {
@@ -27,6 +36,10 @@ export async function checkAccess() {
     $('#dialog').close();
     $('#access-password').value = '';
     $('#access-password').focus();
+  }
+  if (access.beschaedigt && access.lokal && !wasDamageShown) {
+    wasDamageShown = true;
+    openAccessDialog();
   }
 }
 
@@ -86,19 +99,34 @@ async function setPassword(password, repeated) {
   return true;
 }
 
-$('#access-settings').onclick = () => {
+/** Other devices can only lock themselves. */
+function openLockDialog() {
+  const actions = access.passwort ? [['Jetzt sperren', lockNow, 'primary']] : [];
+  openDialog('Zugang', element('p', 'small', ONLY_LOCAL_HELP), ...actions);
+}
+
+function openPasswordDialog() {
   const password = passwordInput('Neues Passwort');
   const repeated = passwordInput('Wiederholen');
-  const existingActions = [
-    ['Jetzt sperren', lockNow],
-    ['Passwort entfernen', removePassword],
-  ];
+  const lockAction = [['Jetzt sperren', lockNow]];
+  const removeAction = [['Passwort entfernen', removePassword]];
   openDialog(
     'Zugang',
-    element('p', 'small', ACCESS_HELP),
+    element('p', 'small', access.beschaedigt ? DAMAGED_HELP : ACCESS_HELP),
     password,
     repeated,
-    ...($('#access-settings').dataset.password ? existingActions : []),
+    ...(access.passwort && !access.beschaedigt ? lockAction : []),
+    ...(access.passwort ? removeAction : []),
     ['Setzen', () => setPassword(password.value, repeated.value), 'primary'],
   );
-};
+}
+
+function openAccessDialog() {
+  if (access.lokal) {
+    openPasswordDialog();
+  } else {
+    openLockDialog();
+  }
+}
+
+$('#access-settings').onclick = openAccessDialog;
