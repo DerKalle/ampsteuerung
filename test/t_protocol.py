@@ -29,7 +29,6 @@ from ampcontrol.protocol import recorder
 from ampcontrol.protocol.backups import AutomaticBackups, back_up_amp, restore_amp
 from ampcontrol.protocol.cvr.connection import CvrConnection
 from ampcontrol.protocol.cvr.device import CvrDevice
-from ampcontrol.protocol.cvr.loudness import largest_increase
 from ampcontrol.protocol.cvr.observer import ObservedCvr, observe_cvrs
 from ampcontrol.protocol.cvr.packets import build_load_slot, build_query, build_save_slot
 from ampcontrol.protocol.environment import environment
@@ -41,6 +40,7 @@ from ampcontrol.protocol.ipd.observer import (
     ObservedIpd,
 )
 from ampcontrol.protocol.observed_amp import CHANGES_PRESET, UNKNOWN
+from ampcontrol.protocol.transfer_risks import largest_increase
 from ampcontrol.server import amp_actions
 
 CVR_IP = "10.0.0.1"
@@ -619,11 +619,10 @@ def test_crash_right_after_a_change():
 
 
 def test_low_shelves():
-    before = [cvr.channel_values(cvr.neutral_channel()) for _ in range(cvr.CHANNELS)]
+    before = cvr.neutral_preset()
     for type_ in ("Low Shelf", "GenLow", "BWLowShelf", "BesLowShelf"):
-        channel = cvr.neutral_channel()
-        channel["eq"][0].update(an=True, typ=type_, hz=200, db=6, q=0.7)
-        after = [cvr.channel_values(channel), *before[1:]]
+        after = cvr.neutral_preset()
+        after["kanaele"][0]["eq"][0].update(an=True, typ=type_, hz=200, db=6, q=0.7)
         increase, frequency = largest_increase(before, after, 0)
         check(f"{type_}: louder at the bottom", increase > 5 and frequency < 100, frequency)
 

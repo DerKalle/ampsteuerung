@@ -5,13 +5,14 @@ import functools
 import http.server
 import os
 import random
+import re
 import threading
 
 from browser import fill, open_browser, setup_scripts
 from checks import check, finish
 
 from ampcontrol.formats import cvr, ipd
-from ampcontrol.formats.conversion import convert_channel
+from ampcontrol.protocol.transfer_risks import LOUDER_ERROR, find_risks
 
 FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "web", "neu")
 AMP_PAGE = "#amp/CVR 10.10.0.21"
@@ -206,59 +207,61 @@ def test_rename_group(page, url):
     check("group renamed", selected == "Saal", selected)
 
 
-CONVERT = """async ([channel, source, target]) => {
-  const body = JSON.stringify({ kanal: channel, von: source, nach: target });
-  return (await fetch('/wandeln', { method: 'POST', body })).json();
+SEND = """async ([preset, mute]) => {
+  const send = (path, content) =>
+    fetch(path, { method: 'POST', body: JSON.stringify(content) }).then((r) => r.json());
+  const request = { amp: preset.amp, ip: preset.amp === 'CVR' ? '10.10.0.22' : '10.10.0.31' };
+  await send('/amp/senden', { ...request, preset, mute });
+  return (await fetch('/auftrag')).json();
 }"""
 
 
-def random_band(random):
-    types = ["Glocke", "Glocke", "Glocke", "Low Shelf", "High Shelf", "Allpass"]
+def random_band(generator):
+    types = ["Glocke", "Glocke", "Low Shelf", "High Shelf"]
     return {
-        "an": random.random() < 0.8,
-        "typ": random.choice(types),
-        "hz": random.choice([50, 92.5, 315, 1000, 2500, 8000]),
-        "db": random.choice([-30, -14, -6, -2.5, 0, 3, 9, 14, 18]),
-        "q": random.choice([0.4, 0.7, 1, 2.3, 6]),
+        "an": generator.random() < 0.5,
+        "typ": generator.choice(types),
+        "hz": generator.choice([25, 50, 92.5, 315, 1000, 2500, 8000]),
+        "db": generator.choice([-12, -6, -2.5, 0, 3, 9]),
+        "q": generator.choice([0.4, 1, 2.3, 9]),
     }
 
 
-def random_channel(random, amp):
+def random_preset(generator, amp):
     preset = (cvr if amp == "CVR" else ipd).neutral_preset()
-    channel = preset["kanaele"][0]
-    channel["eq"] = [random_band(random) for _ in channel["eq"]]
-    channel["hp"].update(an=True, hz=random.choice([35, 95]), typ=random.choice(["LR24", "BW18"]))
-    channel["lp"].update(an=random.random() < 0.5, typ=random.choice(["Bes24", "BW24"]))
-    channel["gain"] = random.choice([-40, -3, 6]) if amp == "IPD" else random.choice([31, 49])
-    channel["aus"] = amp == "CVR" and random.random() < 0.2
-    channel["delay"] = random.choice([0, 3.2, 19.5])
-    channel["ein"]["delay"] = random.choice([0, 2])
-    return channel
+    for channel in preset["kanaele"]:
+        for side in (channel, channel["ein"]):
+            side["eq"][:3] = [random_band(generator) for _ in range(3)]
+            side["hp"].update(an=generator.random() < 0.6, hz=generator.choice([35, 95]))
+            side["lp"].update(an=generator.random() < 0.4, hz=generator.choice([95, 2000]))
+        channel["gain"] = generator.choice([-9, -3]) if amp == "IPD" else 33
+        channel["ein"]["delay"] = generator.choice([0, 2])
+        for source in channel["mix"]:
+            source.update(an=generator.random() < 0.5, db=generator.choice([-6, 0]))
+    return preset
 
 
-def is_close(a, b):
-    if isinstance(a, dict):
-        return a.keys() == b.keys() and all(is_close(a[key], b[key]) for key in a)
-    if isinstance(a, list):
-        return len(a) == len(b) and all(map(is_close, a, b))
-    if isinstance(a, (int, float)):
-        # Python rounds halves to even numbers, JavaScript rounds them up
-        return abs(a - b) < max(0.11, 0.002 * abs(b))
-    return a == b
+def is_same_text(a, b):
+    """The demo looks at fewer frequencies, so it can miss the exact peak by a little."""
+    level = re.compile(r"(\d+) dB lauter( \(bei [^)]*\))?")
+    levels = [[int(number) for number, _ in level.findall(text)] for text in (a, b)]
+    return level.sub("", a) == level.sub("", b) and all(abs(x - y) <= 1 for x, y in zip(*levels))
 
 
-def test_conversion(page):
+def test_same_risks(page):
     """The demo has its own copy of the calculation."""
     generator = random.Random(1)
     different = []
-    for number in range(60):
-        source, target = ("CVR", "IPD") if number % 2 else ("IPD", "CVR")
-        channel = random_channel(generator, source)
-        answer = page.evaluate(CONVERT, [channel, source, target])
-        expected, notes = convert_channel(channel, source, target)
-        if not is_close(answer.get("kanal"), expected) or answer["hinweise"] != notes:
-            different.append((answer, expected, notes))
-    check("converts like the program", not different, different[:1])
+    for number in range(40):
+        amp = "CVR" if number % 2 else "IPD"
+        before, after = (random_preset(generator, amp) for _ in range(2))
+        page.evaluate(SEND, [before, "stumm"])
+        answer = page.evaluate(SEND, [after, "preset"]).get("fehler", "")
+        opened = [True] * len(after["kanaele"])
+        risks = find_risks(before, after, opened, is_empty=False)
+        if not is_same_text(answer.removeprefix(LOUDER_ERROR), "\n".join(risks)):
+            different.append((answer, risks))
+    check("the same questions as in the program", not different, (len(different), different[:2]))
 
 
 def press(setup, label):
@@ -269,7 +272,8 @@ def test_library(page, setup):
     setup.locator('button:has-text("Für IPD umrechnen")').click()
     press(setup, "Umrechnen")
     page.wait_for_timeout(500)
-    check("converted", setup.locator("#amp-type").inner_text() == "IPD")
+    message = setup.locator("#message").inner_text()
+    check("only the program converts", "nur im Programm" in message, message)
     page.keyboard.press("Escape")
     setup.locator("#save").click()
     setup.locator('#dialog label:has-text("Name") input').fill("Mein Delay")
@@ -338,6 +342,9 @@ def main():
         test_live(page, setup, questions)
         test_live_input_eq(page, setup)
         test_presets(page, setup)
+        test_library(page, setup)
+        test_risks(page, setup)
+        test_same_risks(page)
         page.goto(url)
         page.reload()
         page.wait_for_selector(".amp .channel-row")
@@ -346,9 +353,6 @@ def main():
         other_page.goto(url)
         other_page.click("#lock-toggle")
         test_rename_group(other_page, url)
-        test_library(page, setup)
-        test_risks(page, setup)
-        test_conversion(page)
     finish()
 
 

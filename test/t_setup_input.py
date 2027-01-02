@@ -1,33 +1,20 @@
 # Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 """Typing, clicking and touching in the setup: nothing gets lost when the page changes meanwhile."""
 
-from browser import Finger, fill, open_browser
+from browser import Finger, fill, open_browser, wait_for
 from checks import check, finish
 from program import CVR, URL, post, running_program, value, wait_until
-
-from ampcontrol.formats import ipd
-from ampcontrol.protocol.ipd.loudness import largest_increase
 
 READ_TRIMS = "setupPage.editor.preset.kanaele.map((channel) => channel.trim)"
 READ_BAND = "setupPage.editor.preset.kanaele[setupPage.editor.channel].eq[0]"
 NEW_BAND = "{ an: true, typ: 'Glocke', hz: 1000, db: 0, q: 1 }"
 IS_FOCUSED = "(element) => element === document.activeElement"
-COMPARE_LEVELS = """async ([before, after]) => {
-  const f = await import('/ui/setup/filters.js');
-  const level = (preset, hz) => {
-    const { ein: input } = preset.kanaele[0];
-    const response = (part) =>
-      20 * Math.log10(Math.hypot(...f.filterResponse(part, hz, 'IPD')));
-    return f.totalGain(preset, 0) + response(preset.kanaele[0]) + response(input);
-  };
-  return Math.max(...f.FREQUENCIES.map((hz) => level(after, hz) - level(before, hz)));
-}"""
 
 
 def open_setup(browser, **size):
     page = browser.open_page(**size)
     page.goto(URL + "/setup")
-    page.wait_for_function("window.setupPage?.isReady()")
+    wait_for(page, "window.setupPage?.isReady()")
     page.wait_for_timeout(500)
     return page
 
@@ -35,7 +22,7 @@ def open_setup(browser, **size):
 def reset(page):
     page.evaluate("setupPage.markSaved()")
     page.reload()
-    page.wait_for_function("window.setupPage?.isReady()")
+    wait_for(page, "window.setupPage?.isReady()")
 
 
 # ---------- Clicks right after typing ----------
@@ -179,7 +166,7 @@ def test_typing_live(page):
     page.keyboard.type("-1")
     set_mute(3, True)
     is_shown = page.locator('.live-channel button:has-text("STUMM")')
-    page.wait_for_function("!setupPage.editor.preset.kanaele[3].offen")
+    wait_for(page, "!setupPage.editor.preset.kanaele[3].offen")
     page.keyboard.type("2")
     page.keyboard.press("Tab")
     trim = page.evaluate(READ_TRIMS)[0]
@@ -231,7 +218,7 @@ def test_silent_amp(page):
 
 
 def wait_for_message(page, text):
-    page.wait_for_function(f"document.querySelector('#message').textContent.includes('{text}')")
+    wait_for(page, f"document.querySelector('#message').textContent.includes('{text}')")
 
 
 def test_live(page):
@@ -286,28 +273,9 @@ def test_sizes(page):
     check("checkboxes are large enough", min(boxes) >= 24, boxes)
 
 
-# ---------- Calculation ----------
-
-
-def test_ipd_loudness(page):
-    """The program calculates like the chart."""
-    before, after = ipd.neutral_preset(), ipd.neutral_preset()
-    bands = after["kanaele"][0]["eq"], after["kanaele"][0]["ein"]["eq"]
-    bands[0][0].update(an=True, typ="Low Shelf", hz=120, db=7, q=12)
-    bands[0][1].update(an=True, typ="High Shelf", hz=6000, db=-4, q=6)
-    bands[0][2].update(an=True, typ="Notch", hz=900, q=3)
-    bands[1][0].update(an=True, typ="Glocke", hz=90, db=5, q=1.4)
-    after["kanaele"][0]["mix"][1]["an"] = True
-    expected = page.evaluate(COMPARE_LEVELS, [before, after])
-    increase, frequency = largest_increase(before, after, 0)
-    is_close = abs(increase - expected) < 0.1 and 60 < frequency < 110
-    check("IPD level as in the chart", is_close, (increase, expected, frequency))
-
-
 def main():
     with running_program(), open_browser() as browser:
         page = open_setup(browser)
-        test_ipd_loudness(page)
         test_click_after_typing(page, press_slowly(page))
         test_focus(page)
         test_refused_number(page)

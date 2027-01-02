@@ -6,6 +6,8 @@ from pathlib import Path
 
 from ..errors import UserError
 
+CHANNEL_LABELS = {"CVR": "1234", "IPD": "AB"}
+"""Names of the outputs as printed on the amplifiers."""
 _TEMPLATES = Path(__file__).parent / "templates"
 
 

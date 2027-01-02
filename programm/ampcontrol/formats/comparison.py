@@ -94,7 +94,8 @@ class _Comparison:
     def _increase_at(self, frequency):
         old = _levels(self._before, frequency)
         return max(
-            max(self._floors[key], level) - max(self._floors[key], old.get(key, _SILENT_DB))
+            # An input that is new here is compared with everything that was heard before
+            max(self._floors[key], level) - max(self._floors[key], old.get(key, old[_TOGETHER]))
             for key, level in _levels(self._after, frequency).items()
         )
 

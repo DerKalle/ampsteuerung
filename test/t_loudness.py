@@ -6,7 +6,7 @@ import copy
 from checks import check, finish
 
 from ampcontrol.formats import cvr
-from ampcontrol.protocol.cvr.loudness import largest_increase
+from ampcontrol.protocol.transfer_risks import largest_increase
 
 
 def channels(inputs=1):
@@ -24,8 +24,8 @@ def put(side, number, type_, hz, db, q):
 
 
 def increase(before, after):
-    values = ([cvr.channel_values(channel) for channel in state] for state in (before, after))
-    return largest_increase(*values, 0)
+    presets = ({"amp": "CVR", "kanaele": channels} for channels in (before, after))
+    return largest_increase(*presets, 0)
 
 
 def is_close(result, decibels, hz=None, tolerance=0.1):
@@ -79,12 +79,23 @@ def test_same_everywhere():
     check("trim: no frequency", is_close(result, 9) and result[1] == 0, result)
 
 
+def test_other_input():
+    before, after = channels(1), channels(1)
+    after[0]["mix"][0]["an"], after[0]["mix"][1]["an"] = False, True
+    result = increase(before, after)
+    check("another input with the same level is not louder", is_close(result, 0), result)
+    before[0]["mix"][0]["an"] = False
+    result = increase(before, after)
+    check("an output without input was silent", result[0] > 100, result)
+
+
 def main():
     test_mixed_inputs()
     test_deep_narrow_cuts()
     test_below_20_hz()
     test_cancellation()
     test_same_everywhere()
+    test_other_input()
     finish()
 
 
