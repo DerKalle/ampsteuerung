@@ -1,7 +1,7 @@
 # Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 """On the phone nothing may change by swiping or by accident."""
 
-from browser import open_browser, scrolls_sideways
+from browser import Finger, open_browser, scrolls_sideways
 from checks import check, finish
 from program import CVR, URL, groups, running_program, value, wait_until
 
@@ -12,27 +12,6 @@ MOVE_CLOCK = """() => {
   const now = Date.now;
   Date.now = () => now() + 121000;
 }"""
-
-
-class Finger:
-    """Swipes with real touch events, which playwright does not offer."""
-
-    def __init__(self, page):
-        self._page = page
-        self._session = page.context.new_cdp_session(page)
-
-    def _send(self, kind, *points):
-        touch_points = [{"x": x, "y": y} for x, y in points]
-        event = {"type": kind, "touchPoints": touch_points}
-        self._session.send("Input.dispatchTouchEvent", event)
-
-    def swipe(self, x, y, dx, dy, steps=12):
-        self._send("touchStart", (x, y))
-        for step in range(1, steps + 1):
-            self._send("touchMove", (x + dx * step / steps, y + dy * step / steps))
-            self._page.wait_for_timeout(15)
-        self._send("touchEnd")
-        self._page.wait_for_timeout(400)
 
 
 def group_level():

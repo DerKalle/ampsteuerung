@@ -9,17 +9,17 @@ import {
   parkUnsavedPreset,
   recordUndoStep,
   redraw,
-  refresh,
   shownPreset,
   showPreset,
 } from './editor.js';
 import { showLiveReadings } from './live-readings.js';
-import { get, post } from './server.js';
+import { get, LOUDER_ERROR, post } from './server.js';
 import { build, closeDialog, note, showDialog, showMessage } from './ui.js';
 
 const POLL_MS = 300;
-/** Start of the error text if a change would be more than 6 dB louder. */
-const LOUDER_ERROR = 'LAUTER|';
+
+/** Older readings mean that the amplifier does not answer. */
+const MAX_ANSWER_AGE_S = 2;
 
 const isMessageAboutLevel = (error) => error.message.startsWith(LOUDER_ERROR);
 
@@ -77,13 +77,17 @@ async function pushChanges() {
     return; // The running transfer picks up the new state
   }
   live.isBusy = true;
+  live.hasArrived = false;
   try {
     await sendUntilCurrent(live);
+    live.hasArrived = true;
   } catch (error) {
     showMessage(error.message);
     if (editor.live === live) {
       await adoptAmpState(live).catch(() => {
-        // Without a connection the regular poll shows the reason
+        // Without a connection the regular poll shows the reason. It takes over the state of the
+        // amplifier when the connection is back, so that no old change stays on the page
+        live.revision = null;
       });
     }
   } finally {
@@ -127,10 +131,23 @@ async function followChange(live) {
   }
 }
 
+/** Without this, a change would look as if it had arrived. */
+function warnAboutSilence(live, { fehler: error, alter: age }) {
+  if (live.isBusy && (error || age > MAX_ANSWER_AGE_S)) {
+    live.wasWaiting = true;
+    showMessage('Noch nicht in der Endstufe, sie antwortet nicht');
+  } else if (live.wasWaiting && !live.isBusy) {
+    live.wasWaiting = false;
+    if (live.hasArrived) {
+      showMessage('Die Änderung ist jetzt in der Endstufe', true);
+    }
+  }
+}
+
 function forgetConnection() {
   editor.live = null;
   $('#live').hidden = true;
-  refresh();
+  redraw();
 }
 
 /** Returns false when this connection is over. */
@@ -148,6 +165,7 @@ async function pollOnce(live) {
     await followChange(live);
   }
   showLiveReadings(state);
+  warnAboutSilence(live, state);
   return editor.live === live;
 }
 
@@ -181,6 +199,8 @@ export function showLive(answer) {
     presetName: answer.preset,
     sentState: JSON.stringify(answer.doc.kanaele),
     isBusy: false,
+    hasArrived: true,
+    wasWaiting: false,
     push: pushChanges,
     end: endConnection,
   };

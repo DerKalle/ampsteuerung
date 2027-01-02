@@ -7,6 +7,7 @@ import {
   currentChannel,
   editor,
   isCvr,
+  isLocked,
   redraw,
   shownChannel,
   shownPreset,
@@ -73,7 +74,7 @@ function nameField() {
   const input = build('input', {
     value: shownChannel().name,
     maxLength: MAX_NAME_LENGTH[editor.preset.amp],
-    disabled: editor.showOriginal,
+    disabled: isLocked('name'),
     onchange() {
       changeValue('name', this.value.trim());
       redraw();

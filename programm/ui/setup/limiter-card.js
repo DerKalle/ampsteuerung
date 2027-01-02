@@ -1,7 +1,15 @@
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Card with the limiter settings and the dialog to calculate them.
 
-import { changeValue, currentChannel, editor, isCvr, redraw, shownChannel } from './editor.js';
+import {
+  changeValue,
+  currentChannel,
+  editor,
+  isCvr,
+  isLocked,
+  redraw,
+  shownChannel,
+} from './editor.js';
 import { numberField } from './fields.js';
 import { limiterFromRule, toCvrLimiter, toIpdLimiter } from './limiter-rule.js';
 import { LIMITS } from './limits.js';
@@ -120,7 +128,7 @@ export function limiterCard() {
       build('span', { class: 'small' }, inVolts),
       build(
         'button',
-        { disabled: editor.showOriginal, onclick: openRuleDialog },
+        { disabled: isLocked('schutz'), onclick: openRuleDialog },
         'Nach Regel setzen …',
       ),
     ),

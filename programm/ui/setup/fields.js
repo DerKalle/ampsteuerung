@@ -2,35 +2,15 @@
 // Input fields bound to a value of the selected channel.
 
 import { clamp } from '../shared/format.js';
-import {
-  changeValue,
-  editor,
-  getPath,
-  isPathChanged,
-  onRefresh,
-  redraw,
-  refresh,
-  shownChannel,
-} from './editor.js';
+import { changeValue, getPath, isLocked, isPathChanged, redraw, shownChannel } from './editor.js';
 import { formatNumber, parseNumber, showsMetres, SPEED_OF_SOUND } from './numbers.js';
-import { build, labelled, showMessage } from './ui.js';
+import { build, showMessage } from './ui.js';
+import { showText } from './update.js';
 
 /** Conversion to metres may exceed the maximum by a rounding error. */
 const ROUNDING_TOLERANCE = 0.02;
 const FAST_STEP = 10;
-
-let refreshers = [];
-
-onRefresh(() => {
-  for (const update of refreshers) {
-    update();
-  }
-});
-
-/** Call before the fields are built again. */
-export function forgetFields() {
-  refreshers = [];
-}
+const ARROW_DIRECTIONS = { ArrowUp: 1, ArrowDown: -1 };
 
 const valueAt = (path) => getPath(shownChannel(), path);
 
@@ -50,15 +30,10 @@ function readInput(text, { label, min, max, factor }) {
   return null;
 }
 
-function stepWithArrowKeys(event, { path, min, max, step }) {
-  const direction = { ArrowUp: 1, ArrowDown: -1 }[event.key];
-  if (!direction) {
-    return;
-  }
-  event.preventDefault();
-  const change = direction * step * (event.shiftKey ? FAST_STEP : 1);
+function changeByStep(direction, isFast, { path, min, max, step }) {
+  const change = direction * step * (isFast ? FAST_STEP : 1);
   changeValue(path, clamp(Number((valueAt(path) + change).toFixed(3)), min, max), true);
-  refresh();
+  redraw();
 }
 
 /**
@@ -70,41 +45,42 @@ export function numberInput(options) {
   const settings = { step: 1, digits: 2, factor: 1, ...options };
   const { label, path, digits, factor } = settings;
   const shownText = () => formatNumber(valueAt(path) * factor, digits);
-  const input = build('input', {
+  return build('input', {
     id: 'field-' + path.replaceAll('.', '-'),
     inputMode: 'decimal',
     value: shownText(),
-    disabled: editor.showOriginal,
+    disabled: isLocked(path),
     'aria-label': label,
-    onfocus: () => input.select(),
-    onkeydown: (event) => stepWithArrowKeys(event, settings),
-    onchange() {
-      if (input.value === shownText()) {
-        return;
+    onfocus() {
+      this.select();
+    },
+    onkeydown(event) {
+      const direction = ARROW_DIRECTIONS[event.key];
+      if (direction) {
+        event.preventDefault();
+        this.value = shownText(); // The step starts at the value, not at a half-typed number
+        changeByStep(direction, event.shiftKey, settings);
       }
-      const value = readInput(input.value, settings);
+    },
+    // The browser reports no change if the typed text equals the one before the typing
+    onblur() {
+      showText(this, shownText());
+    },
+    onchange() {
+      const value = this.value === shownText() ? null : readInput(this.value, settings);
       if (value === null) {
-        input.value = shownText();
+        this.value = shownText();
         return;
       }
       changeValue(path, value);
       redraw();
     },
   });
-  refreshers.push(() => {
-    // Do not overwrite what is being typed
-    const isTyping = document.activeElement === input && editor.lastPath !== path;
-    if (!isTyping || editor.drag) {
-      input.value = shownText();
-    }
-  });
-  return input;
 }
 
 export function numberField(options) {
-  const field = labelled(options.label, numberInput(options));
-  field.classList.toggle('changed', isPathChanged(options.path));
-  return field;
+  const className = isPathChanged(options.path) ? 'field changed' : 'field';
+  return build('label', { class: className }, options.label, numberInput(options));
 }
 
 /** Delay in metres or milliseconds, as chosen by the user. Stored in milliseconds. */
@@ -127,7 +103,7 @@ export function choiceInput(label, path, choices) {
   return build(
     'select',
     {
-      disabled: editor.showOriginal,
+      disabled: isLocked(path),
       'aria-label': label,
       onchange() {
         changeValue(path, this.value);
@@ -142,7 +118,7 @@ export function checkbox(path, { inverted = false, ...attributes } = {}) {
   return build('input', {
     type: 'checkbox',
     checked: valueAt(path) !== inverted,
-    disabled: editor.showOriginal,
+    disabled: isLocked(path),
     onchange() {
       changeValue(path, this.checked !== inverted);
       redraw();

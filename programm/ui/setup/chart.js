@@ -12,11 +12,12 @@ import {
   levelLine,
   phaseLine,
   svgNode,
+  VIEW_WIDTH,
   xOf,
   yOf,
 } from './chart-svg.js';
 import { decibelsOf, multiply, phase } from './complex.js';
-import { editor, isSame, onRefresh, shownPreset } from './editor.js';
+import { editor, isSame, onRedraw, shownPreset } from './editor.js';
 import {
   bandsNotDrawn,
   feedingInputs,
@@ -33,6 +34,8 @@ const SECOND_NOTE_Y = 44;
 const BOTTOM_NOTE_Y = 352;
 /** Smaller effects of the input EQ are not worth a line. */
 const VISIBLE_DB = 0.05;
+const HANDLE_RADIUS = 8;
+const HANDLE_FONT_SIZE = 12;
 
 const showsInput = () => editor.side === 'input';
 const shownPart = (channel) => (showsInput() ? channel.ein : channel);
@@ -112,8 +115,12 @@ function drawWithInputEq(preset, index) {
   return 'Gestrichelt: mit Eingangs-EQ' + (isMixed ? ` (Eingänge ${numbers})` : '');
 }
 
+/** The chart shrinks with the page. On a phone the handles would be too small to see. */
+const handleScale = () => Math.max(1, (0.9 * VIEW_WIDTH) / ($('#chart').clientWidth || VIEW_WIDTH));
+
 function drawHandle(band, index, base) {
   const isSelected = index === editor.selectedBand;
+  const size = handleScale();
   const hasLevel = !/Allpass|Notch|pass$/.test(band.typ);
   const x = xOf(band.hz);
   const y = yOf(base + (hasLevel ? band.db : 0));
@@ -121,10 +128,10 @@ function drawHandle(band, index, base) {
     svgNode('circle', {
       cx: x,
       cy: y,
-      r: isSelected ? 10 : 8,
+      r: size * (isSelected ? HANDLE_RADIUS + 2 : HANDLE_RADIUS),
       fill: CHANNEL_COLORS[editor.channel],
       stroke: '#fff',
-      'stroke-width': isSelected ? 3 : 1.2,
+      'stroke-width': size * (isSelected ? 3 : 1.2),
       class: 'handle',
       'data-band': index,
     }),
@@ -132,9 +139,10 @@ function drawHandle(band, index, base) {
       'text',
       {
         x,
-        y: y + 4,
+        y: y + 4 * size,
         'text-anchor': 'middle',
-        style: 'fill:#06121f;font-weight:700;pointer-events:none',
+        style: `font-size:${HANDLE_FONT_SIZE * size}px`,
+        class: 'handle-number',
       },
       index + 1,
     ),
@@ -176,7 +184,7 @@ function drawFilterChart(preset) {
   }
 }
 
-onRefresh(() => {
+onRedraw(() => {
   $('#chart').replaceChildren();
   if (editor.showAcoustic && !showsInput()) {
     drawAcousticChart(shownPreset());

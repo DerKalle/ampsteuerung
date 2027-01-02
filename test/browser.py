@@ -24,6 +24,27 @@ class Browser:
         return page
 
 
+class Finger:
+    """Swipes with real touch events, which playwright does not offer."""
+
+    def __init__(self, page):
+        self._page = page
+        self._session = page.context.new_cdp_session(page)
+
+    def _send(self, kind, *points):
+        touch_points = [{"x": x, "y": y} for x, y in points]
+        event = {"type": kind, "touchPoints": touch_points}
+        self._session.send("Input.dispatchTouchEvent", event)
+
+    def swipe(self, x, y, dx, dy, steps=12):
+        self._send("touchStart", (x, y))
+        for step in range(1, steps + 1):
+            self._send("touchMove", (x + dx * step / steps, y + dy * step / steps))
+            self._page.wait_for_timeout(15)
+        self._send("touchEnd")
+        self._page.wait_for_timeout(400)
+
+
 @contextlib.contextmanager
 def open_browser():
     with sync_playwright() as playwright:

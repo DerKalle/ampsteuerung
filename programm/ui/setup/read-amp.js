@@ -13,6 +13,7 @@ import {
   showDialog,
   showMessage,
   warning,
+  withLockedDialog,
 } from './ui.js';
 
 const LOAD_WARNING =
@@ -43,7 +44,7 @@ async function readLoadedName(amp) {
 
 async function loadSlot(amp, slot, name, progress) {
   const request = { ...ampAddress(amp), platz: slot };
-  const { preset } = await runJob('/amp/platz', request, progress.update);
+  const { preset } = await withLockedDialog(() => runJob('/amp/platz', request, progress.update));
   closeDialog();
   preset.name = name;
   openPreset(preset);

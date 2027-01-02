@@ -29,8 +29,8 @@ export const editor = {
   lastPath: '',
   /** Set by live.js while connected to an amplifier. */
   live: null,
-  /** Unsaved preset that was replaced by another one. */
-  parked: null,
+  /** Unsaved presets that were replaced by another one. The last one comes back first. */
+  parked: [],
 };
 
 let undoStack = [];
@@ -44,32 +44,18 @@ export const isSame = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // ---------- Redrawing ----------
 
 const views = [];
-const quickViews = [];
 
+/** `view` must not replace elements that the user can be operating, see update.js. */
 export const onRedraw = (view) => views.push(view);
-/** `view` must be fast and must not replace elements that the user is operating. */
-export const onRefresh = (view) => quickViews.push(view);
 
-/** Updates curve, values, buttons and the live connection, for example while dragging. */
-export function refresh() {
-  for (const view of quickViews) {
+/** Brings the page and the live connection up to date, also many times while dragging. */
+export function redraw() {
+  for (const view of views) {
     view();
   }
   // A dragged band goes to the amplifier when it is released
   if (!editor.drag) {
     editor.live?.push();
-  }
-}
-
-/** Rebuilds the page and keeps the focus. */
-export function redraw() {
-  const focused = document.activeElement?.id;
-  for (const view of views) {
-    view();
-  }
-  refresh();
-  if (focused) {
-    document.getElementById(focused)?.focus({ preventScroll: true });
   }
 }
 
@@ -91,6 +77,13 @@ export const currentChannel = () => editor.preset.kanaele[editor.channel];
 export const isCvr = () => editor.preset.amp === 'CVR';
 /** Prefix for paths of filters: those of the channel or of its input. */
 export const filterPrefix = () => (editor.side === 'input' ? 'ein.' : '');
+
+/** What live.js may send while the amplifier plays. The program refuses everything else. */
+const LIVE_PATHS = /^((ein\.)?(eq|delay)|ein\.aus|trim|offen)(\.|$)/;
+
+/** True if the value is only shown and cannot be changed now. */
+export const isLocked = (path) =>
+  editor.showOriginal || (editor.live !== null && !LIVE_PATHS.test(path));
 
 export const isPathChanged = (path) =>
   !isSame(getPath(currentChannel(), path), getPath(editor.original.kanaele[editor.channel], path));
@@ -201,7 +194,7 @@ export function markSaved(preset = editor.preset) {
 /** For presets that exist only here, like converted ones. */
 export function markUnsaved() {
   savedState = '';
-  refresh();
+  redraw();
 }
 
 /** Never asks: unsaved changes are kept aside and come back with one button. */
@@ -209,10 +202,12 @@ export function parkUnsavedPreset() {
   if (editor.live || !hasUnsavedChanges()) {
     return;
   }
-  if (savedState && !findDifferences(JSON.parse(savedState), editor.preset).length) {
+  const saved = savedState ? JSON.parse(savedState) : null;
+  const hasSameName = saved?.name === editor.preset.name;
+  if (hasSameName && !findDifferences(saved, editor.preset).length) {
     return;
   }
-  editor.parked = copy(editor.preset);
+  editor.parked.push(copy(editor.preset));
 }
 
 export function showPreset(preset, { channel = 0, original = preset } = {}) {
@@ -241,8 +236,11 @@ export function openPreset(preset) {
 }
 
 export function restoreParkedPreset() {
-  const { parked } = editor;
-  editor.parked = null;
-  openPreset(parked);
+  const preset = editor.parked.pop();
+  const others = editor.parked;
+  editor.parked = [];
+  openPreset(preset);
+  // The one that was just left comes last, so that going back again reaches all of them
+  editor.parked.push(...others);
   markUnsaved();
 }
