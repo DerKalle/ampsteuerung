@@ -7,7 +7,6 @@ packet is checked: only what is needed may ever be sent to an amplifier.
 
 import contextlib
 import copy
-import io
 import json
 import os
 import struct
@@ -829,18 +828,18 @@ def test_cvr_faults():
         amp = ObservedCvr(CVR_IP)
         controller.add_amp(amp)
         run_cvrs(network, [amp], 2)
-        watchers, file = {}, io.StringIO()
+        watchers, rows = {}, []
         for states in ([0, 0, 0, 3], [0, 6, 4, 3], [0, 0, 4, 3]):
             simulator.states = states
             run_cvrs(network, [amp], 1)
-            recorder._record_amp(amp, controller, watchers, file)
+            rows.append(recorder._record_amp(amp, controller, watchers))
         check("state 3 is no fault", amp.readings["stoerung"][3] == "", amp.readings["stoerung"])
         check("and is not called open", amp.readings["zustand"][3] == "Zustand 3")
         texts = [text for _, text in controller.journal.recent()][-3:]
         expected = ["Kanal 2: DC-Schutz", "Kanal 3: Überlast", "Kanal 2: DC-Schutz vorbei"]
         has_all = all(text.endswith(end) for text, end in zip(texts, expected))
         check("faults in the log", has_all and len(texts) == 3, texts)
-        columns = [line.split(";")[-1] for line in file.getvalue().splitlines()]
+        columns = [row.rstrip("\n").split(";")[-1] for row in rows]
         recorded = ["", "Kanal 2 DC-Schutz, Kanal 3 Überlast", "Kanal 3 Überlast"]
         check("faults in the recording", columns == recorded, columns)
 
