@@ -502,6 +502,7 @@ class ObservedIpd(ObservedAmp):
     def _do_step(self):
         if not self._is_set_up:
             self._set_up()
+            self.insist_on_quiet_values()
         if self.preset != self._known_preset:
             self._is_set_up = False
             return
@@ -529,6 +530,7 @@ class ObservedIpd(ObservedAmp):
             )
         self._link.close()
         self._is_set_up = False
+        self.note_interruption()
         time.sleep(1)
 
     def run(self):
