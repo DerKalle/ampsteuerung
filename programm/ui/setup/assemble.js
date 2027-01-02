@@ -75,6 +75,7 @@ function presetName(boxes) {
 async function loadBox(channel, box, amp) {
   const path = `${BOX_FOLDER}${box}.json`;
   const answer = await post('/bib/laden', { pfad: path, fuer: amp });
+  channel.offen = true;
   if (answer.amp === amp) {
     Object.assign(channel, pickFields(answer.daten, PARTS.kanal));
     return [];
@@ -82,6 +83,8 @@ async function loadBox(channel, box, amp) {
   const request = { kanal: answer.daten, von: answer.amp, nach: amp };
   const converted = await post('/wandeln', request);
   Object.assign(channel, pickFields(converted.kanal, PARTS.kanal));
+  // Muted if the box gets much louder by the conversion
+  channel.offen = converted.kanal.offen !== false;
   return [`${box} umgerechnet`, ...converted.hinweise];
 }
 
@@ -99,8 +102,8 @@ async function assemble(amp, selection) {
       notes.push(...(await loadBox(channel, box, amp)));
     } else {
       channel.name = '';
+      channel.offen = false;
     }
-    channel.offen = Boolean(box);
     writeMix(channel, amp, { inputs: box ? inputs : '', db: 0, source: 'a' });
   }
   preset.name = presetName(boxes);

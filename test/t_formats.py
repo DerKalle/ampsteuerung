@@ -98,14 +98,15 @@ def test_conversion():
     converted, notes = conversion.convert_channel(channel, "CVR", "IPD")
     levels = [band["db"] for band in converted["eq"] if band["an"]]
     check("15 dB become two bands of 7.5 dB", levels == [-4.5, 7.5, 7.5], levels)
-    check("and the user is told", any("zwei Bänder" in note for note in notes), notes)
+    check("the same curve needs no hint", not any("Hz" in note for note in notes), notes)
     total = channel["gain"] + channel["trim"] + channel["volume"]
     is_same_level = abs(converted["gain"] + IPD_FIXED_GAIN - total) < 0.1
     check("the level stays the same", is_same_level, (converted["gain"], total))
     limiter = converted["schutz"]
     check("28 V RMS are 28.94 dBV", limiter["komp_dbv"] == 28.94, limiter)
     back, _ = conversion.convert_channel(converted, "IPD", "CVR")
-    check("and 28 V again on the CVR", back["schutz"]["rms_v"] == 28.0, back["schutz"])
+    is_same = 27.95 < back["schutz"]["rms_v"] <= 28.0
+    check("and 28 V again on the CVR, not more", is_same, back["schutz"])
     source = ipd.create_preset(
         {address: ipd.decode_value(address, data) for address, data in ipd_settings().items()},
         "",

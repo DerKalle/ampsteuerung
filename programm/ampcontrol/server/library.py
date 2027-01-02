@@ -166,6 +166,13 @@ def convert(request):
     return {"kanal": channel, "hinweise": notes}
 
 
+def convert_preset(request):
+    preset, notes = conversion.convert_preset(
+        request["preset"], request["nach"], [int(index) for index in request["kanaele"]]
+    )
+    return {"preset": preset, "hinweise": notes}
+
+
 def check_preset(preset):
     """Raises if the amplifier would not accept a value."""
     if preset["amp"] == "CVR":
@@ -184,6 +191,11 @@ def _update_ipd_version(name, box):
         return "Die IPD-Fassung wurde von Hand geändert und bleibt, bitte vergleichen"
     channel = own_formats.read_box(box, "CVR")["daten"]
     converted, notes = conversion.convert_channel(channel, "CVR", "IPD")
+    if converted.get("offen") is False:
+        # A box cannot store that it must be muted. Without this version, every use converts it
+        # again, with the warning
+        box["fassungen"].pop("IPD", None)
+        return "; ".join(["Keine IPD-Fassung gespeichert", *notes])
     converted["name"] = name[:_IPD_NAME_LENGTH]
     own_formats.update_box(name, "IPD", converted, box)
     return "; ".join(["IPD-Fassung neu berechnet", *notes])
