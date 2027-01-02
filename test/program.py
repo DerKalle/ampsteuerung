@@ -142,6 +142,12 @@ def send(path, **request):
     return answer
 
 
+def undo():
+    """Press the undo button and agree to its question."""
+    step = state()["regie"]["rueckgaengig"]
+    return send("/undo", nr=step["nr"], gefragt=step["fragen"])
+
+
 # ---------- Processes ----------
 
 

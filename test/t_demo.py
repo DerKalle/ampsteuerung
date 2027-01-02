@@ -64,6 +64,60 @@ def test_standby(page):
     check("open again", page.evaluate(READ_FIRST_MUTE) == 0)
 
 
+def test_taking_back(page):
+    """The same questions as in the program, see t_take_back.py and t_stays_quiet.py."""
+    channel = "CVR 10.10.0.21/0"
+    levels = page.evaluate(
+        """async (channel) => {
+          const post = (path, request) =>
+            fetch(path, { method: 'POST', body: JSON.stringify(request) }).then((r) => r.json());
+          const level = async () => (await readState()).amps[0].ist['gain/0'];
+          const readState = () => fetch('/stand').then((r) => r.json());
+          const result = {};
+          await post('/gruppe/gain', { gruppe: 'Main', wert: -30 });
+          const before = await level();
+          const { Main, ...others } = (await readState()).regie.gruppen;
+          const kept = Object.entries(others).map(([name, group]) => [name, group.kanaele]);
+          const rest = Main.kanaele.filter((key) => key !== channel);
+          const gruppen = { Main: rest, Neu: [channel], ...Object.fromEntries(kept) };
+          await post('/gruppen', { gruppen });
+          const { Neu } = (await readState()).regie.gruppen;
+          result.regrouped = [before, await level(), Neu.gain, Neu.A[1].db];
+          result.limit = (await post('/gruppe/gain', { gruppe: 'Main', wert: 12 })).fehler;
+          result.highest = (await readState()).regie.gruppen.Main.gain;
+          await post('/stand/speichern', { name: 'Eins' });
+          await post('/setzen', { amp: 'CVR 10.10.0.21', p: 'mute/1', wert: 1 });
+          result.undo = (await readState()).regie.rueckgaengig;
+          result.lines = (await post('/stand/vergleich', { name: 'Eins' })).zeilen;
+          result.refused = await post('/stand/laden', { name: 'Eins', zeilen: [] });
+          return result;
+        }""",
+        channel,
+    )
+    check("regrouping keeps level and EQ", levels["regrouped"] == [-33, -33, -30, -3], levels)
+    is_limited = levels["highest"] == 3 and "Main links, Main rechts sind am" in levels["limit"]
+    check("highest level of a group", is_limited, levels)
+    line = "Main links Kanal 2: stumm → offen"
+    check("undo names what opens", levels["undo"]["fragen"] == [line], levels["undo"])
+    check("differences in plain German", levels["lines"] == [line], levels["lines"])
+    check("loads only what was shown", levels["refused"].get("zeilen") == [line], levels)
+    page.wait_for_timeout(400)
+    page.click("#undo")
+    page.click("#dialog .primary")
+    page.wait_for_timeout(300)
+    message = page.inner_text("#message")
+    check("taken back", message == "Zurückgenommen: Main links Kanal 2 stumm", message)
+    check("names the missing amplifier", "weiter: Monitor 3+4" in ask_mute_all(page))
+
+
+def ask_mute_all(page):
+    page.click('a[href="#programm"]')
+    page.click("#mute-all")
+    text = page.inner_text("#dialog")
+    page.click('#dialog button:has-text("Abbrechen")')
+    return text
+
+
 def test_live(page, setup, questions):
     title = setup.locator("#live-title").inner_text()
     check("live shows the preset", "Top12 + Sub18" in title, title)
@@ -161,6 +215,10 @@ def main():
         test_live(page, setup, questions)
         test_live_input_eq(page, setup)
         test_presets(page, setup)
+        page.goto(url)
+        page.reload()
+        page.wait_for_selector(".amp .channel-row")
+        test_taking_back(page)
     finish()
 
 

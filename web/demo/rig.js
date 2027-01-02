@@ -1,6 +1,8 @@
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // The example rig: six amplifiers and four groups. Field names follow the answer of /stand.
 
+import { describeChanges, describeRisks } from './changes.js';
+
 const MAX_LOG_ENTRIES = 30;
 const MAX_UNDO_STEPS = 60;
 /** Changes of the same value within this time are undone together. */
@@ -181,10 +183,11 @@ export const inputsOf = (amp, index) =>
 
 // ---------- States and undo ----------
 
-const undoStates = [];
-let lastChange = { key: '', time: 0 };
+/** { number, text, state } */
+const undoSteps = [];
+let lastChange = { key: '', time: 0, number: 0 };
 
-export const undoCount = () => undoStates.length;
+export const undoCount = () => undoSteps.length;
 
 export const readState = () =>
   JSON.stringify({
@@ -203,22 +206,46 @@ export function restoreState(state) {
   });
 }
 
+/** German lines: what would change with this state. */
+export const compareWithNow = (state) =>
+  describeChanges(rig.amps, JSON.parse(readState()), JSON.parse(state));
+
 /** Call before a change. Without a key every call is a step of its own. */
-export function recordUndoStep(key = '') {
+export function recordUndoStep(text, key = '') {
   const time = performance.now();
+  let { number } = lastChange;
   if (!key || key !== lastChange.key || time - lastChange.time > SAME_CHANGE_MS) {
-    undoStates.push(readState());
-    undoStates.splice(0, undoStates.length - MAX_UNDO_STEPS);
+    number += 1;
+    undoSteps.push({ number, text, state: readState() });
+    undoSteps.splice(0, undoSteps.length - MAX_UNDO_STEPS);
   }
-  lastChange = { key, time };
+  undoSteps.at(-1).text = text;
+  lastChange = { key, time, number };
 }
 
-/** Throws if there is nothing to undo. */
-export function undo() {
-  if (!undoStates.length) {
+/** What the undo button would take back now, null if there is nothing. */
+export function describeUndo() {
+  const step = undoSteps.at(-1);
+  if (!step) {
+    return null;
+  }
+  const risks = describeRisks(rig.amps, JSON.parse(readState()), JSON.parse(step.state));
+  return { nr: step.number, text: step.text, fragen: risks };
+}
+
+/** Throws if there is nothing to undo, or if it is not what the page has shown. */
+export function undo({ nr: number, gefragt: agreed = [] }) {
+  const newest = describeUndo();
+  if (!newest) {
     throw Error('nichts zum Zurücknehmen');
   }
-  restoreState(undoStates.pop());
+  if (newest.nr !== number || newest.fragen.some((line) => !agreed.includes(line))) {
+    throw Error(
+      `Inzwischen hat sich etwas geändert, zuletzt: ${newest.text}. ` +
+        'Bitte noch einmal auf „Rückgängig“ drücken',
+    );
+  }
+  restoreState(undoSteps.pop().state);
   lastChange.key = '';
-  log('Zurückgenommen');
+  log('Zurückgenommen: ' + newest.text);
 }

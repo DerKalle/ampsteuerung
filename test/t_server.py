@@ -26,6 +26,7 @@ from program import (
     running_program,
     send,
     state,
+    undo,
     value,
     values,
     wait_until,
@@ -66,7 +67,7 @@ def test_group_levels():
     send("/gruppe/balance", gruppe=ALL, wert=5)
     tops_lowered = expected(tops=-8, subs=-3)
     check("balance +5: only tops", gains_are(CVR, tops_lowered), values(CVR, "gain"))
-    post("/undo")
+    undo()
     is_undone = wait_until(lambda: gains_are(CVR, subs_lowered) and is_settled())
     check("undo", is_undone and groups()[ALL]["balance"] == -4)
     send("/gruppe/balance", gruppe=ALL, wert=0)
@@ -90,7 +91,7 @@ def test_mute_all():
     check("what was muted before stays muted", values(CVR, "mute") == [0, 0, 0, 1])
     set_mute(CVR, 3, False)
     send("/alles/stumm", an=True)
-    send("/undo")
+    undo()
     is_undone = not state()["regie"]["alles_stumm"] and value(CVR, "mute/0") == 0
     check("undo takes it back completely", is_undone)
     send("/alles/stumm", an=True)

@@ -25,11 +25,24 @@ def check_selection(selection):
             seen.add(channel)
 
 
+def _create_group(channels, old_groups):
+    """If all channels come from one group, its level and EQ go on, so nothing changes."""
+    sources = [
+        next((group for group in old_groups.values() if channel in group["kanaele"]), None)
+        for channel in channels
+    ]
+    source = sources[0] if sources else None
+    if source and all(other is source for other in sources):
+        return {**copy.deepcopy(source), "kanaele": []}
+    return new_group()
+
+
 def _new_groups(rig, old_groups, selection):
     present = set(rig.all_channels())
     groups = {}
     for name, channels in selection.items():
-        group = copy.deepcopy(old_groups[name]) if name in old_groups else new_group()
+        is_known = name in old_groups
+        group = copy.deepcopy(old_groups[name]) if is_known else _create_group(channels, old_groups)
         # Channels of amplifiers that are not connected right now stay in their group
         absent = [c for c in group["kanaele"] if c not in present and c not in channels]
         group["kanaele"] = [c for c in channels if c in present] + absent
@@ -38,58 +51,32 @@ def _new_groups(rig, old_groups, selection):
     return groups
 
 
-def _group_of_channel(groups):
-    return {channel: group for group in groups.values() for channel in group["kanaele"]}
-
-
-def _leave_group(rig, channel, group):
-    """Values that take back EQ and level of the group."""
-    amp, index = rig.channel(channel)
+def _values_before_eq(rig, channel):
+    """Values that take back the EQ of a group."""
+    amp, _ = rig.channel(channel)
     places = {place for _, place in rig.eq_places(channel)}
-    values = {
-        name: value
+    return {
+        (amp_id(amp), name): value
         for name, value in amp.initial.items()
         if name.startswith("eq") and int(name.split("/")[1]) in places
     }
-    if channel in group["basis"]:
-        values[f"gain/{index}"] = group["basis"][channel]
-    return values
-
-
-def _join_group(rig, channel, group, values):
-    """Shift the channel by the level of its new group."""
-    if not (group["gain"] or group.get("balance")):
-        return {}
-    amp, index = rig.channel(channel)
-    name = f"gain/{index}"
-    base = values.get(name, amp.wanted.get(name, amp.current.get(name)))
-    if base is None:
-        return {}
-    group["basis"][channel] = base
-    return {name: base + rig.level_offset(group, channel)}
 
 
 def regroup(rig, old_groups, selection):
     """Return (new groups, {(amp id, value name): value}).
 
-    Channels that leave a group lose its EQ and level.
+    Every channel keeps its level. A channel without base level gets one that fits to its new group
+    when the group is moved, see Controller._group_levels(). The EQ is the one of the new group.
     """
     groups = _new_groups(rig, old_groups, selection)
-    old_group_of = _group_of_channel(old_groups)
-    new_group_of = _group_of_channel(groups)
     old_name_of = {c: name for name, group in old_groups.items() for c in group["kanaele"]}
     new_name_of = {c: name for name, channels in selection.items() for c in channels}
     all_values = {}
     for channel in rig.all_channels():
         if old_name_of.get(channel) == new_name_of.get(channel):
             continue
-        values = {}
-        if channel in old_group_of:
-            values = _leave_group(rig, channel, old_group_of[channel])
-        if channel in new_group_of:
-            values.update(_join_group(rig, channel, new_group_of[channel], values))
-        amp, _ = rig.channel(channel)
-        all_values.update({(amp_id(amp), name): value for name, value in values.items()})
+        if channel in old_name_of:
+            all_values.update(_values_before_eq(rig, channel))
     rig.align_shared_eq(groups)
     for group in groups.values():
         if group["eq_benutzt"]:

@@ -9,6 +9,7 @@ import time
 from ..errors import UserError
 from ..storage import write_json
 from .groups import amp_id
+from .wording import describe_changes
 
 
 def without_modified_mark(name):
@@ -81,6 +82,7 @@ class SavedStates:
         """Return (German lines for the user, {(amp id, value name): saved value}, groups)."""
         state = self.load(name)
         lines = []
+        changes_by_amp = []
         values = {}
         for id_, saved in state["amps"].items():
             amp = amps.get(id_)
@@ -92,19 +94,17 @@ class SavedStates:
                     "Wird ausgelassen"
                 )
             else:
-                amp_lines, amp_values = _compare_values(amp, saved["werte"])
-                lines += amp_lines
-                values.update({(id_, key): value for key, value in amp_values.items()})
-        return lines, values, state["gruppen"]
+                changes = _find_changes(amp, saved["werte"])
+                changes_by_amp.append((amp, changes))
+                values.update({(id_, key): value for key, (_, value) in changes.items()})
+        return describe_changes(changes_by_amp) + lines, values, state["gruppen"]
 
 
-def _compare_values(amp, saved):
-    lines = []
-    values = {}
+def _find_changes(amp, saved):
+    """{value name: (current value, saved value)}"""
+    changes = {}
     for name, value in saved.items():
         current = amp.current.get(name)  # None: not known right now, for example after power-on
         if None not in (current, value) and not amp.is_same(name, current, value):
-            current = round(current, 2)
-            lines.append(f"{amp.display_name()} {name}: {current:g} → {round(value, 2):g}")
-            values[name] = value
-    return lines, values
+            changes[name] = (current, value)
+    return changes

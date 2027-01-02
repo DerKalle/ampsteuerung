@@ -14,6 +14,7 @@ from program import (
     post,
     running_program,
     send,
+    undo,
     value,
     values,
     wait_until,
@@ -76,7 +77,7 @@ def main():
         page = browser.open_page(width=1200, height=900)
         page.goto(URL + "/#gruppen")
         test_button(page)
-        post("/undo")
+        undo()
         is_undone = wait_until(lambda: values(CVR, "einaus") == BYPASSED)
         check("undo", is_undone, values(CVR, "einaus"))
     finish()

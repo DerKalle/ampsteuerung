@@ -32,11 +32,20 @@ from .journal import Journal
 from .mute_memory import MuteMemory
 from .regrouping import check_selection, regroup
 from .saved_states import SavedStates
+from .wording import (
+    decimal,
+    describe_changes,
+    describe_place,
+    describe_value,
+    is_risky,
+    signed_decibels,
+)
 
 _DEFAULT_GROUP = "Alle"
 _GAIN_RANGE = (-60, 20)
 _BALANCE_RANGE = (-12, 12)
 _ROUNDING_DB = 0.05
+_LEVEL_STEP_DB = 0.1
 _BAND_RANGES = {"hz": (20, 20000, 0), "db": (-12, 12, 1), "q": (0.4, 25, 1)}
 """Lowest and highest value, digits."""
 
@@ -153,17 +162,19 @@ class Controller:
                 values[(id_, name)] = value
         return values
 
-    def _create_step(self, label, *, can_merge=False, groups=None):
+    def _create_step(self, text, key, *, can_merge):
         return Step(
-            label=label,
+            key=key or text,
+            text=text,
             can_merge=can_merge,
-            groups=copy.deepcopy(self.groups if groups is None else groups),
+            groups=copy.deepcopy(self.groups),
             opened_before_mute_all=copy.copy(self._opened_before_mute_all),
         )
 
-    def _record(self, keys, label, *, can_merge=False, groups=None):
-        """Call before a change. Returns False if it continues the last undo step."""
-        step = self._create_step(label, can_merge=can_merge, groups=groups)
+    def _record(self, keys, text, *, key=None, can_merge=False):
+        """Call before a change. text: what the user reads at the undo button. key: default is the
+        text. Returns False if it continues the last undo step."""
+        step = self._create_step(text, key, can_merge=can_merge)
         return self.history.record(step, self._wanted_values(keys))
 
     # ---------- Single values ----------
@@ -173,7 +184,10 @@ class Controller:
         with self.lock:
             amp = self.amps[id_]
             earlier_steps = self.history.snapshot()
-            is_new = self._record([(id_, name)], f"{id_} {name}", can_merge=True)
+            text = f"{amp.display_name()} {describe_place(amp, name)}"
+            action = "Pegel" if name.startswith("gain") else describe_value(name, value)
+            step_text, key = f"{text} {action}", f"{id_} {name}"
+            is_new = self._record([(id_, name)], step_text, key=key, can_merge=True)
             fault = amp.set_wanted(name, value)
             if fault:
                 self.history.steps = earlier_steps
@@ -181,7 +195,9 @@ class Controller:
             self._forget_opened([(id_, name)])
             if name.startswith("gain"):
                 self._move_base_level(f"{id_}/{name.split('/')[1]}", amp.wanted[name])
-            self.log(f"{amp.display_name()} {name} = {amp.wanted[name]:g}", replace=not is_new)
+            old_value = self.history.steps[-1].values.get((id_, name), amp.wanted[name])
+            lines = describe_changes([(amp, {name: (old_value, amp.wanted[name])})])
+            self.log(lines[0], replace=not is_new)
 
     def _move_base_level(self, channel, level):
         for group in self.groups.values():
@@ -208,7 +224,7 @@ class Controller:
                 # Right after a job the settings are not known yet, but muting must work
                 if amp and (f"mute/{index}" in amp.current or (is_muted and amp.last_seen)):
                     values[(amp_id(amp), f"mute/{index}")] = 1 if is_muted else 0
-            self._record(values, f"mute {name}")
+            self._record(values, f"Gruppe {name} {'stumm' if is_muted else 'offen'}")
             self._forget_opened(values)
             faults = self._send(values)
             self.log(f"{name}: {'stumm' if is_muted else 'offen'}")
@@ -234,7 +250,7 @@ class Controller:
             for id_, amp in self.amps.items():
                 if amp.last_seen:  # Also right after a job, when the settings are not known yet
                     values.update({(id_, name): 1 for name in amp.mute_names()})
-            self._record(values, "alles stumm")
+            self._record(values, "Alles stumm")
             # A second press finds nothing open and must not forget the first one
             self._opened_before_mute_all = opened or self._opened_before_mute_all or set()
             faults = self._send(values)
@@ -252,7 +268,7 @@ class Controller:
                 for id_, name in self._mute_values()
                 if (id_, name) in opened and self.amps[id_].wanted.get(name) == 1
             }
-            self._record(values, "alles stumm")
+            self._record(values, "Wieder an nach „Alles stumm“")
             self._opened_before_mute_all = None
             faults = self._send(values)
             self.log("Alles wieder wie vor „Alles stumm“")
@@ -264,12 +280,6 @@ class Controller:
             self._opened_before_mute_all = (self._opened_before_mute_all - set(keys)) or None
 
     # ---------- Group level ----------
-
-    def set_group_gain(self, name, gain):
-        with self.lock:
-            group = self.groups[name]
-            gain = _limited(gain, *_GAIN_RANGE)
-            self._set_group_level(name, gain, group.get("balance", 0.0), "Gruppenpegel", gain)
 
     def set_group_balance(self, name, balance):
         """Positive: more sub, so the tops get quieter. Negative: less sub."""
@@ -283,10 +293,10 @@ class Controller:
             self._set_group_level(name, group["gain"], balance, "Top/Sub", balance)
 
     def _group_levels(self, group, target):
-        """Return (values, base levels, names of amplifiers that cannot get so loud)."""
+        """Return (values, base levels, {amplifier that cannot get so loud: missing dB})."""
         values = {}
         base_levels = dict(group["basis"])
-        limited = set()
+        missing = {}
         for channel in group["kanaele"]:
             amp, index = self.amps.channel(channel)
             name = f"gain/{index}"
@@ -297,24 +307,47 @@ class Controller:
             base = base_levels.setdefault(channel, base)
             level = base + self.amps.level_offset(target, channel)
             # Below the lowest level nothing is lost: the base level brings the balance back
-            if level > amp.highest_level(name) + _ROUNDING_DB:
-                limited.add(amp.display_name())
+            excess = level - amp.highest_level(name)
+            if excess > _ROUNDING_DB:
+                missing[amp] = max(excess, missing.get(amp, 0))
             values[(amp_id(amp), name)] = level
-        return values, base_levels, limited
+        return values, base_levels, missing
+
+    def set_group_gain(self, name, gain):
+        """As loud as possible if an amplifier cannot get so loud, so that the balance stays."""
+        with self.lock:
+            group = self.groups[name]
+            gain = _limited(gain, *_GAIN_RANGE)
+            balance = group.get("balance", 0.0)
+            _, _, missing = self._group_levels(group, {**group, "gain": gain})
+            if not missing or gain <= group["gain"]:
+                self._set_group_level(name, gain, balance, "Pegel", gain)
+                return
+            possible = (gain - max(missing.values()) + _ROUNDING_DB) / _LEVEL_STEP_DB
+            highest = max(group["gain"], round(math.floor(possible) * _LEVEL_STEP_DB, 1))
+            if highest > group["gain"]:
+                self._set_group_level(name, highest, balance, "Pegel", highest)
+            raise UserError(self._describe_limit(name, highest, missing))
+
+    @staticmethod
+    def _describe_limit(name, gain, missing):
+        largest = max(missing.values())
+        # Only these stop the group, the others could still get a bit louder
+        stopping = [amp for amp, db in missing.items() if largest - db <= _LEVEL_STEP_DB]
+        names = ", ".join(sorted({amp.display_name() for amp in stopping}))
+        verb = "ist" if len(stopping) == 1 else "sind"
+        return (
+            f"Mehr geht nicht, {name} steht auf {signed_decibels(gain)}: {names} {verb} am Anschlag"
+        )
 
     def _set_group_level(self, name, gain, balance, title, shown_value):
         group = self.groups[name]
         target = {**group, "gain": gain, "balance": balance}
-        values, base_levels, limited = self._group_levels(group, target)
-        if limited and gain > group["gain"]:
-            raise UserError(
-                f"Gruppe bleibt bei {group['gain']:+.1f} dB: {', '.join(sorted(limited))} "
-                "ist am Anschlag, sonst verschiebt sich die Balance"
-            )
-        is_new = self._record(values, f"{title} {name}", can_merge=True)
+        values, base_levels, _ = self._group_levels(group, target)
+        is_new = self._record(values, f"Gruppe {name} {title}", can_merge=True)
         group.update(gain=gain, balance=balance, basis=base_levels)
         faults = self._send(values)
-        self.log(f"{name}: {title} {shown_value:+.1f} dB", replace=not is_new)
+        self.log(f"{name}: {title} {signed_decibels(shown_value)}", replace=not is_new)
         _raise_faults(faults)
 
     # ---------- Group EQ ----------
@@ -327,7 +360,9 @@ class Controller:
         for key, (low, high, digits) in _BAND_RANGES.items():
             if key in request:
                 band[key] = _limited(request[key], low, high, digits)
-        values = f"{band['hz']:g} Hz, {band['db']:+.1f} dB, Q {band['q']:g}"
+        values = (
+            f"{decimal(band['hz'], 0)} Hz, {signed_decibels(band['db'])}, Güte {decimal(band['q'])}"
+        )
         return f"EQ {group['seite']} Band {index + 1}: {values}"
 
     def _change_eq(self, group, request):
@@ -363,7 +398,8 @@ class Controller:
                     copy_eq(group, groups[other])
                 values.update(self.amps.eq_values(groups[other]))
             action = request.get("band", sorted(request)[0])
-            is_new = self._record(values, f"eq {name} {action}", can_merge=True)
+            key = f"eq {name} {action}"
+            is_new = self._record(values, f"Gruppe {name} EQ", key=key, can_merge=True)
             self.groups = groups
             faults = self._send(values)
             self.log(f"{name}: {text}", replace=not is_new and "band" in request)
@@ -380,7 +416,7 @@ class Controller:
             }
             if not values:
                 raise UserError("Der Eingangs-EQ ist hier schon eingeschaltet")
-            self._record(values, "eingang ein")
+            self._record(values, f"Gruppe {name} Eingangs-EQ ein")
             faults = self._send(values)
             self.log(f"{name}: Eingangs-EQ eingeschaltet ({len(values)} Eingänge)")
         _raise_faults(faults)
@@ -451,9 +487,10 @@ class Controller:
             if old_value is None or new_value is None or amp.wanted.get(name) != old_value:
                 return
             kind, index = name.split("/")[:2]
-            subject = "EQ" if kind.startswith("eq") else name
-            label = f"Änderung am Gerät {amp_id(amp)} {subject}"
-            is_new = self._record([(amp_id(amp), name)], label, can_merge=True)
+            key = f"Gerät {amp_id(amp)} {'EQ' if kind.startswith('eq') else name}"
+            place = f"{amp.display_name()} {describe_place(amp, name)}"
+            text = f"Änderung am Gerät, {place} {describe_value(name, new_value)}"
+            is_new = self._record([(amp_id(amp), name)], text, key=key, can_merge=True)
             if kind == "gain":
                 channel = channel_id(amp, index)
                 for group in self.groups.values():
@@ -462,7 +499,7 @@ class Controller:
             self._adopt_value(amp, name, old_value, new_value)
             if kind.startswith("eq"):
                 amp.is_eq_changed_outside = True
-            self._report_change(amp, kind, int(index), new_value, replace=not is_new)
+            self._report_change(amp, name, new_value, replace=not is_new)
 
     @staticmethod
     def _adopt_value(amp, name, old_value, new_value):
@@ -479,45 +516,87 @@ class Controller:
             else:
                 amp.initial[name] = new_value
 
-    def _report_change(self, amp, kind, index, value, *, replace):
-        if kind.startswith("eq"):
-            text = "Eingangs-EQ geändert"
-        elif kind == "gain":
-            text = f"Pegel {value:.1f} dB"
-        elif kind == "einaus":
-            text = "Eingangs-EQ " + ("aus" if value else "ein")
-        else:
-            text = "stumm" if value else "offen"
-        is_input = amp.amp_type == "CVR" and kind.startswith(("eq", "einaus"))
-        channel = f"{'Eingang' if is_input else 'Kanal'} {index + 1}"
-        place = "im Setup" if amp.is_live_in_setup else "am Gerät"
-        headline = place[0].upper() + place[1:]
-        amp.outside_change = (f"{headline} geändert: {channel} {text}", time.perf_counter())
-        self.log(f"{amp.display_name()} {channel} {place} geändert: {text}", replace=replace)
+    def _report_change(self, amp, name, value, *, replace):
+        change = f"{describe_place(amp, name)} {describe_value(name, value)}"
+        place = "Im Setup" if amp.is_live_in_setup else "Am Gerät"
+        self._show_change(amp, f"{place} geändert: {change}", replace=replace)
+
+    def report_insisting(self, amp, names):
+        """After an interruption the amplifier was louder than wanted, see ObservedAmp."""
+        wanted = [
+            f"{describe_place(amp, name)} {describe_value(name, amp.wanted[name])}"
+            for name in names
+        ]
+        text = "Nach Unterbrechung wieder wie eingestellt: " + ", ".join(wanted)
+        self._show_change(amp, text)
+
+    def _show_change(self, amp, text, *, replace=False):
+        amp.outside_change = (text, time.perf_counter())
+        self.log(f"{amp.display_name()}: {text}", replace=replace)
 
     # ---------- Undo ----------
 
-    def undo(self):
+    def _values_before(self, step):
+        """{(amp id, name): value}, without what the amplifier does not have any more."""
+        return {
+            (id_, name): value
+            for (id_, name), value in step.values.items()
+            if name in self.amps[id_].current
+        }
+
+    def _find_risky_changes(self, values):
+        """values: {(amp id, name): new value}. What opens or gets much louder, as lines."""
+        current = self._wanted_values(values)
+        changes_by_amp = {}
+        for (id_, name), new in values.items():
+            old = current.get((id_, name))
+            if old is not None and is_risky(name, old, new):
+                changes_by_amp.setdefault(self.amps[id_], {})[name] = (old, new)
+        return describe_changes(changes_by_amp.items())
+
+    def _describe_undo(self):
+        """What the undo button would take back now. The page asks before "fragen" happens."""
+        if not self.history.steps:
+            return None
+        step = self.history.steps[-1]
+        questions = self._find_risky_changes(self._values_before(step))
+        return {"nr": step.number, "text": step.text, "fragen": questions}
+
+    def undo(self, number, agreed):
+        """Take back the newest step. All devices share the steps, so it must still be the one that
+        the user saw. agreed: the "fragen" the user has confirmed. Returns the text of the step."""
         with self.lock:
-            if not self.history.steps:
+            newest = self._describe_undo()
+            if not newest:
                 raise UserError("nichts zum Zurücknehmen")
-            step = self.history.steps.pop()
-            faults = self._restore_step(step)
+            if newest["nr"] != number or not set(newest["fragen"]) <= set(agreed):
+                raise UserError(
+                    f"Inzwischen hat sich etwas geändert, zuletzt: {newest['text']}. "
+                    "Bitte noch einmal auf „Rückgängig“ drücken"
+                )
+            faults = self._restore_step(self.history.steps.pop())
         _raise_faults(faults)
+        return newest["text"]
 
     def _restore_step(self, step):
         self._opened_before_mute_all = step.opened_before_mute_all
         self.groups = step.groups
-        faults = self._send(
-            {
-                (id_, name): v
-                for (id_, name), v in step.values.items()
-                if name in self.amps[id_].current
-            }
-        )
+        faults = self._send(self._values_before(step))
         self._save_groups()
-        self.log(f"Zurückgenommen: {step.label}")
+        self.log(f"Zurückgenommen: {step.text}")
         return faults
+
+    def _describe_louder_after_reset(self):
+        """Open outputs that get much louder if everything is taken back at the end."""
+        values = {}
+        for id_, amp in self.amps.items():
+            before = amp.values_to_take_back()
+            for name, value in before.items():
+                mute = f"mute/{name.split('/')[1]}"
+                is_open = not before.get(mute, amp.wanted_or_current(mute))
+                if name.startswith("gain") and is_open:
+                    values[(id_, name)] = value
+        return self._find_risky_changes(values)
 
     # ---------- Groups ----------
 
@@ -538,7 +617,7 @@ class Controller:
         check_selection(selection)
         with self.lock:
             groups, values = regroup(self.amps, self.groups, selection)
-            self._record(values, "Gruppen")
+            self._record(values, "Kanäle auf Gruppen verteilt")
             self.groups = groups
             faults = self._send(values)
             self._save_groups()
@@ -558,15 +637,23 @@ class Controller:
         lines, _, _ = self.saved_states.compare(name, self.amps)
         return lines
 
-    def load_state(self, name):
+    def load_state(self, name, shown_lines):
+        """shown_lines: what the user has seen from compare_state(). If it is different now, for
+        example because somebody muted everything meanwhile, nothing is loaded.
+
+        Returns the lines that the user has to see first, or None.
+        """
         with self.lock:
-            _, values, groups = self.saved_states.compare(name, self.amps)
-            self._record(values, f"Stand {name}", can_merge=True)
+            lines, values, groups = self.saved_states.compare(name, self.amps)
+            if lines != shown_lines:
+                return lines
+            self._record(values, f"Stand {name} geladen", can_merge=True)
             self.groups = groups
             faults = self._send(values)
             self._save_groups()
             self.log(f"Stand geladen: {name} ({len(values)} Werte)")
         _raise_faults(faults)
+        return None
 
     def describe(self):
         """Part "regie" of the answer to /stand."""
@@ -575,6 +662,8 @@ class Controller:
                 "gruppen": copy.deepcopy(self.groups),
                 "log": self.journal.recent(),
                 "zurueck": len(self.history.steps),
+                "rueckgaengig": self._describe_undo(),
+                "ende_lauter": self._describe_louder_after_reset(),
                 "staende": self.saved_states.names(),
                 "sperre": self.keeps_own_values,
                 "alles_stumm": self._opened_before_mute_all is not None,

@@ -3,12 +3,13 @@
 
 import { checkAccess } from './access.js';
 import { closeAmpPage, onOpenSetup, renderAmpPage } from './amp-page.js';
-import { ampName, app, isTouchDevice, post, setUnlocked, showMessage, SITE } from './app.js';
+import { ampName, app, isTouchDevice, setUnlocked, showMessage, SITE } from './app.js';
 import { $, element, rebuildIfChanged, setClass, setText } from '../shared/dom.js';
 import { closeGroupsPage, renderGroupsPage, selectGroup } from './groups-page.js';
 import { ampStatusClass, onOpenEqualizer, renderGroupSheet, renderOverview } from './overview.js';
 import { loadRecordings, renderProgramPage } from './program-page.js';
 import { evaluateAmp } from './readings.js';
+import { undo, updateUndoButton } from './undo.js';
 
 const AUTO_LOCK_MS = 2 * 60 * 1000;
 const LOCKED_MESSAGE_MS = 2500;
@@ -170,7 +171,7 @@ function renderAmpLinks() {
 function renderHeader() {
   renderStatus();
   renderAmpLinks();
-  $('#undo').disabled = !app.unlocked || !app.state.regie.zurueck;
+  updateUndoButton($('#undo'));
   const lock = $('#lock-toggle');
   setText(lock, app.unlocked ? 'Sperren' : 'Bedienen');
   lock.classList.toggle('primary', !app.unlocked);
@@ -257,7 +258,7 @@ if (isTouchDevice) {
   }, 5000);
 }
 
-$('#undo').onclick = () => post('/undo');
+$('#undo').onclick = undo;
 $('#lock-toggle').onclick = () => setUnlocked(!app.unlocked);
 
 // ---------- Regular poll ----------
