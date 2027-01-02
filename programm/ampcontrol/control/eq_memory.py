@@ -17,6 +17,7 @@ import json
 
 from ..storage import write_json
 from .groups import EQ_FIELDS
+from .stored_values import INVALID, check_band_map, check_group_eq, check_values
 
 _MISSING_EQ = {"baender": {}, "werte": {}, "start": {}, "moeglich": {}, "fehlt": True}
 _MAX_POSSIBLE_VALUES = 50
@@ -35,6 +36,15 @@ def _list_possible_values(amp, wanted, earlier):
         is_confirmed = amp.confirmed.get(name) == value
         possible[name] = [value] if is_confirmed else [*others[-_MAX_POSSIBLE_VALUES:], value]
     return possible
+
+
+def _check(groups, amps):
+    for group in groups.values():
+        check_group_eq(group)
+    for entry in amps.values():
+        check_band_map(entry["baender"])
+        for values in (entry["werte"], entry["start"], *entry.get("moeglich", {}).values()):
+            check_values(values if isinstance(values, dict) else dict(enumerate(values)))
 
 
 class EqMemory:
@@ -57,8 +67,9 @@ class EqMemory:
                 name: {key: group[key] for key in EQ_FIELDS}
                 for name, group in content["gruppen"].items()
             }
+            _check(groups, amps)
             return {"gruppen": groups, "amps": amps}
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        except (OSError, *INVALID):
             return {"gruppen": {}, "amps": {}}  # First start or damaged file
 
     def recall_amp(self, id_):

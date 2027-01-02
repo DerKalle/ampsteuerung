@@ -129,6 +129,15 @@ class _CsvFile:
             self._file.close()
 
 
+def _record_second(get_amps, controller, watchers, file):
+    """Returns a German fault text or ''. It is mostly a full disk."""
+    amps = [amp for amp in get_amps() if not amp.is_borrowed]
+    rows = [_record_amp(amp, controller, watchers) for amp in amps]
+    text = "".join(row for row in rows if row)
+    faults = try_all(controller.write_files, sync_recent_files, lambda: file.write(text))
+    return describe_fault(faults[0]) if faults else ""
+
+
 def record(get_amps, controller, folder, stop_event):
     """One row for each amplifier and second. Starts with the first amplifier."""
     while not get_amps():
@@ -138,14 +147,11 @@ def record(get_amps, controller, folder, stop_event):
     watchers = {}
     has_failed = False
     while not stop_event.wait(1.0):
-        amps = [amp for amp in get_amps() if not amp.is_borrowed]
-        rows = [_record_amp(amp, controller, watchers) for amp in amps]
-        text = "".join(row for row in rows if row)
-        # Mostly a full disk. Watching the amplifiers must go on
-        faults = try_all(
-            controller.write_files, sync_recent_files, lambda text=text: file.write(text)
-        )
-        if faults and not has_failed:
-            controller.log(f"Aufzeichnung gestört: {describe_fault(faults[0])}")
-        has_failed = bool(faults)
+        try:
+            fault = _record_second(get_amps, controller, watchers, file)
+        except Exception as error:  # noqa: BLE001  recording and remembering must go on
+            fault = str(error) or type(error).__name__
+        if fault and not has_failed:
+            controller.log(f"Aufzeichnung gestört: {fault}")
+        has_failed = bool(fault)
     try_all(file.close)  # Writes the rest, which fails on a full disk
