@@ -238,7 +238,7 @@ class ObservedIpd(ObservedAmp):
             self.current = current
         self._known_preset = self.preset
         self._is_set_up = True
-        self._finish_first_reading()
+        self._finish_reading(is_first_of_preset=True)
 
     def _list_addresses(self):
         """{value name: address}"""
@@ -315,18 +315,22 @@ class ObservedIpd(ObservedAmp):
         start = time.perf_counter()
         wanted = self.wanted[name]
         format_, factor = VALUE_FORMATS[address[1]]
+        self.take_unsent_mutes()  # The other one is sent in the next step
         self._exchange(write_packet(address, struct.pack(format_, int(round(wanted * factor)))))
+        if name in _MUTES:
+            self._ask(address)  # The first answer can still be from before
         while time.perf_counter() - start < _CONFIRMATION_S:
             values = self._ask(address)
             if address in values:
                 self.current[name] = _decode_number(address, values[address])
                 if self.is_same(name, self.current[name], wanted):
                     latency_ms = round((time.perf_counter() - start) * 1000)
-                    self.store_result(name, True, latency_ms)
+                    self.note_proof({name})
+                    self.store_result(name, wanted, True, latency_ms)
                     return
             if self.wanted[name] != wanted:
                 return  # The slider has moved on, so send the newest value at once
-        self.store_result(name, False, 0)
+        self.store_result(name, wanted, False, 0)
 
     def _handle_pending(self, name):
         if self.confirmed.get(name) != self.wanted.get(name):

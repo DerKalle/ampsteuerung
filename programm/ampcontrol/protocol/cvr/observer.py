@@ -1,6 +1,7 @@
 # Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 """Watches all CVRs in one thread over the shared connection."""
 
+import contextlib
 import struct
 import time
 
@@ -16,6 +17,9 @@ _FAULT_PAUSE_S = 1
 _SETTINGS_INTERVAL_S = 1.0
 _MAX_VALUES_PER_ROUND = 12
 _PACKET_PAUSE_S = 0.003
+_MUTE_PAUSE_S = 0.001
+"""The next mute mostly goes to another amplifier, so this can be shorter."""
+_MUTE_REPETITIONS = 2
 _SUB_MAX_LOW_PASS_HZ = 400
 _SILENT_SOURCE_DB = -60
 _FLAT_DB = 0.05
@@ -83,6 +87,9 @@ class ObservedCvr(ObservedAmp):
             value = 1 - value  # The CVR stores "open"
         is_float = cvr.FIELDS[field].format == "<f"
         return build_setting(field, int(channel), value if is_float else int(value))
+
+    def build_mute(self, name):
+        return self._build_packet(name, 1)
 
     # ---------- Settings ----------
 
@@ -171,13 +178,16 @@ class ObservedCvr(ObservedAmp):
 
     def _read_settings(self, connection):
         """Without an answer everything stays as it was."""
+        sent_mutes = self.sent_mutes()
         answer = connection.request(self.ip, Function.ALL_SETTINGS, wait=0.6, attempts=2)
         if not answer or len(answer.content) < cvr.SYNC_SIZE:
             return
         data = answer.content
         self._adopt_preset(data)
+        is_first_of_preset = not self.current
         with self.lock:
             self.current = self._read_values(data)
+            self.note_proof(sent_mutes)
         self.is_standby = bool(data[cvr.STANDBY_OFFSET])
         self.insist_on_quiet_values()
         routing = [_read_routing(data, channel) for channel in range(cvr.CHANNELS)]
@@ -186,7 +196,7 @@ class ObservedCvr(ObservedAmp):
         self.readings["weg"] = routing
         self.is_sub = [output["sub"] for output in routing]
         self._settings_time = time.perf_counter()
-        self._finish_first_reading()
+        self._finish_reading(is_first_of_preset=is_first_of_preset)
 
     # ---------- One round ----------
 
@@ -235,10 +245,13 @@ class ObservedCvr(ObservedAmp):
     def _send(self, names, connection):
         """Send wanted values, then read all settings back."""
         start = time.perf_counter()
+        self.take_unsent_mutes()  # They are part of `names`, mutes come first
         values = {name: self.wanted[name] for name in names}
         for name, value in values.items():
             if self.is_borrowed:
                 return
+            if self.wanted.get(name) != value:
+                continue  # Somebody has just decided otherwise, an output must not open now
             connection.send(self.ip, self._build_packet(name, value))
             time.sleep(_PACKET_PAUSE_S)
         time.sleep(0.01)
@@ -247,7 +260,7 @@ class ObservedCvr(ObservedAmp):
         for name, value in values.items():
             if self.wanted.get(name) == value:  # Otherwise the slider has moved on
                 has_arrived = self.is_same(name, self.current.get(name), value)
-                self.store_result(name, has_arrived, latency_ms)
+                self.store_result(name, value, has_arrived, latency_ms)
 
     def do_round(self, connection):
         if self.name == UNKNOWN and not self._identify(connection):
@@ -267,6 +280,20 @@ class ObservedCvr(ObservedAmp):
             self._send(pending[:_MAX_VALUES_PER_ROUND], connection)
         elif time.perf_counter() - self._settings_time > _SETTINGS_INTERVAL_S:
             self._read_regularly(connection)
+
+
+def _send_new_mutes(amps, connection):
+    """Muting must not wait until every amplifier has had its turn. So all amplifiers get their
+    mutes at once and twice. The normal rounds send them again until they were read back."""
+    mutes = [(amp, name) for amp in amps if amp.last_seen for name in amp.take_unsent_mutes()]
+    mutes.sort(key=lambda mute: mute[1])  # One output of each amplifier after the other
+    for _ in range(_MUTE_REPETITIONS):
+        for amp, name in mutes:
+            if amp.wanted.get(name) != 1 or amp.is_borrowed:
+                continue
+            with contextlib.suppress(UserError):  # No network. The round of the amplifier tells it
+                connection.send(amp.ip, amp.build_mute(name))
+            time.sleep(_MUTE_PAUSE_S)
 
 
 def _observe_safely(amp, connection):
@@ -293,6 +320,8 @@ def observe_cvrs(get_amps, connect, stop_event):
                 amp.fault = str(error)
             stop_event.wait(2)
             continue
-        for amp in get_amps():
+        amps = get_amps()
+        for amp in amps:
+            _send_new_mutes(amps, connection)
             _observe_safely(amp, connection)
         time.sleep(0.02)
