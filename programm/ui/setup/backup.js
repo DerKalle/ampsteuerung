@@ -4,6 +4,7 @@
 import { ampAddress, ampChoices, amps } from './amps.js';
 import { copy, openPreset } from './editor.js';
 import { fetchLibrary, library } from './library-data.js';
+import { describeOutputs, isMuted } from './read-amp.js';
 import { runJob } from './server.js';
 import {
   build,
@@ -23,6 +24,8 @@ const DURATION = {
   CVR: 'Rund 2 Sekunden je Platz.',
 };
 
+const outputsNote = (text, result) => (isMuted(result.offen) ? note(text) : warning(text));
+
 // ---------- Backup ----------
 
 async function backUp(amp, progress) {
@@ -30,11 +33,12 @@ async function backUp(amp, progress) {
     runJob('/amp/sichern', ampAddress(amp), progress.update),
   );
   await fetchLibrary();
+  const outputs = describeOutputs(amp, result.offen);
   if (!result.fehler.length) {
     closeDialog();
     showMessage(
-      `${result.anzahl} Plätze gesichert, steht links in der Bibliothek. Die Endstufe ist stumm.`,
-      true,
+      `${result.anzahl} Plätze gesichert, steht links in der Bibliothek. ${outputs}`,
+      isMuted(result.offen),
     );
     return;
   }
@@ -44,8 +48,9 @@ async function backUp(amp, progress) {
     warning('Nicht gesichert: ' + result.fehler.join('; ')),
     note(
       'Die Datei steht links in der Bibliothek. Einzelne Presets lassen sich daraus öffnen ' +
-        'oder zurückspielen. Die Endstufe ist stumm.',
+        'oder zurückspielen.',
     ),
+    outputsNote(outputs, result),
   );
 }
 
@@ -54,8 +59,9 @@ export function openBackupDialog(amp) {
   showDialog(
     `${amp.amp} ${amp.ip}: alle Presets sichern`,
     warning(
-      'Die Endstufe lädt dafür jeden belegten Platz und kann dabei kurz offen sein. Bitte ' +
-        'Lautsprecher abziehen oder Signal wegnehmen. Danach ist sie stumm.',
+      'Die Endstufe lädt dafür jeden belegten Platz und kann dabei einige Sekunden offen sein. ' +
+        'Bitte Lautsprecher abziehen oder Signal wegnehmen. Danach ist sie stumm, außer das geladene ' +
+        'Preset ist gesperrt.',
     ),
     note(DURATION[amp.amp]),
     progress.node,
@@ -72,16 +78,17 @@ async function restore(request, progress) {
   const result = await withLockedDialog(() => runJob('/amp/zurueck', request, progress.update));
   fetchLibrary();
   const summary = `${result.gut.length} Plätze geschrieben und geprüft.`;
+  const outputs = describeOutputs(request, result.offen);
   if (!result.fehler.length) {
     closeDialog();
-    showMessage(summary + ' Die Endstufe ist stumm.', true);
+    showMessage(`${summary} ${outputs}`, isMuted(result.offen));
     return;
   }
   showDialog(
     'Zurückgespielt',
     build('p', {}, summary),
     warning(result.fehler.join('; ')),
-    note('Die Endstufe ist stumm.'),
+    outputsNote(outputs, result),
   );
 }
 

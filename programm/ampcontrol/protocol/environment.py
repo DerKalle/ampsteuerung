@@ -14,6 +14,8 @@ class Environment:
         """Returns the connection to all CVRs. Their answers arrive at one fixed port."""
         self.ipd_listener = None
         """Hears the announcements of the IPDs. None in the simulator."""
+        self.is_ending = False
+        """The program ends: long jobs stop after the preset slot they are working at."""
 
 
 environment = Environment()

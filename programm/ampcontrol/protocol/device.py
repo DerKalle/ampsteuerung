@@ -2,8 +2,12 @@
 """What the devices of both amplifier types have in common."""
 
 import contextlib
+import struct
 
 from ..errors import UserError
+
+FAULTS = (UserError, OSError, ValueError, struct.error, KeyError)
+"""Everything that can go wrong during a job: no connection, wrong or missing answers."""
 
 
 def ignore_report(text, progress=0):
@@ -28,6 +32,20 @@ class Device:
         self.report = report
         self.muted_channels = frozenset
         """Returns the outputs that somebody muted since the job began. They must not open."""
+        self.may_be_open = False
+        """A job failed and the outputs could not be muted afterwards."""
+
+    def _read_mutes(self):
+        """For each output whether it is open."""
+        raise NotImplementedError
+
+    def find_open_outputs(self):
+        """Numbers of the outputs that are open, as read just now. None: no answer."""
+        try:
+            opened = self._read_mutes()
+        except FAULTS:
+            return None  # The caller tells the user that nobody knows
+        return [number for number, is_open in enumerate(opened, 1) if is_open]
 
     def _allowed_to_open(self, opened):
         """opened: for each output whether it shall open."""

@@ -21,6 +21,11 @@ from ..protocol.observed_amp import (
 _DEVICES = {"CVR": CvrDevice, "IPD": IpdDevice}
 
 
+def _load_slot(device, slot, mute):
+    preset = device.load_slot(slot, mute=mute)
+    return {"preset": preset, "offen": device.find_open_outputs()}
+
+
 class _Action(NamedTuple):
     work: Union[str, Callable]  # Name of a method, or a function that gets the device
     effect: str  # What it leaves behind in the amplifier
@@ -34,14 +39,32 @@ def _describe_power(parameters, result):
     return "eingeschaltet, " + (f"offen: {opened}" if opened else "alles stumm")
 
 
+def _describe_outputs(result):
+    """Read back from the amplifier: a locked IPD preset does not let us mute."""
+    opened = result["offen"]
+    if opened is None:
+        return "Ausgänge können offen sein"
+    return "noch offen: " + ", ".join(map(str, opened)) if opened else "danach stumm"
+
+
 _ACTIONS = {
     "read": _Action("read_preset", CHANGES_NOTHING),
     "read_names": _Action("read_slot_names", CHANGES_NOTHING),
     "device": _Action("change_device", CHANGES_NOTHING),
     "power": _Action("switch_power", CHANGES_MUTES, _describe_power),
-    "back_up": _Action(back_up_amp, CHANGES_MUTES, lambda p, r: "ganz gesichert, danach stumm"),
-    "restore": _Action(restore_amp, CHANGES_MUTES, lambda p, r: "Sicherung zurückgespielt"),
-    "load": _Action("load_slot", CHANGES_PRESET, lambda p, r: f"Platz {p['slot']} geladen"),
+    "back_up": _Action(
+        back_up_amp, CHANGES_MUTES, lambda p, r: f"ganz gesichert, {_describe_outputs(r)}"
+    ),
+    "restore": _Action(
+        restore_amp,
+        CHANGES_MUTES,
+        lambda p, r: f"Sicherung zurückgespielt, {_describe_outputs(r)}",
+    ),
+    "load": _Action(
+        _load_slot,
+        CHANGES_PRESET,
+        lambda p, r: f"Platz {p['slot']} geladen, {_describe_outputs(r)}",
+    ),
     "send": _Action("send_preset", CHANGES_PRESET, lambda p, r: "Preset übertragen"),
     "save": _Action("save_slot", CHANGES_PRESET, lambda p, r: f"Platz {p['slot']} gespeichert"),
 }
@@ -67,9 +90,12 @@ def _remember_mutes(amp):
 def _switch_on(amp, borrowed, work):
     """The outputs come back as before standby. The observation sends and checks the mutes."""
     mutes = dict(amp.mutes_to_restore())
+    # If it fails, it may be on nevertheless: stay muted, and keep the mutes for the next try
+    amp.mutes_before_job = dict(mutes)
+    borrowed.was_switched_on = True
+    borrowed.mutes_afterwards = dict.fromkeys(amp.mute_names(), 1)
     result = work()
     borrowed.mutes_afterwards = mutes
-    borrowed.was_switched_on = True
     amp.mutes_before_job = None
     result["auf"] = open_channels(borrowed.allowed_mutes())
     return result
@@ -86,7 +112,7 @@ def _update_names(rig, amp, action, parameters, result):
         result["name"] = rig.sent_preset_name(amp)
 
 
-def _work_at(address, work, report, parameters, borrowed=None):
+def _work_at(address, work, report, parameters, amp=None, borrowed=None):
     amp_type, ip = address
     device = _DEVICES[amp_type](ip, report)
     if borrowed:
@@ -98,6 +124,8 @@ def _work_at(address, work, report, parameters, borrowed=None):
     except OSError as error:
         raise UserError(f"{amp_type} {ip}: {error}") from error
     finally:
+        if borrowed and device.may_be_open:  # The observation goes on trying to mute
+            borrowed.mutes_afterwards = dict.fromkeys(amp.mute_names(), 1)
         device.close()
 
 
@@ -116,7 +144,7 @@ def run(rig, address, action, report, **parameters):
         with amp.borrow(effect) as borrowed:
 
             def do_work():
-                return _work_at(address, work, report, parameters, borrowed)
+                return _work_at(address, work, report, parameters, amp, borrowed)
 
             result = _switch_on(amp, borrowed, do_work) if turns_on else do_work()
             _update_names(rig, amp, action, parameters, result)

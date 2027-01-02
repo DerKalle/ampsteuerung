@@ -1,6 +1,7 @@
 # Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 """Jobs of the setup page at one IPD."""
 
+import contextlib
 import struct
 import time
 
@@ -8,7 +9,14 @@ from ...errors import UserError
 from ...formats import ipd
 from ...formats.ipd_addresses import CHANNELS, LINKS, PRESET_ADDRESSES, PRESET_NAME, TEXT_SIZE
 from ..backups import store_preset
-from ..device import Device, check_saved, check_slot_is_free, encode_device_name, ignore_report
+from ..device import (
+    FAULTS,
+    Device,
+    check_saved,
+    check_slot_is_free,
+    encode_device_name,
+    ignore_report,
+)
 from ..environment import environment
 from .addresses import (
     BUTTONS,
@@ -38,6 +46,10 @@ _READ_ROUNDS = 20  # The IPD often needs 4 to 7 rounds (measured by REVIEW)
 _MAX_WRITE_ROUNDS = 6
 _ATTEMPTS = 8
 _SAVING_MUTES_STEPS = 12
+_POWER_ON_STEPS = 7
+"""Together with the waiting before about 11 s. The IPD does not take mutes reliably in the first
+7 s after power-on (measured)."""
+_LOADING_STEPS = 3
 _REPORT_INTERVAL = 10
 _MANY_VALUES = 40
 
@@ -48,6 +60,7 @@ _EMPTY_SLOT_LOADED = "Factory Default"
 
 _ALL_MUTED = dict.fromkeys(OUTPUT_MUTES, MUTED)
 _UNLINKED = dict.fromkeys(LINKS, b"\0")
+_MAYBE_OPEN = "ACHTUNG: Ausgänge können offen sein!"
 _BUSY_HINT = "IntelliDrive und Amp Live geschlossen? Die IPD nimmt nur eine Verbindung an."
 
 
@@ -69,6 +82,8 @@ class IpdDevice(Device):
     def __init__(self, ip, report=ignore_report):
         super().__init__(ip, report)
         self._link = IpdLink(ip, pause_s=_PACKET_PAUSE_S)
+        self._muted_during_job = set()
+        """Outputs that were muted on request, see _mute_on_request()."""
 
     def close(self):
         self._link.close()
@@ -96,6 +111,7 @@ class IpdDevice(Device):
         addresses = list(addresses)
         values = {}
         for start in range(0, len(addresses), _ADDRESSES_PER_READ):
+            self._mute_on_request()
             end = start + _ADDRESSES_PER_READ
             values.update(self._read_block(addresses[start:end]))
             if text:
@@ -105,7 +121,7 @@ class IpdDevice(Device):
     def _read_fresh(self, address):
         """An answer can be one frame late, so ask three times and take the last one."""
         for _ in range(3):
-            value = self._read([address])[address]
+            value = self._read_block([address])[address]
             time.sleep(0.02)
         return value
 
@@ -153,18 +169,15 @@ class IpdDevice(Device):
 
     def _write(self, wanted, text):
         """Send the differences and read everything back, until it is right."""
-        current = self._read(wanted)
+        differences = _find_differences(self._read(wanted), wanted)
         for _ in range(_MAX_WRITE_ROUNDS):
-            differences = _find_differences(current, wanted)
             if not differences:
                 return
             self._send_all(differences, wanted, text)
             check_text = f"{text}: Kontrolle" if len(wanted) > _MANY_VALUES else None
-            current = self._read(wanted, check_text)
-        raise self._not_accepted(_find_differences(current, wanted))
-
-    def _mute(self):
-        self._write(_ALL_MUTED, "Stumm schalten")
+            differences = _find_differences(self._read(wanted, check_text), wanted)
+        if differences:
+            raise self._not_accepted(differences)
 
     def _unlink(self):
         """Otherwise writing channel A would also change channel B."""
@@ -193,6 +206,65 @@ class IpdDevice(Device):
                 self._unlink()
                 differences = list(dict.fromkeys([*differences, *LINKS]))
         raise self._not_accepted(_find_differences(current, wanted))
+
+    # ---------- Mutes ----------
+
+    def _read_mutes(self):
+        values = self._read_block(OUTPUT_MUTES)
+        return [values[address] != MUTED for address in OUTPUT_MUTES]
+
+    def _mute(self):
+        self._write(_ALL_MUTED, "Stumm schalten")
+
+    def _mute_unless_locked(self):
+        """A locked preset keeps the mutes that are stored in it."""
+        self._write_mutes_unless_locked(_ALL_MUTED)
+
+    def _write_mutes_unless_locked(self, mutes, text="Mute"):
+        try:
+            self._write(mutes, text)
+        except UserError:
+            if self._read_fresh(RIGHTS)[-1] & _MAY_CHANGE:
+                raise  # Something else is wrong, the user has to know
+
+    def _open_allowed(self, opened, write):
+        """write: self._write or self._write_mutes_unless_locked. Returns what was opened."""
+        allowed = self._allowed_to_open(opened)
+        write(_encode_mutes(allowed), "Mute")
+        still_allowed = self._allowed_to_open(allowed)
+        if still_allowed != allowed:  # Somebody muted meanwhile
+            write(_encode_mutes(still_allowed), "Mute")
+        return still_allowed
+
+    def _mute_on_request(self):
+        """Muting must not wait until a long reading has finished, so this is called between its
+        blocks. If a mute is not taken, the next call or the observation tries again."""
+        for channel in self.muted_channels() - self._muted_during_job:
+            self._send(OUTPUT_MUTES[channel], MUTED)
+            if self._read_fresh(OUTPUT_MUTES[channel]) == MUTED:
+                self._muted_during_job.add(channel)
+
+    def _keep_muting(self, steps):
+        """For times when the IPD may ignore a mute or open again. About 1 s for each step."""
+        for _ in range(steps):
+            for address in OUTPUT_MUTES:
+                self._send(address, MUTED)
+            time.sleep(environment.ipd_pause_s / 3)
+        self._mute()
+
+    @contextlib.contextmanager
+    def _muted_after_fault(self, steps):
+        """Around everything that can open the outputs: whatever fails, mute them."""
+        try:
+            yield
+        except FAULTS as error:
+            self.report("Fehler, schalte stumm. Ausgänge können offen sein", 0)
+            try:
+                self._keep_muting(steps)
+            except FAULTS:
+                self.may_be_open = True
+                raise UserError(f"{error} {_MAYBE_OPEN}") from error
+            raise
 
     # ---------- Presets ----------
 
@@ -243,8 +315,7 @@ class IpdDevice(Device):
             "stumm": [False] * CHANNELS,
             "preset": [channel["offen"] for channel in preset["kanaele"]],
         }[mute]
-        opened = self._allowed_to_open(opened)
-        self._write(_encode_mutes(opened), "Mute")
+        opened = self._open_allowed(opened, self._write)
         return {
             "geschrieben": change_count,
             "geprueft": value_count,
@@ -261,46 +332,47 @@ class IpdDevice(Device):
         raise UserError("Die IPD übernimmt die Platznummer nicht")
 
     def load_slot(self, slot, *, mute="vorher"):
-        """CAUTION: the IPD can be open for a moment."""
+        """mute: "vorher" as before, "stumm" all muted. Returns the preset with the mutes that are
+        stored in the slot.
+
+        CAUTION: the IPD opens its outputs as stored in the slot until they are muted again. If the
+        preset is locked, they stay like that, see find_open_outputs().
+        """
         name = self._read_name(slot)
-        mutes = self._read(OUTPUT_MUTES)
+        opened = self._read_mutes()
         # A locked preset does not let us mute, but loading another one is possible
-        if mute != "preset":
-            self._write_mutes_unless_locked(_ALL_MUTED)
+        self._mute_unless_locked()
         self.report(f"Platz {slot} laden", 0.3)
         self._select_slot(slot)
-        self._press(LOAD_SLOT)
-        loaded_name = self._read_name()
-        if loaded_name != (_EMPTY_SLOT_LOADED if name == _EMPTY_SLOT else name):
-            raise UserError(f"Nach dem Laden heißt das Preset „{loaded_name}“ statt „{name}“")
-        preset = self.read_preset()
-        # If the loaded preset is locked, the mutes stay as stored in the slot
-        if mute != "preset":
-            self._write_mutes_unless_locked(self._mutes_after_loading(mutes, mute))
+        with self._muted_after_fault(_LOADING_STEPS):
+            self._press(LOAD_SLOT)
+            # First the mutes. Reading everything else takes seconds
+            stored_mutes = {address: self._read_fresh(address) for address in OUTPUT_MUTES}
+            self._mute_unless_locked()
+            self._check_loaded_name(name)
+            preset = self._describe({**self._read_settings(), **stored_mutes})
+            if mute == "vorher":
+                self._open_allowed(opened, self._write_mutes_unless_locked)
         return preset
 
-    def _write_mutes_unless_locked(self, mutes):
-        try:
-            self._write(mutes, "Mute")
-        except UserError:
-            if self._read_fresh(RIGHTS)[-1] & _MAY_CHANGE:
-                raise  # Something else is wrong, the user has to know
-
-    def _mutes_after_loading(self, mutes, mute):
-        """mutes: {address: bytes} from before."""
-        if mute != "vorher":
-            return _ALL_MUTED
-        opened = [mutes[address] != MUTED for address in OUTPUT_MUTES]
-        return _encode_mutes(self._allowed_to_open(opened))
+    def _check_loaded_name(self, slot_name_before):
+        loaded_name = self._read_name()
+        is_empty = slot_name_before == _EMPTY_SLOT
+        if loaded_name != (_EMPTY_SLOT_LOADED if is_empty else slot_name_before):
+            raise UserError(
+                f"Nach dem Laden heißt das Preset „{loaded_name}“ statt „{slot_name_before}“"
+            )
 
     def _rename(self, name, encoded_name):
         for _ in range(_ATTEMPTS):
             self._send(PRESET_NAME, encoded_name.ljust(TEXT_SIZE))
             if self._read_name() == name:
-                break
+                return
+        raise UserError("Die IPD übernimmt den Namen nicht, nichts gespeichert")
 
     def save_slot(self, preset, slot, name, *, replaced_name=None):
         """Send a preset and save it. replaced_name: what the user agreed to overwrite."""
+        name = name.strip()  # The IPD fills its names with spaces
         encoded_name = name.encode("ascii", "replace")
         if not 1 <= len(encoded_name) <= TEXT_SIZE or b"?" in encoded_name:
             raise UserError("Name: 1 bis 16 Zeichen, ohne Umlaute")
@@ -313,20 +385,9 @@ class IpdDevice(Device):
         old_name = old_names[slot - 1]
         if old_name:
             backup = store_preset(self.ip, old_preset, f"Platz{slot:03d}_{old_name}")
-        self._check_access(to_save=True)
+        self._check_may_save_to_loaded_slot(slot)
         written = self._write_preset(preset, ipd.encode_preset(old_preset))
-        # The slot stores the mutes, too. So they have to be right for a moment
-        opened = [channel["offen"] for channel in preset["kanaele"]]
-        self._check_may_open()
-        try:
-            self._write(_encode_mutes(opened), "Mute fürs Speichern")
-            self._rename(name, encoded_name)
-            if self._read_fresh(SLOT_NUMBER) != _encode_slot(slot):
-                raise UserError("Die Platznummer stimmt nicht mehr, nichts gespeichert")
-            self.report(f"Speichern auf Platz {slot}", 0.9)
-            self._press(SAVE_SLOT)
-        finally:
-            self._mute()
+        self._save_to_loaded_slot(preset, slot, name, encoded_name)
         check_saved(old_names, self.read_slot_names(), slot, name)
         self._check_slot(preset, slot)
         return {
@@ -336,16 +397,39 @@ class IpdDevice(Device):
             "alt": backup,
             "platz": slot,
             "name": name,
-            "offen": [False] * CHANNELS,
+            "offen": self._read_mutes(),
             "warnungen": [],
         }
 
+    def _check_may_save_to_loaded_slot(self, slot):
+        """Only the loaded preset tells whether it is locked."""
+        try:
+            self._check_access(to_save=True)
+        except UserError as error:
+            opened = self.find_open_outputs()
+            state = _MAYBE_OPEN if opened is None else "ACHTUNG: Die Endstufe ist offen!"
+            if opened == []:
+                state = "Die Endstufe ist stumm."
+            text = f"Auf Platz {slot} nichts gespeichert, sein Preset ist jetzt geladen."
+            raise UserError(f"{text} {error} {state}") from error
+
+    def _save_to_loaded_slot(self, preset, slot, name, encoded_name):
+        """The slot stores the mutes, too. So they have to be right for a moment."""
+        opened = [channel["offen"] for channel in preset["kanaele"]]
+        self._check_may_open()
+        with self._muted_after_fault(_LOADING_STEPS):
+            self._write(_encode_mutes(opened), "Mute fürs Speichern")
+            self._rename(name, encoded_name)
+            if self._read_fresh(SLOT_NUMBER) != _encode_slot(slot):
+                raise UserError("Die Platznummer stimmt nicht mehr, nichts gespeichert")
+            self._check_may_open()
+            self.report(f"Speichern auf Platz {slot}", 0.9)
+            self._press(SAVE_SLOT)
+            self._mute()
+
     def _check_slot(self, preset, slot):
         """Load the slot again and compare everything."""
-        try:
-            stored = ipd.encode_preset(self.load_slot(slot, mute="preset"))
-        finally:
-            self._mute()
+        stored = ipd.encode_preset(self.load_slot(slot, mute="stumm"))
         differences = _find_differences(stored, ipd.encode_preset(preset))
         if differences:
             raise UserError(f"Der Platz enthält {len(differences)} andere Werte als das Preset")
@@ -398,18 +482,27 @@ class IpdDevice(Device):
         if turn_on is None or turn_on == is_on:
             return {"an": is_on}
         if turn_on:
+            self._switch_on()
+        else:
+            self._switch_to_standby()
+        return {"an": turn_on}
+
+    def _switch_on(self):
+        """It can start open and ignores mutes at first."""
+        with self._muted_after_fault(_POWER_ON_STEPS):
             self._send(POWER_ON, PRESSED)
             time.sleep(environment.ipd_pause_s / 3)
             self._send(POWER_ON, RELEASED)
             time.sleep(environment.ipd_pause_s / 2)
-        else:
-            self._mute()
-            self._wait_until_mutes_are_stored()
-            try:
-                self._send(STANDBY, PRESSED)
-            except (UserError, OSError):
-                self._link.close()  # Sometimes it switches without an answer. Checked below
-        self._wait_for_power(turn_on)
-        if turn_on:
-            self._mute()
-        return {"an": turn_on}
+            self._wait_for_power(True)
+            self.report("Warte, bis die IPD sicher stumm ist", 0.5)
+            self._keep_muting(_POWER_ON_STEPS)
+
+    def _switch_to_standby(self):
+        self._mute()
+        self._wait_until_mutes_are_stored()
+        try:
+            self._send(STANDBY, PRESSED)
+        except (UserError, OSError):
+            self._link.close()  # Sometimes it switches without an answer. Checked below
+        self._wait_for_power(False)

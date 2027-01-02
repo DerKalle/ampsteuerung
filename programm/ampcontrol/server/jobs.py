@@ -2,9 +2,14 @@
 """Jobs that take several seconds. Only one runs at a time; the page polls the progress."""
 
 import threading
+import time
 import traceback
 
 from ..errors import UserError
+from ..protocol.environment import environment
+
+_MAX_WAIT_AT_END_S = 120
+"""Saving a slot of the IPD takes up to 60 s."""
 
 
 class JobRunner:
@@ -20,6 +25,13 @@ class JobRunner:
     def require_idle(self):
         if self.is_busy:
             raise UserError("Es läuft noch ein Auftrag an der Endstufe")
+
+    def finish(self):
+        """Before the program ends. A job that stops half-way could leave outputs open."""
+        environment.is_ending = True
+        end = time.monotonic() + _MAX_WAIT_AT_END_S
+        while self.is_busy and time.monotonic() < end:
+            time.sleep(0.1)
 
     def start(self, work):
         """Run work(report) in a thread. `report` takes a German text and the progress 0 to 1."""

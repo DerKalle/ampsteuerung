@@ -16,6 +16,7 @@ from ...formats.ipd_addresses import (
 from ..observed_amp import MAYBE_OPEN_S, POWER_ON_PHASE_S, ObservedAmp
 from .addresses import (
     DEVICE_NAME,
+    MUTED,
     POWER_ON,
     PRESSED,
     RELEASED,
@@ -115,6 +116,8 @@ class ObservedIpd(ObservedAmp):
         self._has_restored_mutes = False
         self._low_passes = {}
         self._poll_count = 0
+        self._early_mutes = set()
+        """Mutes that were sent while the values are still being read after connecting."""
 
     @property
     def is_ready(self):
@@ -155,6 +158,7 @@ class ObservedIpd(ObservedAmp):
         for _ in range(_READ_ROUNDS):
             for address in missing:
                 values.update(self._ask(address))
+                self._send_mutes_early()
                 time.sleep(0.005)
             missing = [address for address in missing if address not in values]
             if not missing:
@@ -217,6 +221,7 @@ class ObservedIpd(ObservedAmp):
 
     def _set_up(self):
         """After connecting or a preset change: find free input bands and read all values."""
+        self._early_mutes = set()
         self._read([PRESET_NAME])
         if self.band_map and self._known_preset is not None:
             if self._keep_bands():
@@ -293,6 +298,25 @@ class ObservedIpd(ObservedAmp):
         }
 
     # ---------- Sending values ----------
+
+    def _send_mutes_early(self):
+        """Reading everything after connecting takes seconds, and a mute must not wait for that.
+        It is checked and repeated afterwards like every other value."""
+        if self._is_set_up or self.is_standby:
+            return
+        for name in _MUTES:
+            is_missing = self.wanted.get(name) == 1 and self.confirmed.get(name) != 1
+            if is_missing and name not in self._early_mutes:
+                self._early_mutes.add(name)
+                self._exchange(write_packet(self._addresses[name], MUTED))
+
+    def _is_band_incomplete(self, name):
+        """A band of the EQ is switched on last. With an old level it could boost."""
+        kind, *place = name.split("/")
+        if kind != "eqein" or not self.wanted[name]:
+            return False
+        others = ["/".join([other, *place]) for other in _BAND_MEMBERS if other != kind]
+        return any(other in self.wanted and not self._is_reached(other) for other in others)
 
     def _write(self, name):
         address = self._addresses[name]
@@ -515,7 +539,7 @@ class ObservedIpd(ObservedAmp):
         seconds = self.seconds_since_power_on()
         if seconds is not None and seconds >= POWER_ON_PHASE_S and not self._has_restored_mutes:
             self._restore_mutes()
-        pending = self.pending_names()
+        pending = [name for name in self.pending_names() if not self._is_band_incomplete(name)]
         if pending:
             self._handle_pending(pending[0])
             return

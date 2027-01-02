@@ -269,6 +269,19 @@ def test_end_with_reset(program):
     check("everything as before", value(CVR_2, "gain/0") == start, value(CVR_2, "gain/0"))
 
 
+def test_end_during_a_job(program):
+    """Saving opens the outputs for a moment, so the program must not end in the middle."""
+    preset = run_job("/amp/lesen", IPD)["ergebnis"]["preset"]
+    post("/amp/speichern", **address(IPD), preset=preset, platz=20, name="Ende", mute="stumm")
+    answer = post("/ende")
+    check("the program ends", answer.get("ok") and program.wait_for_end(), answer)
+    program.start(knows_addresses=False)
+    wait_until(lambda: is_settled() and len(amps()) == 4, 25)
+    names = run_job("/amp/namen", IPD)["ergebnis"]["namen"]
+    check("the slot is saved", names[19] == "Ende", names[:25])
+    check("and the outputs are muted", values(IPD, "mute") == [1, 1], values(IPD, "mute"))
+
+
 def test_missing_amps(program):
     program.simulators.kill()
     program.simulators.wait()
@@ -297,6 +310,7 @@ def main():
         test_history()
         test_restart(program)
         test_end_with_reset(program)
+        test_end_during_a_job(program)
         test_missing_amps(program)
     finish()
 

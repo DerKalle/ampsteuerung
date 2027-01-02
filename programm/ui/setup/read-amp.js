@@ -3,6 +3,7 @@
 
 import { $ } from '../shared/dom.js';
 import { ampAddress, ampTitle, selectAmp } from './amps.js';
+import { channelLabel } from './differences.js';
 import { openPreset } from './editor.js';
 import { get, runJob } from './server.js';
 import {
@@ -16,9 +17,23 @@ import {
 } from './ui.js';
 
 const LOAD_WARNING =
-  'Die Endstufe schaltet auf das gewählte Preset um. Dabei kann sie kurz offen sein: bitte ' +
-  'Lautsprecher abziehen oder das Signal wegnehmen. Danach ist sie stumm. Was in der Endstufe verändert ' +
-  'und nicht gespeichert ist, geht verloren.';
+  'Die Endstufe schaltet auf das gewählte Preset um. Dabei kann sie einige Sekunden offen sein: ' +
+  'bitte Lautsprecher abziehen oder das Signal wegnehmen. Danach ist sie stumm, außer das Preset ist ' +
+  'gesperrt. Was in der Endstufe verändert und nicht gespeichert ist, geht verloren.';
+
+/**
+ * Text about the outputs after a job. `open` are the numbers of the open channels as read back from
+ * the amplifier, null if it did not answer.
+ */
+export function describeOutputs(amp, open) {
+  if (!open) {
+    return 'ACHTUNG: Ausgänge können offen sein!';
+  }
+  const channels = open.map((number) => channelLabel(number - 1, amp.amp)).join(', ');
+  return channels ? `ACHTUNG, noch offen: Kanal ${channels}!` : 'Die Endstufe ist stumm.';
+}
+
+export const isMuted = (open) => open?.length === 0;
 
 export async function readAmp(amp) {
   const progress = progressBar();
@@ -43,12 +58,12 @@ async function readLoadedName(amp) {
 
 async function loadSlot(amp, slot, name, progress) {
   const request = { ...ampAddress(amp), platz: slot };
-  const { preset } = await runJob('/amp/platz', request, progress.update);
+  const { preset, offen: open } = await runJob('/amp/platz', request, progress.update);
   closeDialog();
   preset.name = name;
   openPreset(preset);
   selectAmp(amp.ip);
-  showMessage(`„${name}“ geladen, die Endstufe ist stumm`, true);
+  showMessage(`„${name}“ geladen. ${describeOutputs(amp, open)}`, isMuted(open));
 }
 
 function slotButtons(names, loadedName, onChoose) {
