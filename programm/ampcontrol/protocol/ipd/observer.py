@@ -314,6 +314,10 @@ class ObservedIpd(ObservedAmp):
         address = self._addresses[name]
         start = time.perf_counter()
         wanted = self.wanted[name]
+        if name in _MUTES and not wanted:
+            self._read([PRESET_NAME])
+            if self.preset != self._known_preset:
+                return  # It was meant for the outputs of the other preset
         format_, factor = VALUE_FORMATS[address[1]]
         self.take_unsent_mutes()  # The other one is sent in the next step
         self._exchange(write_packet(address, struct.pack(format_, int(round(wanted * factor)))))

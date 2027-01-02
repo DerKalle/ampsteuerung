@@ -209,6 +209,27 @@ def test_open_again_knows_the_preset():
         check("opens nothing of the old preset", not any(outputs()), outputs())
 
 
+def test_opening_right_after_another_preset():
+    for amp_type in BOTH_TYPES:
+        simulator, amp, context, outputs = start(amp_type, "opened right after another preset")
+        with context as network:
+            controller = with_controller(amp)
+            observe(network, amp, 6)
+            controller.mute_all()
+            observe(network, amp, 6)
+
+            def load_and_open(simulator=simulator, controller=controller):
+                if isinstance(simulator, CvrSimulator):
+                    simulator.settings[CVR_PRESET_NAME] = b"#07.Other".ljust(32, b"\0")
+                else:
+                    simulator.preset_name = b"Other".ljust(16)
+                controller.open_again()
+
+            network.at(network.now - 1_000_000 + 0.1, load_and_open)
+            observe(network, amp, 10)
+            check("nothing of the new preset opens", not any(outputs()), outputs())
+
+
 def test_open_again_after_a_change_by_hand():
     simulator, amp, context, outputs = start("CVR", "open again after a mute by hand")
     with context as network:
@@ -494,6 +515,7 @@ def main():
             test_newcomer_is_muted,
             test_back_up_in_standby,
             test_open_again_knows_the_preset,
+            test_opening_right_after_another_preset,
             test_open_again_after_a_change_by_hand,
             test_saved_state_of_another_preset,
             test_saved_eq_and_left_out_amp,

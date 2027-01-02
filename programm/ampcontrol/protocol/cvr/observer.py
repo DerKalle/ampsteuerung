@@ -7,6 +7,7 @@ import time
 
 from ...errors import UserError
 from ...formats import cvr
+from ..mute_watch import is_mute
 from ..observed_amp import UNKNOWN, ObservedAmp
 from .packets import Function, build_setting
 from .readings import MIN_READINGS_SIZE, decode_identity, decode_readings
@@ -247,6 +248,10 @@ class ObservedCvr(ObservedAmp):
         start = time.perf_counter()
         self.take_unsent_mutes()  # They are part of `names`, mutes come first
         values = {name: self.wanted[name] for name in names}
+        if any(is_mute(name) and not value for name, value in values.items()):
+            # Another preset can have been loaded a moment ago. Then the wishes are forgotten here,
+            # and the loop below sends nothing
+            self._read_regularly(connection)
         for name, value in values.items():
             if self.is_borrowed:
                 return
