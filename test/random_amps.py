@@ -96,6 +96,9 @@ class Bench:
         """{input: state}. "missing" after another preset, "foreign" after a change by hand,
         "older" if the program ended before it could send the last change."""
         self.muted_at = {}  # {value name: time of the last mute or opening by hand}
+        self.unseen_mutes = {}  # {channel: time it was muted by hand before "open again"}
+        self.opened_while_muting = set()
+        """Outputs opened by hand while the program was sending a mute. Who was first is open."""
         self.eq_places = set()  # Bands that were used for the group EQ
         self.touched = set()  # Values that the program changed
         self.is_unclear = False  # The expectations are set again at the next rest

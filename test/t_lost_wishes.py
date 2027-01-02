@@ -286,6 +286,27 @@ def test_saved_eq_and_left_out_amp():
         check("but it is offered", amp.needs_group_eq)
 
 
+def test_undo_of_a_saved_state():
+    """The saved state left the amplifier out, but took away the group EQ. Undo brings it back."""
+    simulator, amp, context, _ = start("CVR", "undo of a saved state without EQ")
+    with context as network:
+        controller = with_controller(amp)
+        observe(network, amp, 3)
+        controller.save_state("Eins")
+        simulator.settings[CVR_PRESET_NAME] = b"#07.Other".ljust(32, b"\0")
+        observe(network, amp, 3)
+        controller.change_group_eq(ALL, EQ)
+        observe(network, amp, 3)
+        before = audible_bands(simulator, amp)
+        controller.load_state("Eins", controller.compare_state("Eins"))
+        observe(network, amp, 3)
+        check("the group EQ is gone", audible_bands(simulator, amp) != before)
+        newest = controller.describe()["rueckgaengig"]
+        controller.undo(newest["nr"], newest["fragen"])
+        observe(network, amp, 3)
+        check("the group EQ is back", audible_bands(simulator, amp) == before)
+
+
 def test_same_preset_again():
     """It looks like a change by hand, and must not make the end louder than the start."""
     for amp_type in BOTH_TYPES:
@@ -519,6 +540,7 @@ def main():
             test_open_again_after_a_change_by_hand,
             test_saved_state_of_another_preset,
             test_saved_eq_and_left_out_amp,
+            test_undo_of_a_saved_state,
             test_same_preset_again,
             test_state_while_sending,
             test_lowest_level,

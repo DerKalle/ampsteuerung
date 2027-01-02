@@ -526,10 +526,11 @@ class Controller:
                 if is_known and not self.amps.wants_eq_of(group, id_, place):
                     amp.needs_group_eq = True
 
-    def _send_shown_eq(self, old_groups, restored):
+    def _send_shown_eq(self, old_groups, restored, *, adds_to_undo=False):
         """After undo or a saved state some groups show another EQ, also for amplifiers that got
         nothing from it. Who has no group EQ at all gets nothing by itself, the page offers it.
         restored: {(amp id, value name): value}, what these amplifiers got is right already.
+        adds_to_undo: the newest undo step also takes back what is sent here.
         """
         restored_ids = {id_ for id_, name in restored if name.startswith("eq")}
         values = {}
@@ -549,6 +550,9 @@ class Controller:
             values.update(
                 {(i, n): v for (i, n), v in group_values if (i, int(n.split("/")[1])) in others}
             )
+        newest = self.history.steps[-1] if adds_to_undo else None
+        if newest:
+            newest.values = {**self._wanted_values(values), **newest.values}
         faults = self._send(values)
         self.mark_missing_eq()
         return faults
@@ -751,7 +755,7 @@ class Controller:
             self._record(values, f"Stand {name} geladen", can_merge=True)
             self.groups = groups
             self._replace_recalled_eq(old_groups)
-            faults = self._send(values) + self._send_shown_eq(old_groups, {})
+            faults = self._send(values) + self._send_shown_eq(old_groups, {}, adds_to_undo=True)
             self._forget_left_out(state.compared_ids)
             self._save_groups()
             self.log(f"Stand geladen: {name} ({len(values)} Werte)")

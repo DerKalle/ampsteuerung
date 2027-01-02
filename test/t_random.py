@@ -29,6 +29,8 @@ from ampcontrol.server import amp_actions
 
 START = 1_000_000.0
 SETTLING_LIMIT_S = 120
+NOTICE_S = 2
+"""So long a change by hand can stay unseen."""
 MAX_PACKETS_PER_SECOND = 900
 
 # ---------- Model ----------
@@ -337,6 +339,10 @@ class World:
                     amp.send_again(name, amp.wanted[name])  # Mutes are never given up
 
     def _check_at_rest(self, bench):
+        for channel in bench.opened_while_muting:
+            if bench.amp.wanted.get(f"mute/{channel}") == 0:  # Adopted as a change by hand
+                bench.may_open[channel] = True
+        bench.opened_while_muting.clear()
         for channel, is_open in enumerate(bench.opened()):
             if is_open and not bench.may_open[channel] and not bench.simulator.is_standby:
                 self.fail(f"{bench.id} output {channel} is open, but must be muted")
@@ -481,6 +487,10 @@ class Actions(World):
             if bench.amp and bench.amp.wanted.get(name) == 1:
                 bench.may_open[int(name.split("/")[1])] = True
         for bench in self.present:
+            for channel, time in bench.unseen_mutes.items():
+                if self.network.now - time < NOTICE_S:  # Too new, the program cannot know it
+                    bench.may_open[channel] = True
+            bench.unseen_mutes.clear()
             if bench.is_missing:  # Mutes that wait for it are taken back, also for a new preset
                 was_open = zip(bench.may_open, bench.opened())
                 bench.may_open = [may_open or is_open for may_open, is_open in was_open]
@@ -725,11 +735,15 @@ class Actions(World):
         if kind != "mute":
             return
         if not self.controller.keeps_own_values:
+            if (bench.id, name) in self.may_reopen:
+                bench.unseen_mutes[int(channel)] = self.network.now
             self.forget_reopening({(bench.id, name)})
         # After an interruption the program insists on its mutes
         bench.muted_at[name] = self.network.now
         if not self._is_ours(bench, name):
             bench.may_open[int(channel)] = not value
+        elif not value:
+            bench.opened_while_muting.add(int(channel))
 
     def do_hand_value(self, rng):
         bench, channel = self._choose(rng)
