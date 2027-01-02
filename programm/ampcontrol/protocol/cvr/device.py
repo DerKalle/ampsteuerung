@@ -11,7 +11,9 @@ from ...formats import cvr
 from ..backups import store_preset
 from ..device import Device, check_saved, check_slot_is_free, encode_device_name, ignore_report
 from ..environment import environment
+from ..transfer_risks import find_risks, require_agreement
 from . import packets
+from .loudness import largest_increase
 from .packets import SLOT_NAME_FIELD_SIZE, SLOTS, Function
 from .readings import decode_identity, decode_name
 
@@ -25,6 +27,15 @@ _MAX_SLOT_NAME_LENGTH = 24
 _DEVICE_NAME_SIZE = 32
 _ALL_MUTED = [{"open": 0}] * cvr.CHANNELS
 _EMPTY_SLOT = "leer"
+
+
+def _encode_slot_name(name):
+    """Only what reads back the same, otherwise nobody can tell whether it was saved."""
+    encoded = name.encode("cp1252", "replace")
+    is_readable = decode_name(encoded) == name and name.lower() != _EMPTY_SLOT
+    if not 1 <= len(encoded) <= _MAX_SLOT_NAME_LENGTH or not is_readable:
+        raise UserError("Name: 1 bis 24 Zeichen, ohne Emoji und Sonderzeichen, nicht „leer“")
+    return encoded
 
 
 def find_differences(data, wanted):
@@ -46,6 +57,48 @@ def preset_values(preset, check_limiters=True):
         cvr.channel_values(channel, index, check_limiters)
         for index, channel in enumerate(preset["kanaele"])
     ]
+
+
+def _with_total_level(channels):
+    """Gain and volume moved into the trim: largest_increase is made for what can be changed
+    live, and that is only the trim."""
+    return [
+        {
+            **values,
+            "trim": values["trim"] + values["gain"] + values["volume"],
+            "gain": 0,
+            "volume": 0,
+        }
+        for values in channels
+    ]
+
+
+def _is_empty(channels):
+    """Nobody has set anything yet, apart from names and mutes."""
+    neutral = preset_values(cvr.neutral_preset())
+    return all(
+        cvr.is_same_value(field, values[field], value)
+        for values, neutral_values in zip(channels, neutral)
+        for field, value in neutral_values.items()
+        if field not in ("name", "open")
+    )
+
+
+def _find_risks(data, preset, opened):
+    """data: settings of the amplifier before the transfer."""
+    wanted = preset_values(preset)
+    current = [
+        {field: cvr.read_raw(data, field, channel) for field in cvr.FIELDS}
+        for channel in range(cvr.CHANNELS)
+    ]
+    before, after = _with_total_level(current), _with_total_level(wanted)
+    return find_risks(
+        cvr.read_preset(data),
+        preset,
+        opened,
+        largest_increase=lambda output: largest_increase(before, after, output),
+        is_empty=_is_empty(wanted),
+    )
 
 
 class CvrDevice(Device):
@@ -141,17 +194,21 @@ class CvrDevice(Device):
                     names.append(f"Kanal {channel + 1} {name}")
         return names
 
-    def send_preset(self, preset, *, mute="vorher"):
-        """mute: "vorher" as before, "stumm" all muted, "preset" as in the preset."""
+    def send_preset(self, preset, *, mute="vorher", agreed_risks=()):
+        """mute: "vorher" as before, "stumm" all muted, "preset" as in the preset.
+
+        Asks with LOUDER_ERROR, before anything is changed, if there are other risks than agreed.
+        """
         wanted = preset_values(preset)
         before = self.read_settings()
-        unwritable = self._find_unwritable_differences(preset, before)
-        backup = store_preset(self.ip, cvr.read_preset(before), "vor_Uebertragung")
         opened = {
             "vorher": [cvr.read_raw(before, "open", channel) for channel in range(cvr.CHANNELS)],
             "stumm": [0] * cvr.CHANNELS,
             "preset": [values["open"] for values in wanted],
         }[mute]
+        require_agreement(_find_risks(before, preset, opened), agreed_risks)
+        unwritable = self._find_unwritable_differences(preset, before)
+        backup = store_preset(self.ip, cvr.read_preset(before), "vor_Uebertragung")
         for values in wanted:
             values["open"] = 0
         self.report("Ausgänge stumm", 0)
@@ -276,9 +333,8 @@ class CvrDevice(Device):
 
     def save_slot(self, preset, slot, name, *, replaced_name=None):
         """Send a preset and save it. replaced_name: what the user agreed to overwrite."""
-        encoded_name = name.encode("cp1252", "replace")
-        if not 1 <= len(encoded_name) <= _MAX_SLOT_NAME_LENGTH:
-            raise UserError("Name: 1 bis 24 Zeichen")
+        name = name.strip()
+        encoded_name = _encode_slot_name(name)
         old_names = self.read_slot_names()
         check_slot_is_free(old_names, slot, replaced_name)
         backup = None

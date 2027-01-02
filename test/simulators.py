@@ -96,16 +96,16 @@ class CvrSimulator:
 
     def _use_slot(self, control, content):
         if control != _WRITE:
-            names = (name.encode().ljust(32, b"\0") for name in self._slot_names)
+            names = (name.encode("cp1252").ljust(32, b"\0") for name in self._slot_names)
             return self._answer(_SLOTS, b"".join(names))
         mode, slot = content[:2]
         if mode == _SLOT_SAVE:
             self._slots[slot] = bytes(self.settings)
-            self._slot_names[slot] = content[2:34].split(b"\0")[0].decode()
+            self._slot_names[slot] = content[2:34].split(b"\0")[0].decode("cp1252")
         elif mode == _SLOT_LOAD:
             self.settings = bytearray(self._slots[slot] or self.settings)
             name = f"#{slot + 1:02d}.{self._slot_names[slot]}"
-            self.settings[_CVR_NAME] = name.encode().ljust(32, b"\0")
+            self.settings[_CVR_NAME] = name.encode("cp1252").ljust(32, b"\0")
         else:
             self.violations.append("delete all")
         return []

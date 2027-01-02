@@ -4,10 +4,14 @@
 import functools
 import http.server
 import os
+import random
 import threading
 
 from browser import fill, open_browser, setup_scripts
 from checks import check, finish
+
+from ampcontrol.formats import cvr, ipd
+from ampcontrol.formats.conversion import convert_channel
 
 FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "web", "neu")
 AMP_PAGE = "#amp/CVR 10.10.0.21"
@@ -202,6 +206,113 @@ def test_rename_group(page, url):
     check("group renamed", selected == "Saal", selected)
 
 
+CONVERT = """async ([channel, source, target]) => {
+  const body = JSON.stringify({ kanal: channel, von: source, nach: target });
+  return (await fetch('/wandeln', { method: 'POST', body })).json();
+}"""
+
+
+def random_band(random):
+    types = ["Glocke", "Glocke", "Glocke", "Low Shelf", "High Shelf", "Allpass"]
+    return {
+        "an": random.random() < 0.8,
+        "typ": random.choice(types),
+        "hz": random.choice([50, 92.5, 315, 1000, 2500, 8000]),
+        "db": random.choice([-30, -14, -6, -2.5, 0, 3, 9, 14, 18]),
+        "q": random.choice([0.4, 0.7, 1, 2.3, 6]),
+    }
+
+
+def random_channel(random, amp):
+    preset = (cvr if amp == "CVR" else ipd).neutral_preset()
+    channel = preset["kanaele"][0]
+    channel["eq"] = [random_band(random) for _ in channel["eq"]]
+    channel["hp"].update(an=True, hz=random.choice([35, 95]), typ=random.choice(["LR24", "BW18"]))
+    channel["lp"].update(an=random.random() < 0.5, typ=random.choice(["Bes24", "BW24"]))
+    channel["gain"] = random.choice([-40, -3, 6]) if amp == "IPD" else random.choice([31, 49])
+    channel["aus"] = amp == "CVR" and random.random() < 0.2
+    channel["delay"] = random.choice([0, 3.2, 19.5])
+    channel["ein"]["delay"] = random.choice([0, 2])
+    return channel
+
+
+def is_close(a, b):
+    if isinstance(a, dict):
+        return a.keys() == b.keys() and all(is_close(a[key], b[key]) for key in a)
+    if isinstance(a, list):
+        return len(a) == len(b) and all(map(is_close, a, b))
+    if isinstance(a, (int, float)):
+        # Python rounds halves to even numbers, JavaScript rounds them up
+        return abs(a - b) < max(0.11, 0.002 * abs(b))
+    return a == b
+
+
+def test_conversion(page):
+    """The demo has its own copy of the calculation."""
+    generator = random.Random(1)
+    different = []
+    for number in range(60):
+        source, target = ("CVR", "IPD") if number % 2 else ("IPD", "CVR")
+        channel = random_channel(generator, source)
+        answer = page.evaluate(CONVERT, [channel, source, target])
+        expected, notes = convert_channel(channel, source, target)
+        if not is_close(answer.get("kanal"), expected) or answer["hinweise"] != notes:
+            different.append((answer, expected, notes))
+    check("converts like the program", not different, different[:1])
+
+
+def press(setup, label):
+    setup.locator(f'#dialog button:has-text("{label}")').click()
+
+
+def test_library(page, setup):
+    setup.locator('button:has-text("Für IPD umrechnen")').click()
+    press(setup, "Umrechnen")
+    page.wait_for_timeout(500)
+    check("converted", setup.locator("#amp-type").inner_text() == "IPD")
+    page.keyboard.press("Escape")
+    setup.locator("#save").click()
+    setup.locator('#dialog label:has-text("Name") input').fill("Mein Delay")
+    press(setup, "In die Bibliothek")
+    saved = setup.locator('#library button:has-text("Mein Delay")')
+    saved.wait_for()
+    saved.click()
+    page.wait_for_timeout(300)
+    message = setup.locator("#message").inner_text()
+    check("saved and opened again", "geladen" in message, message)
+    setup.locator('#amps button:has-text("Alle Presets sichern")').first.click()
+    press(setup, "Sichern")
+    setup.locator('#library button:has-text("CVR_10-10-0-21")').click()
+    setup.locator('#dialog input[type="checkbox"]').first.check()
+    press(setup, "überschreiben")
+    page.wait_for_timeout(400)
+    message = setup.locator("#message").inner_text()
+    check("backed up and written back", "1 Platz geschrieben" in message, message)
+
+
+def test_risks(page, setup):
+    scripts = setup_scripts(page)
+    setup.locator("#new-preset").click()
+    press(setup, "CVR")
+    page.wait_for_timeout(300)
+    page.evaluate(
+        """() => {
+          const request = { amp: 'CVR 10.10.0.21', p: 'mute/0', wert: 0 };
+          return fetch('/setzen', { method: 'POST', body: JSON.stringify(request) });
+        }"""
+    )
+    setup.locator("#send").click()
+    press(setup, "Übertragen")
+    page.wait_for_timeout(900)
+    text = setup.locator("#dialog").inner_text()
+    asks = "Das Preset ist leer" in text and "Hochpass 95 Hz fällt weg" in text
+    check("an empty preset asks", asks, text)
+    press(setup, "Trotzdem übertragen")
+    page.wait_for_timeout(900)
+    check("and is sent after that", not setup.locator("#dialog").is_visible())
+    scripts.evaluate("setupPage.markSaved()")
+
+
 def main():
     url = start_server()
     with open_browser() as browser:
@@ -235,6 +346,9 @@ def main():
         other_page.goto(url)
         other_page.click("#lock-toggle")
         test_rename_group(other_page, url)
+        test_library(page, setup)
+        test_risks(page, setup)
+        test_conversion(page)
     finish()
 
 

@@ -5,7 +5,7 @@ import { $ } from '../shared/dom.js';
 import { openBackupFile } from './backup.js';
 import { createPreset } from './conversion.js';
 import { channelLabel } from './differences.js';
-import { currentChannel, editor, isCvr, markSaved, openPreset, refresh } from './editor.js';
+import { currentChannel, editor, isCvr, markSaved, openPreset, redraw } from './editor.js';
 import { saveToLibrary } from './library-data.js';
 import { nameInput } from './part-card.js';
 import { convertPart, insertPart } from './parts.js';
@@ -143,7 +143,7 @@ $('#save').onclick = () => {
   function finish() {
     if (isComplete()) {
       markSaved();
-      refresh();
+      redraw();
     }
     closeDialog();
   }

@@ -4,14 +4,13 @@
 import { $ } from '../shared/dom.js';
 import { channelCard, inputLevelCard } from './channel-card.js';
 import { editor, onRedraw } from './editor.js';
-import { forgetFields } from './fields.js';
 import { crossoverCard, eqCard } from './filter-cards.js';
 import { inputCard } from './input-card.js';
 import { limiterCard } from './limiter-card.js';
 import { build } from './ui.js';
+import { updateChildren } from './update.js';
 
 onRedraw(() => {
-  forgetFields();
   const column = build(
     'div',
     { style: 'display:grid;gap:12px;align-content:start' },
@@ -21,5 +20,5 @@ onRedraw(() => {
     limiterCard(),
     editor.side === 'input' ? inputLevelCard() : null,
   );
-  $('#cards').replaceChildren(eqCard(), column);
+  updateChildren($('#cards'), eqCard(), column);
 });

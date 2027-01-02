@@ -2,7 +2,7 @@
 // Card "Eingangswahl": which input feeds which output.
 
 import { channelLabel } from './differences.js';
-import { editor, isCvr, recordUndoStep, redraw, shownPreset } from './editor.js';
+import { editor, isCvr, isLocked, recordUndoStep, redraw, shownPreset } from './editor.js';
 import { LIMITS } from './limits.js';
 import { CUSTOM, INPUT_CHOICES, readMix, SOURCE_CHOICES, writeMix } from './mixer.js';
 import { formatNumber, parseNumber } from './numbers.js';
@@ -55,7 +55,7 @@ function detailedMixer(channel, index) {
       build('input', {
         type: 'checkbox',
         checked: source.an,
-        disabled: editor.showOriginal,
+        disabled: isLocked('mix'),
         onchange() {
           changeMixerInput(index, input, { an: this.checked });
         },
@@ -66,7 +66,7 @@ function detailedMixer(channel, index) {
         limits: LIMITS[amp].mixer,
         style: 'width:62px',
         'aria-label': 'Pegel',
-        disabled: editor.showOriginal || !source.an,
+        disabled: isLocked('mix') || !source.an,
         onLevel: (db) => changeMixerInput(index, input, { db }),
       }),
     ),
@@ -106,7 +106,7 @@ function outputRow(channel, index, defaultSource) {
   const select = build(
     'select',
     {
-      disabled: editor.showOriginal,
+      disabled: isLocked('mix'),
       'aria-label': 'Eingang für Kanal ' + label,
       style: 'flex:1;min-width:128px',
       onchange() {
@@ -121,7 +121,7 @@ function outputRow(channel, index, defaultSource) {
     limits: { min: min + 1, max },
     style: 'width:66px',
     'aria-label': 'Pegel für Kanal ' + label,
-    disabled: editor.showOriginal || !mix.inputs || isDetailed,
+    disabled: isLocked('mix') || !mix.inputs || isDetailed,
     onLevel: (db) => changeMix(index, { ...mix, db }),
   });
   const unit = build('span', { class: 'small' }, 'dB');
@@ -152,7 +152,7 @@ function connectorChoice(source) {
     build(
       'select',
       {
-        disabled: editor.showOriginal,
+        disabled: isLocked('mix'),
         'aria-label': 'Buchsen',
         onchange() {
           choose(this.value);

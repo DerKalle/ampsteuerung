@@ -6,6 +6,7 @@ import {
   currentChannel,
   editor,
   isCvr,
+  isLocked,
   recordUndoStep,
   redraw,
   shownChannel,
@@ -146,7 +147,7 @@ export function limiterCard() {
       build('span', { class: 'small' }, inVolts),
       build(
         'button',
-        { disabled: editor.showOriginal, onclick: openRuleDialog },
+        { disabled: isLocked('schutz'), onclick: openRuleDialog },
         'Nach Regel setzen …',
       ),
     ),

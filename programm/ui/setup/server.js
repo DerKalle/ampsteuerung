@@ -4,6 +4,8 @@
 import { askPatiently } from '../shared/requests.js';
 
 const JOB_POLL_MS = 150;
+/** Start of the error text if something would get louder or lose its high pass. */
+export const LOUDER_ERROR = 'LAUTER|';
 
 export const connection = {
   /** Set by main.js. Called if the program asks for the password again. */

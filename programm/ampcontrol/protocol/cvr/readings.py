@@ -3,6 +3,7 @@
 
 import struct
 
+_UMLAUTS = "äöüÄÖÜß".encode("latin-1")
 _MIN_IDENTITY_SIZE = 71
 _NAME = slice(32, 64)
 MIN_READINGS_SIZE = 92
@@ -23,8 +24,11 @@ _FAULT_STATES = (2, 4, 6, 7)
 
 
 def decode_name(data):
-    """The software of the manufacturer writes names in a Chinese encoding."""
+    """The software of the manufacturer writes names in a Chinese encoding. In it, two umlauts
+    side by side would be a Chinese character, like "öß" in "Größe"."""
     data = data.split(b"\0")[0]
+    if all(byte < 128 or byte in _UMLAUTS for byte in data):
+        return data.decode("latin-1").strip()
     try:
         return data.decode("gb2312").strip()
     except UnicodeDecodeError:

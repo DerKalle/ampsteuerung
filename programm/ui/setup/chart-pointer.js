@@ -16,7 +16,6 @@ import {
   getPath,
   isCvr,
   redraw,
-  refresh,
   shownChannel,
   shownPreset,
 } from './editor.js';
@@ -25,12 +24,33 @@ import { LIMITS } from './limits.js';
 import { formatNumber } from './numbers.js';
 
 const WHEEL_FACTOR = 1.1;
+/** How far beside a handle a finger may touch, in pixels of the screen. */
+const TOUCH_RADIUS = 24;
 
 const bandPath = (band) => `${filterPrefix()}eq.${band}`;
 
+function distanceTo(handle, event) {
+  const box = handle.getBoundingClientRect();
+  return Math.hypot(
+    event.clientX - (box.left + box.right) / 2,
+    event.clientY - (box.top + box.bottom) / 2,
+  );
+}
+
+function handleNear(event) {
+  const near = [...document.querySelectorAll('#chart .handle')]
+    .map((handle) => ({ handle, distance: distanceTo(handle, event) }))
+    .filter(({ distance }) => distance <= TOUCH_RADIUS)
+    .sort((a, b) => a.distance - b.distance);
+  return near[0]?.handle;
+}
+
+const isTouch = (event) => event.pointerType === 'touch';
+
 /** Index of the EQ band under the pointer, or null. */
 function bandUnder(event) {
-  const { band } = event.target.dataset;
+  const handle = isTouch(event) ? handleNear(event) : event.target;
+  const band = handle?.dataset.band;
   return band === undefined || editor.showOriginal ? null : Number(band);
 }
 
@@ -87,16 +107,22 @@ function moveBand({ x, y }) {
   }
   editor.lastPath = path;
   editor.drag.moved = true;
-  refresh();
+  redraw();
 }
+
+/** By touch the first tap only selects, so that scrolling the page cannot move a band. */
+let touchedBand = null;
 
 $('#chart').onpointerdown = (event) => {
   const band = bandUnder(event);
-  if (band !== null) {
+  touchedBand = isTouch(event) ? band : null;
+  if (band !== null && (!isTouch(event) || band === editor.selectedBand)) {
     $('#chart').setPointerCapture(event.pointerId);
     beginDrag(band);
     rememberGrip(positionOf(event));
-    redraw();
+    if (!isTouch(event)) {
+      redraw(); // By touch this would replace the handle before keepPageStill gets its event
+    }
   }
 };
 
@@ -109,12 +135,32 @@ $('#chart').onpointermove = (event) => {
   }
 };
 
-$('#chart').onpointerup = $('#chart').onpointercancel = () => {
+$('#chart').onpointerup = (event) => {
+  if (editor.drag) {
+    endDrag();
+    redraw();
+  } else if (editor.preset && isTouch(event) && bandUnder(event) === touchedBand) {
+    editor.selectedBand = touchedBand ?? -1;
+    redraw();
+  }
+};
+
+// Also when a touch turns out to be scrolling
+$('#chart').onpointercancel = () => {
   if (editor.drag) {
     endDrag();
     redraw();
   }
 };
+
+/** Otherwise the browser would scroll the page instead of moving the band up or down. */
+function keepPageStill(event) {
+  if (editor.drag) {
+    event.preventDefault();
+  }
+}
+
+$('#chart').addEventListener('touchstart', keepPageStill, { passive: false });
 
 function changeQuality(event) {
   const band = bandUnder(event);
@@ -130,8 +176,12 @@ function changeQuality(event) {
     LIMITS[editor.preset.amp].quality.max,
   );
   changeValue(path, Number(q.toFixed(2)), true);
-  refresh();
+  redraw();
 }
 
 // Not passive, so that the page does not scroll
 $('#chart').addEventListener('wheel', changeQuality, { passive: false });
+
+if (matchMedia('(pointer: coarse)').matches) {
+  $('#chart-readout').textContent = 'Punkt antippen, dann ziehen: Frequenz und Pegel.';
+}

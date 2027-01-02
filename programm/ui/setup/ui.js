@@ -2,28 +2,17 @@
 // Building blocks of the setup page: elements, messages and dialogs.
 
 import { $ } from '../shared/dom.js';
+import { setAttributes } from './update.js';
 
 const SUCCESS_MESSAGE_MS = 4500;
 const ERROR_MESSAGE_MS = 12000;
 
 export const CHANNEL_COLORS = ['#4aa3ff', '#ff9f45', '#5fd38d', '#d58bff'];
 
-function setAttribute(node, name, value) {
-  if (name === 'class') {
-    node.className = value;
-  } else if (name.startsWith('on') || name in node) {
-    node[name] = value;
-  } else {
-    node.setAttribute(name, value);
-  }
-}
-
 /** Creates an element with attributes, properties and handlers. Skips children that are null. */
 export function build(tag, attributes = {}, ...children) {
   const node = document.createElement(tag);
-  for (const [name, value] of Object.entries(attributes)) {
-    setAttribute(node, name, value);
-  }
+  setAttributes(node, attributes);
   node.append(...children.filter((child) => child !== null && child !== undefined));
   return node;
 }
@@ -46,11 +35,25 @@ export const options = (choices, selected) =>
 
 let messageTimer;
 
+/** An open dialog covers everything except what was put on top after it. */
+function raiseAboveDialog(box) {
+  if (!box.showPopover) {
+    return; // Older browsers show it below the dialog
+  }
+  if (box.matches(':popover-open')) {
+    box.hidePopover();
+  }
+  if (!box.hidden) {
+    box.showPopover();
+  }
+}
+
 export function showMessage(text, success = false) {
   clearTimeout(messageTimer);
   const box = $('#message');
   box.textContent = text;
   box.hidden = !text;
+  raiseAboveDialog(box);
   box.classList.toggle('failed', !success);
   if (text) {
     const duration = success ? SUCCESS_MESSAGE_MS : ERROR_MESSAGE_MS;
@@ -121,8 +124,17 @@ export function confirmedByButton(label) {
   return false;
 }
 
-/** Disables all controls of the dialog while `task` runs. */
+function ignoreEscape(event) {
+  if (event.key === 'Escape') {
+    event.preventDefault();
+  }
+}
+
+/** Keeps the dialog open and all its controls disabled while `task` runs. */
 export async function withLockedDialog(task) {
+  // The attribute is for the back button of phones, older browsers only know the key
+  $('#dialog').setAttribute('closedby', 'none');
+  document.addEventListener('keydown', ignoreEscape);
   const controls = [...$('#dialog').querySelectorAll('button, select, input')];
   const enabled = controls.filter((control) => !control.disabled);
   for (const control of enabled) {
@@ -131,6 +143,8 @@ export async function withLockedDialog(task) {
   try {
     return await task();
   } finally {
+    $('#dialog').removeAttribute('closedby');
+    document.removeEventListener('keydown', ignoreEscape);
     for (const control of enabled) {
       control.disabled = false;
     }

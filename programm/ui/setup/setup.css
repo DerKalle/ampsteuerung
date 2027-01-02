@@ -101,8 +101,8 @@ select {
 input[type='checkbox'],
 input[type='radio'] {
   min-height: 0;
-  width: 18px;
-  height: 18px;
+  width: 24px;
+  height: 24px;
   accent-color: var(--bl);
   margin: 0;
   flex: none;
@@ -187,6 +187,26 @@ aside {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Keeps its place, so that nothing moves away under the pointer with the first change */
+#preset-name {
+  width: 210px;
+}
+#changes {
+  min-width: 122px;
+}
+#changes.unused {
+  visibility: hidden;
+}
+input:disabled,
+select:disabled {
+  opacity: 0.5;
+}
+.crossover-frequency {
+  width: 92px;
+}
+.crossover-frequency input {
+  width: 100%;
+}
 .tab.selected {
   background: #34414e;
   border-color: var(--c);
@@ -197,12 +217,17 @@ svg {
   display: block;
   background: var(--f);
   border-radius: 8px;
-  touch-action: none;
+  touch-action: pan-y;
   user-select: none;
 }
 svg text {
   fill: var(--g);
   font-size: 12px;
+}
+svg text.handle-number {
+  fill: #06121f;
+  font-weight: 700;
+  pointer-events: none;
 }
 .handle {
   cursor: grab;
@@ -270,10 +295,11 @@ tr.selected td {
 }
 #message {
   position: fixed;
-  bottom: 14px;
+  inset: auto 0 14px;
+  margin: 0 auto;
+  border: 0;
   pointer-events: none;
-  left: 50%;
-  transform: translateX(-50%);
+  width: fit-content;
   max-width: min(760px, 94vw);
   padding: 11px 16px;
   border-radius: 9px;
@@ -348,6 +374,16 @@ progress {
   .tab {
     white-space: normal;
     font-size: 13px;
+  }
+  /* The line is always there, so that the page below does not move when a text appears */
+  .tab .small {
+    display: block;
+    min-height: 1.4em;
+    white-space: nowrap;
+  }
+  #preset-name {
+    flex: 1 1 90px;
+    min-width: 0;
   }
   button {
     min-height: 42px;

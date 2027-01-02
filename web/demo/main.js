@@ -3,44 +3,24 @@
 // browser. No amplifier, no server. build.py joins these modules into one script.
 
 import { loadState, runCommand } from './commands.js';
+import { convertChannel } from './conversion.js';
 import { currentJob, isJob, startJob } from './jobs.js';
+import {
+  download,
+  loadFromLibrary,
+  openUploaded,
+  readLibrary,
+  saveBox,
+  saveToLibrary,
+} from './library.js';
 import { readLiveDocument, readLiveStatus, startLive, writeLive } from './live.js';
 import { updateReadings } from './readings.js';
 import { compareWithNow, copy, describeUndo, findAmp, isCvr, rig, undoCount } from './rig.js';
-import { createPreset, readBypassedBands, TEMPLATES } from './settings.js';
+import { readBypassedBands, TEMPLATES } from './settings.js';
 
 const VERSION = '__VERSION__';
 /** Requests to the real web server. */
 const REAL_REQUESTS = /^(feedback\.php|index\.html|https?:)/;
-
-/** Boxes of the example library, with their channel in the example preset of the CVR. */
-const BOX_CHANNELS = { Top12_95: 0, Sub18_95: 1, Top8_FR: 0, Monitor12: 0 };
-const SMALL_BOX = { name: 'Top8_FR', highPass: 70 };
-
-// ---------- Library ----------
-
-function readLibrary() {
-  const boxes = Object.keys(BOX_CHANNELS).map((name) => `Boxen/${name}.json`);
-  const paths = [...boxes, 'Kombis/Top12 + Sub18'];
-  return {
-    version: VERSION,
-    dateien: paths.map((path) => ({ pfad: path, zeit: 'Beispiel' })),
-    sicherungen: [],
-  };
-}
-
-function loadFromLibrary({ pfad: path, fuer: amp = 'CVR' }) {
-  const name = path.split('/').pop().replace('.json', '');
-  if (!path.startsWith('Boxen/')) {
-    return { preset: createPreset('CVR', name) };
-  }
-  const channel = createPreset(amp, name).kanaele[amp === 'CVR' ? BOX_CHANNELS[name] : 0];
-  channel.name = name;
-  if (name === SMALL_BOX.name) {
-    channel.hp.hz = SMALL_BOX.highPass;
-  }
-  return { art: 'daten', teil: 'kanal', amp, name, daten: channel };
-}
 
 // ---------- State ----------
 
@@ -90,7 +70,7 @@ const GET_ANSWERS = {
   '/verlauf': readHistory,
   '/zugang': () => ({ passwort: false, frei: true, lokal: true }),
   '/auftrag': currentJob,
-  '/bib': readLibrary,
+  '/bib': () => readLibrary(VERSION),
   '/live': readLiveStatus,
   '/dateien': () => [],
 };
@@ -100,7 +80,12 @@ const POST_ANSWERS = {
   '/stand/laden': loadState,
   '/pruefen': () => ({ ok: true }),
   '/neu': ({ amp = 'CVR' }) => ({ preset: copy(TEMPLATES[amp]) }),
+  '/wandeln': convertChannel,
   '/bib/laden': loadFromLibrary,
+  '/bib/speichern': saveToLibrary,
+  '/bib/box': saveBox,
+  '/speichern': download,
+  '/laden': openUploaded,
   '/live/start': startLive,
   '/live/doc': readLiveDocument,
   '/live/setzen': writeLive,

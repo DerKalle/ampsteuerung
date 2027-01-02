@@ -8,8 +8,8 @@ import time
 
 from ...errors import UserError
 from ...formats import cvr
-from ...formats.comparison import LOUDER_LIMIT_DB, describe_frequency
 from ..backups import store_preset
+from ..transfer_risks import LOUDER_ERROR, LOUDER_LIMIT_DB, describe_increase
 from .device import CvrDevice, find_differences, preset_values
 from .loudness import largest_increase
 from .readings import MIN_READINGS_SIZE, decode_readings
@@ -17,8 +17,20 @@ from .readings import MIN_READINGS_SIZE, decode_readings
 _CHANGEABLE_FIELDS = re.compile(
     r"(in|out)[1-8]_(type|hz|db|q)|in_bypass|delay|input_delay|trim|open"
 )
-LOUDER_ERROR = "LAUTER|"
-"""Start of the error text that makes the page ask the user."""
+_LOCKED_FIELD_NAMES = (
+    ("gain", "Gain"),
+    ("volume", "Volume"),
+    ("invert", "Polarität"),
+    ("gate", "Noise Gate"),
+    ("name", "Name"),
+    ("mix", "Eingangswahl"),
+    ("peak", "Limiter"),
+    ("rms", "Limiter"),
+    ("out_bypass", "EQ eingeschaltet"),
+    ("in", "Weichen"),
+    ("out", "Weichen"),
+)
+"""Start of the field -> German name. The first match counts."""
 
 _MAX_ROUNDS = 8
 _POLL_PAUSE_S = 0.12
@@ -30,9 +42,12 @@ _IDLE_LIMIT_S = 120
 _CHANGED_MEANWHILE = "An der Endstufe wurde inzwischen etwas geändert, ich zeige den neuen Stand"
 
 
-def _describe_increase(channel, increase, frequency):
-    text = f"Kanal {channel + 1} wird {increase:.0f} dB lauter"
-    return f"{text} (bei {describe_frequency(frequency)})" if frequency else text
+def _describe_locked(fields):
+    names = (
+        next(name for start, name in _LOCKED_FIELD_NAMES if field.startswith(start))
+        for field in fields
+    )
+    return ", ".join(dict.fromkeys(names))
 
 
 def _sending_order(change, values):
@@ -132,7 +147,7 @@ class LiveConnection:
         ]
         forbidden = sorted({f for _, f in changes if not _CHANGEABLE_FIELDS.fullmatch(f)})
         if forbidden:
-            names = ", ".join(forbidden[:4])
+            names = _describe_locked(forbidden)
             raise UserError("Live gehen nur EQ, Delay, Trim und Mute, nicht: " + names)
         return changes
 
@@ -142,7 +157,7 @@ class LiveConnection:
             (channel, *largest_increase(before, after, channel)) for channel in range(cvr.CHANNELS)
         ]
         louder = [
-            _describe_increase(channel, increase, frequency)
+            f"Kanal {channel + 1} {describe_increase(increase, frequency)}"
             for channel, increase, frequency in increases
             if increase > LOUDER_LIMIT_DB
         ]

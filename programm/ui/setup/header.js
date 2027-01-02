@@ -12,7 +12,6 @@ import {
   isCvr,
   isSame,
   onRedraw,
-  onRefresh,
   recordUndoStep,
   redo,
   redraw,
@@ -22,6 +21,7 @@ import {
   undo,
 } from './editor.js';
 import { build, bulletList, CHANNEL_COLORS, note, showDialog } from './ui.js';
+import { showText, updateChildren } from './update.js';
 
 const MAX_LISTED_DIFFERENCES = 300;
 
@@ -42,12 +42,17 @@ function describeChanges(count) {
   return count === 1 ? '1 Änderung' : count + ' Änderungen';
 }
 
-onRefresh(() => {
+function describeParked(parked) {
+  const others = parked.length > 1 ? `, dahinter ${parked.length - 1} weitere` : '';
+  return `Zurück zu „${parked.at(-1)?.name}“ (nicht gespeichert${others})`;
+}
+
+onRedraw(() => {
   const count = findDifferences(editor.original, editor.preset).length;
-  $('#changes').hidden = !count && !editor.showOriginal;
+  $('#changes').classList.toggle('unused', !count && !editor.showOriginal);
   $('#changes').textContent = describeChanges(count);
-  $('#parked').hidden = !editor.parked;
-  $('#parked').textContent = `Zurück zu „${editor.parked?.name}“ (nicht gespeichert)`;
+  $('#parked').hidden = !editor.parked.length;
+  $('#parked').textContent = describeParked(editor.parked);
   $('#send').disabled = Boolean(editor.live);
   $('#undo').disabled = !canUndo();
   $('#redo').disabled = !canRedo();
@@ -144,10 +149,11 @@ function linkChoice(channel, index) {
 onRedraw(() => {
   const { preset } = editor;
   $('#amp-type').textContent = preset.amp;
-  $('#preset-name').value = preset.name;
+  showText($('#preset-name'), preset.name);
   $('#tabs').className = isCvr() ? '' : 'two';
-  $('#tabs').replaceChildren(...shownPreset().kanaele.map(channelTab));
-  $('#linked').replaceChildren(
+  updateChildren($('#tabs'), ...shownPreset().kanaele.map(channelTab));
+  updateChildren(
+    $('#linked'),
     build('span', { class: 'small' }, 'Änderungen auch in:'),
     ...preset.kanaele.map(linkChoice).filter(Boolean),
     build(
@@ -179,7 +185,7 @@ document.addEventListener('keydown', (event) => {
 });
 
 window.onbeforeunload = (event) => {
-  if (hasUnsavedChanges()) {
+  if (hasUnsavedChanges() || editor.parked.length) {
     event.preventDefault();
   }
 };

@@ -1,9 +1,9 @@
 // Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 // Cards of the channel settings, with buttons to copy, paste and save a part.
 
-import { copy, currentChannel, editor, redraw, shownChannel } from './editor.js';
+import { copy, currentChannel, editor, isLocked, redraw, shownChannel } from './editor.js';
 import { saveToLibrary } from './library-data.js';
-import { convertPart, insertPart, readCurrentPart, readPart } from './parts.js';
+import { convertPart, insertPart, PARTS, readCurrentPart, readPart } from './parts.js';
 import {
   build,
   closeDialog,
@@ -63,7 +63,7 @@ function openSaveDialog(part) {
 }
 
 function partButtons(title, part) {
-  const canPaste = clipboard?.part === part && !editor.showOriginal;
+  const canPaste = clipboard?.part === part && !PARTS[part].some(isLocked);
   return [
     build('button', { class: 'push-right', onclick: () => copyPart(title, part) }, 'Kopieren'),
     build('button', { disabled: !canPaste, onclick: guarded(() => pastePart(title)) }, 'Einfügen'),

@@ -10,7 +10,6 @@ import {
   isPathChanged,
   recordUndoStep,
   redraw,
-  refresh,
   shownChannel,
   changeValue,
 } from './editor.js';
@@ -92,22 +91,21 @@ function bandRow(band, index) {
     }),
     numberInput({ label: label + ' Güte', path: path + '.q', ...limits.quality, step: 0.1 }),
   ];
-  const row = build(
+  const classes = [!band.an && 'off', index === editor.selectedBand && 'selected'];
+  return build(
     'tr',
     {
+      class: classes.filter(Boolean).join(' '),
       onclick() {
         if (editor.selectedBand !== index && band.an) {
           editor.selectedBand = index;
-          refresh();
+          redraw();
         }
       },
     },
     build('td', { class: isPathChanged(path) ? 'changed' : '' }, String(index + 1)),
     ...cells.map((cell) => build('td', {}, cell)),
   );
-  row.classList.toggle('off', !band.an);
-  row.classList.toggle('selected', index === editor.selectedBand);
-  return row;
 }
 
 function bandTable() {
@@ -141,14 +139,13 @@ function crossoverRow(key, title) {
     ...LIMITS[amp].crossover,
     digits: 1,
   });
-  frequency.style.width = '100%';
   const type = choiceInput(title + ' Typ', path + '.typ', CROSSOVER_TYPES[amp]);
   return build(
     'div',
     { class: 'row', style: 'margin-top:7px' },
-    build('label', { class: 'row', style: 'width:104px' }, checkbox(path + '.an'), title),
+    build('label', { class: 'row', style: 'width:112px' }, checkbox(path + '.an'), title),
     build('span', { style: 'width:92px' }, type),
-    build('span', { style: 'width:92px' }, frequency),
+    build('span', { class: 'crossover-frequency' }, frequency),
     'Hz',
   );
 }

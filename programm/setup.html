@@ -12,12 +12,11 @@
     <header>
       <h1>Setup</h1>
       <span class="badge" id="amp-type">CVR</span
-      ><input
-        id="preset-name"
-        maxlength="28"
-        aria-label="Name des Presets"
-        style="width: 210px"
-      /><button id="changes" hidden title="Was wurde geändert?"></button
+      ><input id="preset-name" maxlength="28" aria-label="Name des Presets" /><button
+        id="changes"
+        class="unused"
+        title="Was wurde geändert?"
+      ></button
       ><button id="parked" hidden></button>
       <span class="row push-right"
         ><button id="access-settings" hidden>Zugang …</button
@@ -78,9 +77,10 @@
           </div>
           <div id="live-channels"></div>
           <div class="small" style="margin-top: 8px">
-            Änderungen an EQ, Delay, Trim und Mute gehen sofort in die Endstufe. „Alt zeigen“
-            schaltet hörbar auf den Stand vom Anfang um. Delay nur in Pausen ändern, es kann
-            knacken. Vorher „Änderungen auch in“ prüfen: gleiche Kanäle sind angehakt.
+            Änderungen an EQ, Delay, Trim und Mute gehen sofort in die Endstufe. Was ausgegraut ist,
+            geht nur mit „In die Endstufe“ nach dem Ende von Live. „Alt zeigen“ schaltet hörbar auf
+            den Stand vom Anfang um. Delay nur in Pausen ändern, es kann knacken. Vorher „Änderungen
+            auch in“ prüfen: gleiche Kanäle sind angehakt.
           </div>
         </div>
         <div id="tabs" role="tablist"></div>
@@ -109,7 +109,7 @@
         <div class="cards" id="cards"></div>
       </main>
     </div>
-    <div id="message" role="alert" hidden></div>
+    <div id="message" role="alert" popover="manual" hidden></div>
     <dialog id="dialog"></dialog>
     <div id="access-prompt" hidden>
       <form class="card" id="access-form">
