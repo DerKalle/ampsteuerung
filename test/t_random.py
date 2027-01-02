@@ -491,7 +491,7 @@ class Actions(World):
         for bench in self.present:
             for channel, (old, new) in enumerate(zip(before[bench.id], self._levels(bench))):
                 lowest = bench.amp.RANGES["gain"][0]
-                if None not in (old, new) and old > lowest and not bench.at_lowest:
+                if None not in (old, new) and old > lowest:
                     is_expected = new - old <= max(0, gain - old_gain) + 2 * TOLERANCE
                     if not is_expected:
                         self.fail(f"level jumps: {bench.id}/{channel} {old:g} to {new:g}")
@@ -716,7 +716,8 @@ class Actions(World):
         bench.changed_at[name] = self.network.now
         if kind != "mute":
             return
-        self.forget_reopening({(bench.id, name)})
+        if not self.controller.keeps_own_values:
+            self.forget_reopening({(bench.id, name)})
         # After an interruption the program insists on its mutes
         bench.muted_at[name] = self.network.now
         if not self._is_ours(bench, name):
@@ -807,9 +808,10 @@ class Actions(World):
         for place, band in bench.read_bands().items():
             if bench.own_band_name(*place) not in bench.amp.wanted:
                 bench.bands[place] = band
+        keeps_muted = self._pending_mutes(bench)
         for channel, is_open in enumerate(bench.opened()):
-            if not self._is_ours(bench, f"mute/{channel}"):
-                bench.may_open[channel] = is_open
+            if is_open and channel not in keeps_muted:
+                bench.may_open[channel] = True
 
     # ---------- Standby of the IPD ----------
 

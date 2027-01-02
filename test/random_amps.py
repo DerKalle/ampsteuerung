@@ -95,7 +95,6 @@ class Bench:
         self.eq = dict.fromkeys(range(self.outputs), "ok")
         """{input: state}. "missing" after another preset, "foreign" after a change by hand,
         "older" if the program ended before it could send the last change."""
-        self.at_lowest = set()  # Levels changed by hand when the group could not go lower
         self.muted_at = {}  # {value name: time of the last mute or opening by hand}
         self.eq_places = set()  # Bands that were used for the group EQ
         self.touched = set()  # Values that the program changed
@@ -130,7 +129,6 @@ class Bench:
         self.bands = self.read_bands()
         self.eq_places = set()
         self.changed_at = {}
-        self.at_lowest = set()
 
     def accept_as_it_is(self):
         """After an action that failed halfway. Only what the program set itself is known."""
@@ -163,18 +161,6 @@ class Bench:
             for name, value in self.amp.current.items()
             if (self.changed_at.get(name) or self.network.loss) and value is not None
         )
-
-    def is_sending(self):
-        """Also if the amplifier gets the values only after standby."""
-        amp = self.amp
-        return any(
-            not amp.is_same(name, amp.current.get(name), value)
-            for name, value in amp.wanted.items()
-        )
-
-    def says_eq_differs(self):
-        """One of both notices is on the page, with the button to send the EQ again."""
-        return self.amp.needs_group_eq or self.amp.is_eq_changed_outside
 
     def follow_untouched(self):
         """What the program never changed can only be changed by somebody else."""
