@@ -533,10 +533,11 @@ class Controller:
         """
         restored_ids = {id_ for id_, name in restored if name.startswith("eq")}
         values = {}
-        for name, group in self.groups.items():
-            old = old_groups.get(name)
-            if old and all(old[key] == group[key] for key in ("kanaele", *EQ_FIELDS)):
-                continue
+        keys = ("kanaele", *EQ_FIELDS)
+        shown = [[group[key] for key in keys] for group in old_groups.values()]
+        for group in self.groups.values():
+            if [group[key] for key in keys] in shown:
+                continue  # Perhaps with another name
             others = {
                 (id_, place)
                 for id_, place in self.amps.group_eq_places(group)

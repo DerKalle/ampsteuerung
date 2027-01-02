@@ -318,7 +318,7 @@ function collectNotices(amp) {
   return [
     amp.fehler,
     amp.isPreparingStandby && standbyText,
-    amp.eq_neu && 'Anderes Preset, der Gruppen-EQ fehlt hier',
+    amp.eq_neu && 'Der Gruppen-EQ fehlt hier oder ist noch der alte',
     amp.eq_fremd && 'Eingangs-EQ weicht vom Gruppen-EQ ab',
     amp.eq_aus && usesGroupEq(amp) && amp.eq_aus,
     amp.fremd,
