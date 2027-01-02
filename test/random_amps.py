@@ -162,6 +162,10 @@ class Bench:
             if (self.changed_at.get(name) or self.network.loss) and value is not None
         )
 
+    def says_eq_differs(self):
+        """One of both notices is on the page, with the button to send the EQ again."""
+        return self.amp.needs_group_eq or self.amp.is_eq_changed_outside
+
     def follow_untouched(self):
         """What the program never changed can only be changed by somebody else."""
         for name, value in self.read_values().items():
