@@ -18,7 +18,17 @@ PACKAGE_NAMES = {
 }
 
 
+def find_links(pages, folder):
+    """A link could put a file of the build computer on the public web server."""
+    places = [pages, *pages.parents, *pages.rglob("*"), folder, *folder.rglob("*")]
+    return [str(path) for path in places if path.is_symlink()]
+
+
 def find_faults(pages, folder, tag):
+    links = find_links(pages, folder)
+    if links:
+        yield f"links are not allowed: {links}"
+        return
     page = (pages / "download.html").read_text(encoding="utf-8")
     demo = (pages / "demo.js").read_text(encoding="utf-8")
     names = {path.name for path in folder.iterdir()}
