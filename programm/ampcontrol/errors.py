@@ -4,3 +4,7 @@
 
 class UserError(Exception):
     """Something the user can understand and act on. The text is German and shown as it is."""
+
+
+class NothingChangedError(UserError):
+    """A job ended before it changed anything, for example to ask the user first."""

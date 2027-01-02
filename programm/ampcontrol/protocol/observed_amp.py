@@ -9,6 +9,7 @@ import contextlib
 import threading
 import time
 
+from ..errors import NothingChangedError
 from ..limits import GROUP_EQ_BANDS
 from .mute_watch import MuteWatch, is_mute, mute_name
 from .statistics import Statistics
@@ -185,7 +186,7 @@ class ObservedAmp:
     def set_wanted(self, name, value):
         """Returns a German fault text or None."""
         value_range = self.RANGES.get(value_kind(name))
-        if value_range is None or not (name in self.current or self._is_early_mute(name, value)):
+        if value_range is None or not self.accepts(name, value):
             if not self.current:
                 return "Die Werte werden noch gelesen, bitte gleich noch einmal"
             return "unbekannter Wert " + name
@@ -219,6 +220,9 @@ class ObservedAmp:
         original = self.initial.get(name, self.current.get(name))
         high = self.RANGES["gain"][1]
         return high if original is None else max(high, original)
+
+    def accepts(self, name, value):
+        return name in self.current or self._is_early_mute(name, value)
 
     def _is_early_mute(self, name, value):
         """Right after a job the settings are not read yet, but muting must work at any time."""
@@ -483,6 +487,8 @@ class ObservedAmp:
         self.remembered_eq = None  # Either it was found or it is gone
         is_first = not self._was_read
         self._was_read = True
+        if is_first:
+            self._was_interrupted = False  # Nothing was known before that could differ now
         if self.controller and is_first:
             self.controller.amp_was_read(self)
         elif self.controller and is_first_of_preset:
@@ -560,6 +566,9 @@ class ObservedAmp:
             if self.last_seen and not self.released.wait(20):
                 raise RuntimeError("Die Endstufe ist noch beschäftigt, bitte noch einmal versuchen")
             yield borrowed
+        except NothingChangedError:
+            effect = CHANGES_NOTHING  # Groups, undo and the group EQ are still right
+            raise
         finally:
             if effect == CHANGES_NOTHING:
                 self.note_interruption()

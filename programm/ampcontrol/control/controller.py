@@ -618,7 +618,7 @@ class Controller:
         return {
             (id_, name): value
             for (id_, name), value in step.values.items()
-            if name in self.amps[id_].current
+            if self.amps[id_].accepts(name, value)
         }
 
     def _find_risky_changes(self, values):

@@ -1,7 +1,7 @@
 # Ampsteuerung · Copyright (C) 2026 Tobias McFadden · free software under the GNU AGPL v3.0 or later
 """What can hurt loudspeakers or ears when a preset goes to an amplifier with open outputs."""
 
-from ..errors import UserError
+from ..errors import NothingChangedError
 from ..formats.common import CHANNEL_LABELS
 from ..formats.comparison import LOUDER_LIMIT_DB, describe_frequency, find_largest_increase
 from ..formats.signal_path import describe_output, without_crossovers
@@ -118,4 +118,4 @@ def find_risks(before, after, opened, *, is_empty):
 def require_agreement(risks, agreed):
     """agreed: the lines that the user has seen. Anything else has to be asked again."""
     if set(risks) - set(agreed):
-        raise UserError(LOUDER_ERROR + "\n".join(risks))
+        raise NothingChangedError(LOUDER_ERROR + "\n".join(risks))
